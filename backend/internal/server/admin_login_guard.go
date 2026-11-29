@@ -149,8 +149,10 @@ func (r *adminLoginReservation) fail() {
 	}
 }
 
-// succeed clears the account budget. The source budget keeps its failures:
-// one working account must not buy unlimited attempts against the others.
+// succeed clears the account budget while it keeps any other attempt still in
+// flight: those reservations stay accounted and will refund or fail normally.
+// The source budget keeps its failures, so one working account must not buy
+// unlimited attempts against the others.
 func (r *adminLoginReservation) succeed() {
 	if r.limiter == nil {
 		return
@@ -163,6 +165,7 @@ func (r *adminLoginReservation) succeed() {
 		if bucket.inflight > 0 {
 			bucket.inflight--
 		}
+		bucket.failures = 0
 		if bucket.inflight == 0 {
 			delete(r.limiter.buckets, r.keys[1])
 		} else {

@@ -66,6 +66,47 @@ func TestAdminLoginSuccessClearsAccountBudget(t *testing.T) {
 	}
 }
 
+func TestAdminLoginSuccessClearsBudgetWhileAnotherAttemptIsInFlight(t *testing.T) {
+	now := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
+	var limiter adminLoginLimiter
+	source := "203.0.113.10"
+	identity := "admin@tokenhub.local"
+
+	failures := adminLoginAccountLimit - 2
+	for attempt := 0; attempt < failures; attempt++ {
+		reservation, wait := limiter.reserve(source, identity, now)
+		if wait != 0 {
+			t.Fatalf("failure %d unexpectedly rejected: %s", attempt, wait)
+		}
+		reservation.fail()
+	}
+
+	success, wait := limiter.reserve(source, identity, now)
+	if wait != 0 {
+		t.Fatalf("successful attempt unexpectedly rejected: %s", wait)
+	}
+	other, wait := limiter.reserve(source, identity, now)
+	if wait != 0 {
+		t.Fatalf("overlapping attempt unexpectedly rejected: %s", wait)
+	}
+
+	success.succeed()
+	other.fail()
+
+	// The success must clear the earlier failures even though another attempt
+	// was still in flight. Only the genuine failure after it remains.
+	bucket, ok := limiter.live(adminLoginKeys(source, identity)[1], now)
+	if !ok {
+		t.Fatal("expected the account bucket to survive until the window expires")
+	}
+	if bucket.failures != 1 {
+		t.Fatalf("expected one recorded failure after the success, got %d", bucket.failures)
+	}
+	if bucket.inflight != 0 {
+		t.Fatalf("expected all reservations to be released, got %d in flight", bucket.inflight)
+	}
+}
+
 func TestAdminLoginLimitsFailuresPerSourceAcrossAccounts(t *testing.T) {
 	config := ConfigFromEnv()
 	config.BootstrapAdminPassword = "configured-login-guard-password"
