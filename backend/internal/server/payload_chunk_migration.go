@@ -13,7 +13,7 @@ import (
 // flags marking which side is chunked.
 func payloadChunkDedupMigration() dbschema.Migration {
 	return dbschema.Migration{
-		Version:          12,
+		Version:          21,
 		Name:             "add-payload-chunk-dedup",
 		Go:               addPayloadChunkDedup,
 		ChecksumOverride: "tokenhub-schema-payload-chunk-dedup-v1",

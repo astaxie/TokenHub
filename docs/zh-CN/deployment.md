@@ -418,7 +418,7 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_MAX_JSON_REQUEST_BYTES` | `8388608`（8 MiB） | `/v1` 接口的 JSON 请求体上限。可填原始字节数或二进制单位（`8m`、`8mib`、`512k`）。超过 512 MiB 会被截断到上限 |
 | `TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` | `33554432`（32 MiB） | 多模态对话接口（`/v1/chat/completions`、`/v1/responses`、`/v1/messages`、playground）的更高请求体上限。`/v1/responses` 会先读到 128 MiB，或该值（取较大者），并且不超过 512 MiB。OpenAI 和 Azure 路由在去掉上游已保存的历史项之后，转发正文仍超过该值时会被拒绝。ChatGPT 订阅和 Codex 订阅路由会把完整记录转发到这个读取上限，因为这些 API 拒绝 `store: true`。故障切换里只要还有其他类型的 Provider，就仍使用该值。请把反向代理的 `client_max_body_size` 至少设成这个读取大小。内置 nginx 在提高 `TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE` 之前保持 `32m` |
 | `TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE` | `32m` | 仅内置的多实例 nginx 负载均衡器读取该值。它使用 nginx 尺寸语法（`32m`、`512k`），不是后端的字节格式。请把它至少设成 `/v1/responses` 的读取大小（默认 128 MiB，或 `TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` 更大时取该值）。默认的 `32m` 会在更大的正文到达 TokenHub 之前拒绝它 |
-| `TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` | `256` | 审计快照路径愿意渲染并脱敏的请求体上限（KiB）。超过的请求体会被记成 `{"omitted":"payload_exceeds_audit_limit","scan_kb":256,"adjust":"TOKENHUB_AUDIT_PAYLOAD_SCAN_KB"}`。默认值已覆盖编码类 agent 请求——其工具声明与历史通常超过 64 KiB。更大的多模态请求体可继续调高，硬上限为 4096。|
+| `TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` | `256` | 审计快照路径愿意渲染并脱敏的请求体上限（KiB）。超过的请求体会被记成 `{"omitted":"payload_exceeds_audit_limit","scan_kb":256,"adjust":"TOKENHUB_AUDIT_PAYLOAD_SCAN_KB"}`。默认值已覆盖编码类 agent 请求——其工具声明与历史通常超过 64 KiB。更大的多模态请求体可继续调高，硬上限为 4096。 安装了包含该功能的版本之后，回退到上一版本需要先发布一个认识 schema 版本 21 的桥接版本：直接回退二进制会以 `unknown_applied_version (version 21)` 拒绝启动，托管回滚的预检也会把数据库状态报告为 incompatible。|
 | `TOKENHUB_AUDIT_PAYLOAD_MAX_KB` | `64` | 请求/响应快照内联列的预览大小（KiB）。超过预览的快照会以内容寻址分块去重的方式存储一次，打开请求详情时再拼装完整内容，因此这个上限只约束行宽，不会丢回放能力。大于 `TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` 的值会被折回该值 |
 | `TOKENHUB_IN_FLIGHT_LEASE_TTL_SECONDS` | `300` | 集群并发租约的过期时间及续租周期基准 |
 | `TOKENHUB_CLUSTER_LOCK_TTL_SECONDS` | `180` | 集群协调锁的过期时间及续租周期基准 |
@@ -501,7 +501,7 @@ WAL 模式的文件型 SQLite 使用一个主连接处理写入、两个只读�
 
 管理员数据库状态响应提供 `primary`、`read`、`analytics` 的 `pools` 统计，包括 `max_open_connections`、`open_connections`、`in_use`、`idle`、`wait_count` 和累计 `wait_duration_ms`。`sqlite_files` 通过文件元数据报告 `database_bytes`、`wal_bytes`、`shm_bytes`，不会触发检查点。database ping 失败日志通过 `pool=<name>` 标识对应连接池。
 
-每日用量和 UTC 时间序列在 SQL 中按带索引的时间窗口聚合，不再将历史用量记录全部加载到 Go。明细分组的各个维度共享同一数据库快照，因此持续写入请求时，各维度总量也保持一致。用量请求的 10 秒截止时间覆盖元数据加载和数据库查询。原有汇总、明细分组接口仍覆盖全部历史，其数据库工作量仍可能随保留数据增长；这些改动不保证所有负载下都能在一秒内返回。增量数据库迁移会安装用量复合索引。对于已有大型数据库，升级后的首次启动应安排迁移窗口，预留足够磁盘空间和 I/O 能力，因为创建索引需要读取已有记录。
+每日用量和 UTC 时间序列在 SQL 中按带索引的时间窗口聚合，不再将历史用量记录全部加载到 Go。明细分组的各个维度共享同一数据库快照，因此持续写入请求时，各维度总量也保持一致。用量请求的 10 秒截止时间覆盖元数据加载和数据库查询。在线回填完成后，总览汇总与未指定日期范围的明细分组通常读取历史投影。独立的 `/api/admin/usage/summary` 仍使用原有全历史 SQL 聚合，日期范围报表和时间序列仍执行限定范围的 SQL 查询；SQLite 数值安全回退也会读取原始历史。这些路径不保证所有负载下都能在一秒内返回；投影、缓存及升级细节见[管理总览与历史告警](development/admin-overview.md)。增量数据库迁移会安装用量复合索引。对于已有大型数据库，升级后的首次启动应安排迁移窗口，预留足够磁盘空间和 I/O 能力，因为创建索引需要读取已有记录。
 
 若主机仍可响应，在重启前记录时间戳，并对照同一时间窗口：
 
