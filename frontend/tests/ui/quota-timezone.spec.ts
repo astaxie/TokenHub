@@ -5,7 +5,7 @@ for (const scenario of ["default", "saved", "invalid"] as const) {
   test(`settings quota-timezone-${scenario}`, async ({ page, api }, testInfo) => {
     let setting: AdminResource = { id: "cfg_gateway", kind: "settings", name: "Gateway Base Settings", status: "active", fields: { provider_egress_mode: "inherit_environment", dashboard_timezone: "UTC", ...(scenario === "saved" ? { quota_timezone: "Asia/Shanghai" } : {}) } };
     api.define("GET", "/api/admin/resources/settings", () => ({ json: { data: [setting] } }));
-    for (const path of ["providers", "provider-adapters", "plugins", "plugin-ui-manifest", "plugin-actions", "plugin-background-jobs", "resources/role-configs", "resources/identity-providers"]) {
+    for (const path of ["providers", "provider-adapters", "plugins", "plugin-ui-manifest", "plugin-actions", "plugin-background-jobs", "resources/role-configs", "resources/identity-providers", "resources/native-clients"]) {
       api.respond("GET", `/api/admin/${path}`, { data: [] });
     }
     api.respond("GET", "/api/admin/plugin-chain", { data: { hooks: [] } });

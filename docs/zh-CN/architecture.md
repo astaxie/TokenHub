@@ -91,7 +91,7 @@ flowchart TB
 | 平面 | 入口与使用者 | 主要职责 | 当前实现 |
 | --- | --- | --- | --- |
 | 控制面 | 管理后台与 `/api/admin/*` | Provider、资源、模型、路由、项目、用户、Key、配额、告警、审批和备份管理 | Next.js 控制台 + Go 管理 API，状态保存到 SQLite 或 PostgreSQL |
-| 数据面 | 业务应用与 `/v1/*` | 验证项目 API Key，选择可用路由，调用上游模型，返回兼容响应 | Go `net/http` 服务，支持 Chat Completions、Responses、Responses 流式、`/v1/responses/compact` 和 Embeddings |
+| 数据面 | 业务应用与 `/v1/*` | 验证项目 API Key 或浏览器登录的访问凭据，选择可用路由，调用上游模型，返回兼容响应 | Go `net/http` 服务，支持 Chat Completions、Responses、Responses 流式、`/v1/responses/compact` 和 Embeddings |
 | 运维面 | 探针、管理 API、部署工具 | 请求审计、用量、路由尝试、Provider 探测、备份与集群协调 | 与后端同进程；多实例时由 PostgreSQL 持久化协调状态 |
 
 ## 部署形态

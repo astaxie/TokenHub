@@ -74,7 +74,7 @@ flowchart TB
 多实例模式下：
 
 - Nginx 将管理后台、API 和健康检查流量负载均衡到健康副本。
-- Nginx 会把 `/docs`、`/openapi.json` 和 `/openapi.yaml` 转发到后端，因此自托管的公开网关 API 参考与模型 API 使用同一个公开 origin。
+- Nginx 会把 `/docs`、`/openapi.json` 和 `/openapi.yaml` 转发到后端，因此自托管的公开网关 API 参考与模型 API 使用同一个公开 origin。它还会把 `/.well-known/oauth-authorization-server` 转发到后端，供[浏览器登录](administrator-guide.md#原生客户端与浏览器登录)使用。
 - 后端副本将持久化配置、OAuth 会话、配额计数、审计数据、集群锁和请求并发租约统一存储在 PostgreSQL 中。
 - 租约过期和归属判断使用 PostgreSQL 时钟，避免不同宿主机的时钟偏差导致租约被提前接管；失去租约后，心跳会取消对应任务或请求。
 - 每个后端启动时都会同步当前配置目录中的候选模型元数据，并通过集群租约串行执行幂等同步。
@@ -199,6 +199,7 @@ cp deploy/.env.example deploy/.env
 - 为后端设置 `TOKENHUB_PUBLIC_BASE_URL=https://console.example.com/gateway/tokenhub-api`，并设置 `TOKENHUB_CORS_ALLOWED_ORIGINS=https://console.example.com`。CORS 匹配的是不含路径的源。
 - 在身份提供商中注册 `https://console.example.com/gateway/tokenhub-api/api/admin/auth/oauth/callback`。
 - 将两个前缀分别路由到对应服务，但两条规则的处理方式不同。转发到后端前要剥离 `/gateway/tokenhub-api`。转发到 Next.js 时必须保留 `/gateway/tokenhub` 前缀，因为前端包是按该前缀构建的：剥离后控制台根路径会变成 `/`，它重定向回该前缀，形成循环；带前缀的静态资源也会对不上。例如使用 `proxy_pass http://frontend:3000;`（末尾不加斜杠）可让上游 URI 保留 `/gateway/tokenhub/`。不要重写 OAuth 回调的 cookie 路径，后端会根据配置的回调地址推导该路径。
+- 如需让桌面应用通过浏览器登录，还要把 `/.well-known/oauth-authorization-server/gateway/tokenhub-api` 原样转发到后端，因为 RFC 8414 把带路径 issuer 的元数据放在主机根路径下。并把 **系统设置 → 基础设置 → 控制台公开地址** 设为 `https://console.example.com/gateway/tokenhub`，让授权页在控制台前缀下打开。
 
 此布局意味着同一源上的其他应用共享浏览器安全边界：同一标签页中的同源应用脚本可以读取同源存储。如无法接受该信任关系，请使用独立主机名隔离。Compose 构建参数仅对本地构建生效，运行时的变量修改不会影响预构建镜像。使用 `./start.sh` 时，请在 Next.js 启动前导出该变量，或写入前端环境文件。
 
@@ -553,7 +554,7 @@ Kronk 默认监听明文 HTTP。远程部署时应使用可信私网或 TLS 反�
 生产环境建议使用 HTTPS，并转发：
 
 - 管理后台流量到前端服务。
-- `/api/*`、`/v1/*`、`/v1beta/*`、`/docs`、`/openapi.json`、`/openapi.yaml`、`/livez`、`/readyz` 和 `/healthz` 流量到后端服务。
+- `/api/*`、`/v1/*`、`/v1beta/*`、`/docs`、`/openapi.json`、`/openapi.yaml`、`/.well-known/oauth-authorization-server`、`/livez`、`/readyz` 和 `/healthz` 流量到后端服务。
 
 长文本生成和流式响应可能耗时较长，请合理设置请求体大小和超时时间。
 

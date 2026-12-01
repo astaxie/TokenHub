@@ -74,7 +74,7 @@ flowchart TB
 In multi-instance mode:
 
 - Nginx load-balances console, API, and health-check traffic across healthy replicas.
-- Nginx routes `/docs`, `/openapi.json`, and `/openapi.yaml` to the backend so the self-hosted public gateway API reference uses the same public origin as model API calls.
+- Nginx routes `/docs`, `/openapi.json`, and `/openapi.yaml` to the backend so the self-hosted public gateway API reference uses the same public origin as model API calls. It also routes `/.well-known/oauth-authorization-server` to the backend for [browser sign-in](administrator-guide.md#native-clients-and-browser-sign-in).
 - Backend replicas keep durable configuration, OAuth sessions, quota buckets, audit data, cluster locks, and in-flight concurrency leases in PostgreSQL.
 - Lease expiry and ownership decisions use the PostgreSQL clock, avoiding early takeover caused by clock skew between hosts. Heartbeats cancel work when lease ownership is lost.
 - Candidate-model metadata from the configured model catalog is synchronized on every backend startup; a cluster lease serializes the idempotent synchronization across replicas.
@@ -199,6 +199,7 @@ A reverse proxy can expose the console and the backend API under prefixes of one
 - Set `TOKENHUB_PUBLIC_BASE_URL=https://console.example.com/gateway/tokenhub-api` for the backend and `TOKENHUB_CORS_ALLOWED_ORIGINS=https://console.example.com`. CORS matches origins, which never include a path.
 - Register `https://console.example.com/gateway/tokenhub-api/api/admin/auth/oauth/callback` with the identity provider.
 - Route both prefixes to their services, but treat the two rules differently. Strip `/gateway/tokenhub-api` before forwarding to the backend. Forward `/gateway/tokenhub` to Next.js with that prefix intact, because the bundle was built with it: stripping it turns the console root into `/`, whose redirect back to the base path loops, and prefixed assets no longer match. For example, `proxy_pass http://frontend:3000;` without a trailing slash keeps `/gateway/tokenhub/` as the upstream URI. Do not rewrite the OAuth callback cookie path; the backend derives it from the configured redirect URI.
+- For browser sign-in from desktop apps, also forward `/.well-known/oauth-authorization-server/gateway/tokenhub-api` to the backend unchanged, because RFC 8414 places the metadata of an issuer with a path at the host root. Set **System Settings → General Settings → Console Public URL** to `https://console.example.com/gateway/tokenhub` so the consent page opens under the console prefix.
 
 This layout means other applications on the same origin share the browser security boundary: a sibling application's script can read same-origin storage in the same tab. Use a separate hostname when that trust is not acceptable. Compose build arguments only affect local builds, so changing the variable at runtime cannot change a prebuilt image. With `./start.sh`, export the variable or put it in the frontend environment file before Next.js starts.
 
@@ -556,7 +557,7 @@ Kronk listens on plaintext HTTP by default. For remote deployment, use a trusted
 For production, place TokenHub behind HTTPS and forward:
 
 - Admin console traffic to the frontend service.
-- `/api/*`, `/v1/*`, `/v1beta/*`, `/docs`, `/openapi.json`, `/openapi.yaml`, `/livez`, `/readyz`, and `/healthz` traffic to the backend service.
+- `/api/*`, `/v1/*`, `/v1beta/*`, `/docs`, `/openapi.json`, `/openapi.yaml`, `/.well-known/oauth-authorization-server`, `/livez`, `/readyz`, and `/healthz` traffic to the backend service.
 
 Set request body and streaming timeouts high enough for long model responses.
 

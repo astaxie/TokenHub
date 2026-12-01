@@ -4,7 +4,7 @@ import { savePendingOAuthLogin } from "../core/session";
 import { type AppData, type LoginIdentityProvider, type PluginDescriptor, viewRoutes } from "../core/types";
 import { stringifyValue } from "../domain/entities";
 import { identityProviderIconLabel } from "../domain/labels";
-import { buildOAuthLoginStartURL, createOAuthLoginPKCE } from "../domain/oauth-login";
+import { buildOAuthLoginStartURL, createOAuthLoginPKCE, oauthConsentPath } from "../domain/oauth-login";
 import { LanguageSelect } from "../i18n/language-switcher";
 import { type AppLanguage, formatTranslationTemplate, tx } from "../i18n/runtime";
 import { withBasePath } from "@/lib/base-path";
@@ -377,9 +377,11 @@ export function identityProviderLoginURL(baseURL: string, provider: LoginIdentit
   return buildOAuthLoginStartURL(baseURL, provider.id, returnURL, codeChallenge);
 }
 
+// A sign-in started from the consent page returns there; any other returns to the overview.
 export function currentOAuthReturnURL() {
   if (typeof window === "undefined") return viewRoutes.overview;
-  return `${window.location.origin}${withBasePath(viewRoutes.overview)}`;
+  const consent = window.location.pathname === withBasePath(oauthConsentPath);
+  return `${window.location.origin}${withBasePath(consent ? `${oauthConsentPath}${window.location.search}` : viewRoutes.overview)}`;
 }
 
 export function loginIdentityProviderDisplayName(provider: LoginIdentityProvider) {
@@ -652,7 +654,7 @@ export function loginIdentityProviderIconConfig(key: string): { key: string; ico
   }
 }
 
-function LoginUtilityActions({
+export function LoginUtilityActions({
   showBrand = false,
   language,
   theme,

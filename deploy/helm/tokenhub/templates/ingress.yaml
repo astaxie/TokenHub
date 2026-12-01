@@ -35,7 +35,7 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
-          {{- range list "/api" "/v1" "/v1beta" "/docs" "/openapi.json" "/openapi.yaml" "/healthz" "/readyz" "/livez" }}
+          {{- range list "/api" "/v1" "/v1beta" "/docs" "/openapi.json" "/openapi.yaml" "/healthz" "/readyz" "/livez" "/.well-known/oauth-authorization-server" }}
           - path: {{ . }}
             pathType: Prefix
             backend:

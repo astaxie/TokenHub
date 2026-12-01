@@ -9,8 +9,8 @@ import { settingsTabLabel } from "../domain/labels";
 import { LanguageSwitcher, languageOptionLabel } from "../i18n/language-switcher";
 import { type AppLanguage, countWithLabel, displayText, languageOptions, translatedCell, tx } from "../i18n/runtime";
 import { defaultFormValues, testProviderEgress } from "../resources/payloads";
-import { apiKeyStatusAction, APIKeyDownloadMenu, APIKeyStatusSwitch } from "../resources/project-key-config";
-import { identityProviderConfig, roleConfig, systemSettingConfig } from "../resources/settings-config";
+import { apiKeyStatusAction, APIKeyDownloadMenu, APIKeyStatusSwitch, isSignInKey } from "../resources/project-key-config";
+import { identityProviderConfig, nativeClientConfig, roleConfig, systemSettingConfig } from "../resources/settings-config";
 import { usePagination } from "../shared/pagination";
 import { useModalFocus } from "../shared/modal-focus";
 import { ConfirmDialog, FieldInput, StatusPill } from "../shared/ui";
@@ -49,7 +49,7 @@ export function SettingsView({
   onAction: (action: ResourceAction<AdminResource>, item: AdminResource) => void;
   onToolbarAction: (action: ToolbarAction, items: AdminResource[]) => void;
 }) {
-  const configs = useMemo(() => [systemSettingConfig(), roleConfig(), identityProviderConfig()], []);
+  const configs = useMemo(() => [systemSettingConfig(), roleConfig(), identityProviderConfig(), nativeClientConfig()], []);
   const activeConfig = configs.find((config) => config.view === activeTab) ?? configs[0];
   const [queries, setQueries] = useState<Record<string, string>>({});
   const query = queries[activeConfig.view] ?? "";
@@ -335,7 +335,7 @@ export function EntityTable<T>({
                 ))}
                 <td>
                   <div className="row-actions" onClick={(event) => event.stopPropagation()}>
-                    {config.view === "api-keys" && apiBaseURL ? <APIKeyDownloadMenu baseURL={apiBaseURL} data={data} item={item as APIKey} /> : null}
+                    {config.view === "api-keys" && apiBaseURL && !isSignInKey(item as APIKey) ? <APIKeyDownloadMenu baseURL={apiBaseURL} data={data} item={item as APIKey} /> : null}
                     {onRowClick && rowOpenLabel ? (
                       <button className="text-button" onClick={() => onRowClick(item)} type="button">
                         {tx(rowOpenLabel)}

@@ -210,7 +210,10 @@ func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger st
 }
 
 func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, bool) {
-	flows := s.store.ListResources("approval-flows")
+	return matchingApprovalFlow(s.store.ListResources("approval-flows"), trigger, payload)
+}
+
+func matchingApprovalFlow(flows []AdminResource, trigger string, payload any) (AdminResource, bool) {
 	payloadCost := approvalPayloadCost(payload)
 	for _, flow := range flows {
 		if flow.Status != StatusActive {

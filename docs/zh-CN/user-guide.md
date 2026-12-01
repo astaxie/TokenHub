@@ -33,6 +33,33 @@ Language: [English](../user-guide.md) | 简体中文 | [日本語](../ja/user-gu
 
 点击「轮换」会先显示确认窗口，明确操作对象。取消不会更改 Key；确认后旧 Key 立即失效，成功响应后会打开使用窗口并带入新 Key。请更新使用旧 Key 的应用配置。轮换失败时显示错误，不显示成功窗口。
 
+## 从桌面应用或命令行工具登录
+
+有些桌面应用和命令行工具通过浏览器登录 TokenHub，不需要你粘贴 API Key。应用要先由平台管理员登记（**系统设置 → 原生客户端**）。
+
+1. 在应用里开始登录。浏览器会打开 TokenHub 控制台；未登录时先登录，也可以用单点登录。
+2. 「授权应用登录」页面显示当前账号、项目和应用在本机等待的端口。普通用户登录到自己的个人 Key 项目；其他角色选择一个自己能创建 API Key 的项目。点击「切换账号」可以换成其他账号。
+3. 点击「允许」返回应用，或点击「拒绝」取消。
+
+允许后，**Key 管理** 中会出现一把名为“*应用名* (browser sign-in)”的登录 Key。它的模型权限、额度和用量归属与你在该项目创建的 API Key 相同；Key 列显示「浏览器登录」，没有可复制或轮换的密钥。应用拿到有效期 1 小时的访问凭据，到期自动续期。连续 30 天未使用、登录满 90 天、登录 Key 被停用、吊销、删除或过期，或者你已不能在该项目创建 Key（例如账号被停用，或项目改为创建 Key 需要审批）时，需要重新登录。吊销或删除这把登录 Key，应用会立即退出登录。
+
+创建 API Key 需要审批的项目不支持浏览器登录。
+
+### 客户端开发者
+
+TokenHub 实现了原生应用的 OAuth 2.0 授权码流程（RFC 8252），并要求 PKCE（RFC 7636，仅支持 `S256`）。客户端是公开客户端，没有密钥。Issuer 是网关的公开 Base URL；请从它的授权服务器元数据（RFC 8414）`/.well-known/oauth-authorization-server` 读取各个地址。Issuer 带路径时（例如 `https://example.com/tokenhub-api`），元数据地址是 `https://example.com/.well-known/oauth-authorization-server/tokenhub-api`。
+
+| 步骤 | 请求 |
+| --- | --- |
+| 授权 | 在系统浏览器中打开 `<issuer>/api/oauth/authorize`，带上 `response_type=code`、`client_id`、`redirect_uri`、`state`、`code_challenge` 和 `code_challenge_method=S256`。回调地址是登记的本机地址加上应用监听的端口，例如 `http://127.0.0.1:53211/callback`。不要传 `scope`。 |
+| 回调 | TokenHub 跳转到回调地址，带上 `code`、`state` 和 `iss`（RFC 9207），出错时带 `error`。请检查 `state` 一致、`iss` 等于 issuer。 |
+| 换取 Token | `POST <issuer>/api/oauth/token`（表单编码），带上 `grant_type=authorization_code`、`code`、`redirect_uri`、`client_id` 和 `code_verifier`。响应包含 `access_token`、`token_type`（`Bearer`）、`expires_in` 和 `refresh_token`。 |
+| 调用模型 | 用访问凭据调用 `/v1` 或 `/v1beta`，请求头与 API Key 相同。 |
+| 续期 | `POST <issuer>/api/oauth/token`，带上 `grant_type=refresh_token`、`refresh_token` 和 `client_id`。每次续期都会返回新的刷新凭据，请保存新的、丢弃旧的。同一时间只发起一个续期请求：已用过的刷新凭据再次提交会结束整个登录（RFC 9700）。 |
+| 退出 | `POST <issuer>/api/oauth/revoke`，带上 `token`（任一凭据）和 `client_id`（RFC 7009）。 |
+
+Token 接口的错误使用 RFC 6749 格式。`invalid_grant` 表示用户需要重新登录。
+
 ## 查看单个 API Key 的用量
 
 在 **Key 管理** 中点击某个 Key 的「用量」，即可打开独立用量页。页面展示请求数、成功率、延迟、详细 Token 分类、对外预估成本、模型与错误分布，以及可分页的请求明细。可以选择最近 7 天、30 天、90 天，或者最长 366 天的自定义 UTC 日期范围。

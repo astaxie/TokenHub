@@ -40,6 +40,7 @@
 @import "./styles/redesign/responsive.css";
 @import "./styles/redesign/login-flow.css";
 @import "./styles/redesign/login-home.css";
+@import "./styles/redesign/oauth-consent.css";
 @import "./styles/legacy/routing-policies.css";
 @import "./styles/legacy/api-key-usage.css";
 @import "./styles/legacy/semantic-routing.css";

@@ -259,6 +259,7 @@ export function loadPlanForView(user: AdminUser, view: ViewKey): LoadPlan {
       addResourceDependency(plan, "settings");
       addResourceDependency(plan, "role-configs");
       addResourceDependency(plan, "identity-providers");
+      addResourceDependency(plan, "native-clients");
       break;
     case "security-policies":
       plan.models = can("models");

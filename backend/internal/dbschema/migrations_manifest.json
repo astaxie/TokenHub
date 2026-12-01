@@ -175,6 +175,15 @@
       "checksum": "cd4ea9ff1b1d801e10c98752fc137218b5d6e3a3c8f0d3d989323c54efb0100b",
       "lock_timeout_seconds": 30,
       "statement_budget": 4
+    },
+    {
+      "version": 21,
+      "name": "add-native-client-oauth",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "80e2c73d62f0d4e366b2bb6c1b484d9f44e5a0be6efc7612c0a2b9fd0b25ad57",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 12
     }
   ]
 }

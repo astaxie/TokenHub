@@ -155,6 +155,12 @@ export function projectMemberPayload(values: Record<string, string>, data?: AppD
   };
 }
 
+// A browser sign-in key has no secret to copy or rotate: its client holds
+// short-lived tokens and signs in again instead.
+export function isSignInKey(key: APIKey) {
+  return Boolean(key.metadata?.oauth_grant_id);
+}
+
 export function apiKeyConfig(): ResourceConfig<APIKey> {
   return {
     view: "api-keys",
@@ -168,7 +174,7 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
       { key: "owner_user_id", label: "归属用户", render: (item, ctx) => ownerUserLabel(ctx, apiKeyOwnerUserID(ctx, item)) },
       { key: "project_owner", label: "项目负责人", render: (item, ctx) => projectOwnerLabel(ctx, item.project_id) },
       { key: "project_team", label: "团队", render: (item, ctx) => projectTeamLabel(ctx, item.project_id) },
-      { key: "key_prefix", label: "Key", render: (item) => `${item.key_prefix}...${item.key_suffix}` },
+      { key: "key_prefix", label: "Key", render: (item) => (isSignInKey(item) ? tx("浏览器登录") : `${item.key_prefix}...${item.key_suffix}`) },
       { key: "allowed_models", label: "模型", render: (item) => modelAccessSummary(item.model_access_mode, item.allowed_models) },
       { key: "ip_allowlist", label: "IP 白名单", render: (item) => (item.ip_allowlist ?? []).join(", ") || tx("不限") },
       { key: "rate_limit_rpm", label: "RPM" },
@@ -220,6 +226,7 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
       {
         label: "使用",
         title: "查看协议、地址和 Key 使用说明",
+        visible: (item) => !isSignInKey(item),
         open: openAPIKeyAccess,
       },
       {
@@ -230,7 +237,7 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
       {
         label: "轮换",
         title: "生成新 Key，并立即吊销旧 Key",
-        visible: (item, currentUser, data) => apiKeyCanManage(data, item, currentUser),
+        visible: (item, currentUser, data) => !isSignInKey(item) && apiKeyCanManage(data, item, currentUser),
         confirmation: {
           title: "确认轮换 API Key",
           message: (item) => formatTranslationTemplate(tx("即将轮换「{name}」（{hint}）。旧 Key 将立即失效，使用它的应用需要更新配置。确认后将打开使用窗口，展示新 Key。"), { name: item.name, hint: `${item.key_prefix}…${item.key_suffix}` }),

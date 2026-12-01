@@ -1480,7 +1480,7 @@ export type ConfirmState<T> = {
   items?: T[];
 };
 
-export type SettingsTabKey = "settings" | "role-configs" | "identity-providers";
+export type SettingsTabKey = "settings" | "role-configs" | "identity-providers" | "native-clients";
 
 export const sessionStorageKey = "tokenhub.admin.session";
 

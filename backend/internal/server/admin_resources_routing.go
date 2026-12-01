@@ -105,6 +105,10 @@ func (s *Server) serveAdminResourceCollectionPost(w http.ResponseWriter, r *http
 	if kind == "settings" && req.ID == gatewaySettingsID {
 		s.syntheticDNSSetting.Lock()
 		defer s.syntheticDNSSetting.Unlock()
+		if err := validateConsolePublicURLSetting(req.Fields); err != nil {
+			writeError(w, r, err)
+			return
+		}
 		if err := validateProviderSyntheticDNSSettings(req); err != nil {
 			writeError(w, r, err)
 			return
@@ -129,9 +133,12 @@ func (s *Server) serveAdminResourceCollectionPost(w http.ResponseWriter, r *http
 	}
 	var resource AdminResource
 	var err error
-	if kind == routingPolicyResourceKind {
+	switch kind {
+	case routingPolicyResourceKind:
 		resource, err = s.store.CreateRoutingPolicy(req)
-	} else {
+	case nativeClientResourceKind:
+		resource, err = s.store.CreateNativeClient(req)
+	default:
 		resource, err = s.store.CreateResourceChecked(kind, req)
 	}
 	if err != nil {
@@ -177,6 +184,10 @@ func (s *Server) serveAdminResourcePatch(w http.ResponseWriter, r *http.Request,
 	}
 	if kind == "settings" && resourceID == gatewaySettingsID {
 		req.ID = resourceID
+		if err := validateConsolePublicURLSetting(req.Fields); err != nil {
+			writeError(w, r, err)
+			return
+		}
 		if err := validateProviderSyntheticDNSSettings(req); err != nil {
 			writeError(w, r, err)
 			return

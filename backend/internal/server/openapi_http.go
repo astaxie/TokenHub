@@ -142,8 +142,14 @@ func gatewayOpenAPIDocument(serverURL, appVersion string) (map[string]any, error
 }
 
 func (s *Server) openapiServerURL(r *http.Request) (string, error) {
+	return normalizeOpenAPIServerURL(s.publicGatewayURL(r), true)
+}
+
+// publicGatewayURL is the configured public base URL, or the request origin as
+// reported by trusted proxies.
+func (s *Server) publicGatewayURL(r *http.Request) string {
 	if configured := strings.TrimSpace(s.config.PublicBaseURL); configured != "" {
-		return normalizeOpenAPIServerURL(configured, true)
+		return configured
 	}
 	scheme := "http"
 	if r.TLS != nil {
@@ -158,7 +164,7 @@ func (s *Server) openapiServerURL(r *http.Request) (string, error) {
 			host = forwarded
 		}
 	}
-	return normalizeOpenAPIServerURL(fmt.Sprintf("%s://%s", scheme, host), true)
+	return fmt.Sprintf("%s://%s", scheme, host)
 }
 
 func normalizeOpenAPIServerURL(raw string, allowHTTP bool) (string, error) {

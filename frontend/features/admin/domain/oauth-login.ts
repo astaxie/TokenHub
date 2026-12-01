@@ -5,6 +5,9 @@ export type OAuthLoginResult = {
 
 export type OAuthCallbackLocation = Pick<Location, "hash" | "search">;
 
+// Native clients send users to this console page to approve a browser sign-in.
+export const oauthConsentPath = "/authorize";
+
 export function safeOAuthLoginErrorCode(error: string): string {
   switch (error) {
     case "provider_error":
