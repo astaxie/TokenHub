@@ -15,6 +15,7 @@ import { defaultProviderTypeValue, legacyProviderAuthModeField, providerAuthMode
 import { initialModelRoutes } from "../domain/provider-model-selection";
 import { providerPluginOptionValues } from "../domain/provider-plugin-options";
 import { modelMetadataPayload } from "../domain/model-display-name";
+import { modelReasoningMetadataPayload } from "../domain/model-reasoning-metadata";
 import { defaultDisplayName } from "../domain/form-defaults";
 import { configuredPriceEntered } from "../domain/configured-pricing";
 import { providerReasoningOptions, providerReasoningOverrideFormValues } from "../domain/provider-reasoning";
@@ -281,7 +282,14 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     throw err;
   }
   Object.assign(payload, modelMetadataPayload(existingMetadata, values.display_name ?? ""));
-  const pricingMetadata = { ...(payload.metadata as Record<string, string> | undefined) };
+  const reasoningMetadata = modelReasoningMetadataPayload(payload.metadata as Record<string, string> | undefined, {
+    reasoning_supported: values.reasoning_supported,
+    reasoning_default: values.reasoning_default,
+    reasoning_effort_options: values.reasoning_effort_options,
+    reasoning_effort_default: values.reasoning_effort_default,
+    reasoning_effort_aliases: values.reasoning_effort_aliases,
+  });
+  const pricingMetadata = { ...reasoningMetadata };
   pricingMetadata.pricing_mode = values.modality === "chat" ? values.pricing_mode || existingMetadata?.pricing_mode || "custom" : "custom";
   pricingMetadata.pricing_provider_model_id = values.pricing_provider_model_id ?? existingMetadata?.pricing_provider_model_id ?? "";
   if (pricingMetadata.pricing_mode === "provider" && !pricingMetadata.pricing_provider_model_id) throw new Error(tx("请选择已确认成本的上游模型"));
