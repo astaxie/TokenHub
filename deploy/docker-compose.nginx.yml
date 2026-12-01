@@ -1,0 +1,24 @@
+services:
+  tokenhub-backend:
+    ports: !override
+      - "${TOKENHUB_BACKEND_PORT:-8080}:8080"
+
+  tokenhub-nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    environment:
+      TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE: ${TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE:-32m}
+    ports:
+      - "${TOKENHUB_FRONTEND_PORT:-3000}:8080"
+    volumes:
+      - ./nginx.single-instance.conf:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      tokenhub-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/gateway-healthz >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    networks:
+      - tokenhub

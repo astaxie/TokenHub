@@ -30,6 +30,23 @@ TokenHub は 2 種類のデータベースバックエンドをサポートし�
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --remove-orphans
 ```
 
+### 単一インスタンスの HTTP リバースプロキシ
+
+単一コンテナで両サービスを実行する場合、Docker Compose 2.24.4 以降で任意の Nginx オーバーレイを使用できます。Nginx がフロントエンドのホストポートを受け持ち、`/api`、`/v1`、`/v1beta`、ドキュメント、ヘルスチェックを `tokenhub-backend:8080` に、それ以外を `tokenhub-backend:3000` に転送します。内部フロントエンドポートは公開されなくなりますが、バックエンドのホストポートは維持されます。パス、クエリ、Cookie、外部 Host のポートを保持し、HTTPS を強制しません。アクセスログは OAuth code と state を保護するためクエリを記録しません。
+
+既存の HTTP 環境 `http://192.168.66.56:4000` では、`deploy/.env` に `TOKENHUB_FRONTEND_PORT=4000` と `TOKENHUB_API_BASE_URL=http://192.168.66.56:4000` を設定し、`TOKENHUB_CORS_ALLOWED_ORIGINS` に `http://192.168.66.56:4000` を残してください。GitLab アプリと対応する TokenHub ID プロバイダーのコールバックは、どちらも `http://192.168.66.56:4000/api/admin/auth/oauth/callback` のまま使用できます。他の ID プロバイダーは変更しません。他の連携が既存のバックエンド公開 URL を使う場合、その URL を維持してください。
+
+```bash
+docker compose --env-file deploy/.env \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.nginx.yml config --quiet
+docker compose --env-file deploy/.env \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.nginx.yml up -d --no-build
+```
+
+更新時も両方の Compose ファイルを指定します。切り替え前に Compose と環境ファイルをバックアップし、既存のボリュームと外部データベースネットワークを保持してください。手動で接続したネットワークはコンテナ再作成時に失われます。Nginx が受け持つホストポートへフロントエンドを転送するとループするため、内部ポートへ転送してください。この構成は単一コンテナ用であり、後述の複数インスタンス構成には適用しません。転送ヘッダーを信頼する場合、実際のプロキシアドレスまたは専用入口ネットワークだけを対象とし、すべてのクライアントネットワークを信頼しないでください。
+
+配置後、`/` がコンソールを、`/healthz` がバックエンドの正常性を返すことを確認します。有効な state のない `/api/admin/auth/oauth/callback` は Next.js の 404 ではなく、バックエンドの `400 invalid_oauth_state` を返す必要があります。GitLab ログインを新規に開始して実際のコールバックを確認し、古い認可コードや state は再利用しないでください。この内部環境では HTTP を使用できますが、認証情報とセッションは通信経路で暗号化されません。
+
 ### PostgreSQL（本番環境推奨）
 
 **利点：**

@@ -30,6 +30,23 @@ TokenHub 支持两种数据库后端：
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --remove-orphans
 ```
 
+### 单实例 HTTP 反向代理
+
+单个容器同时运行前后端时，可使用可选的 Nginx 覆盖配置，需要 Docker Compose 2.24.4 或更高版本。Nginx 接管前端宿主机端口，将 `/api`、`/v1`、`/v1beta`、文档和健康检查路径转发至 `tokenhub-backend:8080`，其余路径转发至 `tokenhub-backend:3000`。内部前端端口不再对外发布，后端宿主机端口保持可用。代理保留原始路径、查询参数、Cookie 和外部 Host 端口，不强制 HTTPS。访问日志不记录查询参数，避免泄露 OAuth code 和 state。
+
+对于已有的 `http://192.168.66.56:4000` HTTP 部署，在 `deploy/.env` 中设置 `TOKENHUB_FRONTEND_PORT=4000` 和 `TOKENHUB_API_BASE_URL=http://192.168.66.56:4000`，并在 `TOKENHUB_CORS_ALLOWED_ORIGINS` 中保留 `http://192.168.66.56:4000`。GitLab 应用和 TokenHub 对应身份源均可继续使用回调地址 `http://192.168.66.56:4000/api/admin/auth/oauth/callback`，无需修改其他身份源。其他集成仍使用原有后端公共地址时，保留该地址。
+
+```bash
+docker compose --env-file deploy/.env \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.nginx.yml config --quiet
+docker compose --env-file deploy/.env \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.nginx.yml up -d --no-build
+```
+
+后续更新仍需同时指定两个 Compose 文件。切换前备份现有 Compose 和环境文件，保留已有数据卷及外部数据库网络；重建容器会丢失手动附加的网络。不要将前端再代理到已由 Nginx 接管的宿主机端口，以免循环转发。该覆盖配置仅适用于单容器部署，不适用于下文前后端分离的多实例方案。如需信任转发头，仅信任实际代理地址或独立入口网络，不要信任所有客户端网段。
+
+部署后，`/` 应显示控制台，`/healthz` 应返回后端健康状态，未携带有效 state 的 `/api/admin/auth/oauth/callback` 应返回后端的 `400 invalid_oauth_state`，而非 Next.js 404。重新发起 GitLab 登录验证真实回调，不要复用旧授权码和 state。该内网部署支持 HTTP，但凭据和会话在网络上传输时不会加密。
+
 ### PostgreSQL（推荐用于生产）
 
 **优点：**

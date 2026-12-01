@@ -30,6 +30,23 @@ The commands below use Docker Compose. Both backends are equally supported witho
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --remove-orphans
 ```
 
+### Single-instance HTTP reverse proxy
+
+For a single container running both services, use the optional Nginx overlay with Docker Compose 2.24.4 or later. Nginx owns the frontend host port, routes `/api`, `/v1`, `/v1beta`, documentation and health endpoints to `tokenhub-backend:8080`, and sends other paths to `tokenhub-backend:3000`. The internal frontend port is no longer published; the backend host port stays available. The proxy preserves request paths, query parameters, cookies, and the external Host port without forcing HTTPS. Access logs omit query parameters to avoid recording OAuth codes and state.
+
+For an existing HTTP installation at `http://192.168.66.56:4000`, set `TOKENHUB_FRONTEND_PORT=4000` and `TOKENHUB_API_BASE_URL=http://192.168.66.56:4000` in `deploy/.env`. Retain `http://192.168.66.56:4000` in `TOKENHUB_CORS_ALLOWED_ORIGINS`. The GitLab application and its TokenHub identity provider can both keep the callback `http://192.168.66.56:4000/api/admin/auth/oauth/callback`; do not change unrelated identity providers. Keep the existing public backend URL if other integrations still use it.
+
+```bash
+docker compose --env-file deploy/.env \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.nginx.yml config --quiet
+docker compose --env-file deploy/.env \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.nginx.yml up -d --no-build
+```
+
+Use both Compose files for subsequent updates. Back up the current Compose and environment files before switching, and preserve existing volumes and external database networks; recreating a container drops networks attached manually. Do not proxy the frontend to the host port now owned by Nginx, which would loop. This overlay is for the single-container deployment, not the separate multi-instance services below. If trusted forwarding is needed, trust only the actual proxy address or a dedicated ingress network, never every client network.
+
+After deployment, `/` must serve the console, `/healthz` must return backend health, and `/api/admin/auth/oauth/callback` without a valid state must return the backend's `400 invalid_oauth_state`, not a Next.js 404. Start a fresh GitLab login to test the real callback; old authorization codes and states cannot be reused. HTTP is supported for this internal installation, but credentials and sessions remain unencrypted on the network.
+
 ### PostgreSQL (Production Recommended)
 
 **Advantages:**
