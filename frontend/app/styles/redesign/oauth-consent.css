@@ -1,0 +1,98 @@
+/* Browser sign-in consent for native clients: the login shell with one card. */
+.login-stage.oauth-consent-stage {
+  width: min(480px, 100%);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.login-card.oauth-consent {
+  width: min(380px, calc(100% - 48px));
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.oauth-consent .login-card-head h1 {
+  white-space: normal;
+}
+
+.oauth-consent-lead,
+.oauth-consent-status {
+  margin: 0 0 18px;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.oauth-consent-details {
+  margin: 0 0 16px;
+  border-top: 1px solid var(--border);
+  display: grid;
+}
+
+.oauth-consent-details > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.oauth-consent-details dt {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.oauth-consent-details dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.oauth-consent-details select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+}
+
+.oauth-consent-note {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.oauth-consent-actions {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.oauth-consent-actions .secondary-button {
+  height: 48px;
+  border: 1px solid var(--border-2);
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 760;
+}
+
+@media (max-width: 640px) {
+  .oauth-consent-stage {
+    margin-top: 56px;
+  }
+
+  .oauth-consent-actions .secondary-button {
+    height: 60px;
+    border-radius: 15px;
+  }
+}

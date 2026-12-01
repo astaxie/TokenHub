@@ -7,7 +7,7 @@ import { boolLabel, dataScopeLabel, identityProviderDefaultGrantLabel, identityP
 import { formatTranslationTemplate, languageLocale, tx } from "../i18n/runtime";
 import { genericResourceConfig } from "./generic-config";
 import { adminUserConfig, alertDeliveryConfig, alertEventConfig, alertRuleConfig, approvalConfig, approvalFlowConfig, costCenterConfig, downloadSQLiteBackup, reportConfig, restoreSQLiteBackup } from "./governance-config";
-import { adminDelete, adminFetch, adminMutate, readAdminError, identityProviderPayload, notificationChannelPayload } from "./payloads";
+import { adminDelete, adminFetch, adminMutate, readAdminError, identityProviderPayload, notificationChannelPayload, resourcePayload } from "./payloads";
 import { apiKeyConfig, projectConfig, projectMemberConfig } from "./project-key-config";
 import { modelConfig, providerConfig, routeConfig } from "./provider-model-config";
 import { routingPolicyConfig } from "./routing-policy-config";
@@ -133,6 +133,7 @@ function formatQuotaUsage(template: string, usage: { requests: number; total_tok
 export function systemSettingConfig(): ResourceConfig<AdminResource> {
   const base = genericResourceConfig("settings", "系统设置", "网关地址、审计保留、企业集成和默认策略", [
     { key: "public_base_url", label: "公开 Base URL", help: "对外展示给业务系统和 API 文档示例的网关地址。" },
+    { key: "console_public_url", label: "控制台公开地址", placeholder: "https://tokenhub.example.com", help: "客户端通过浏览器登录时，用户会被带到这个地址下的授权页。控制台部署在子路径或与网关不同源时需要填写；留空时自动推断。" },
     { key: "default_timeout", label: "默认超时", help: "网关转发上游请求的默认等待时间，例如 120s。" },
     { key: "audit_retention", label: "审计保留", help: "请求和响应正文的保留周期，范围为 1d 至 3650d；请求元数据不会被清理。" },
     { key: "dashboard_timezone", label: "用量看板时区", placeholder: "UTC", help: "用于当天用量和使用趋势的自然日边界。请填写 IANA 时区，例如 UTC、Asia/Shanghai 或 America/New_York。" },
@@ -274,6 +275,31 @@ export function identityProviderConfig(): ResourceConfig<AdminResource> {
       form.client_secret = "";
       return identityProviderInitialFormValues(form, false);
     },
+  };
+}
+
+// The resource ID is the OAuth client_id that a desktop app or CLI signs in with.
+export function nativeClientConfig(): ResourceConfig<AdminResource> {
+  const fields: FieldConfig[] = [
+    { key: "redirect_uri", label: "回调地址", required: true, placeholder: "http://127.0.0.1/callback", help: "客户端在本机接收登录结果的地址，必须是 http 本机地址；端口由客户端每次登录时自己选择，这里不用填写。" },
+  ];
+  const base = genericResourceConfig("native-clients", "原生客户端", "登记可以通过浏览器登录 TokenHub 的桌面客户端和命令行工具。没有登记的客户端不能登录。", fields);
+  return {
+    ...base,
+    eyebrow: "原生客户端",
+    createLabel: "登记客户端",
+    columns: [
+      { key: "name", label: "名称" },
+      { key: "id", label: "客户端 ID" },
+      { key: "redirect_uri", label: "回调地址", render: (item) => stringifyValue(item.fields?.redirect_uri) },
+      { key: "status", label: "状态", render: (item) => <StatusPill status={item.status} /> },
+    ],
+    fields: [
+      { key: "client_id", label: "客户端 ID", placeholder: "my-desktop-app", readOnlyOnEdit: true, help: "客户端登录时发送的 client_id，登记后不能修改；留空时自动生成。" },
+      ...base.fields,
+    ],
+    create: (ctx, values) => adminMutate(ctx, "/api/admin/resources/native-clients", "POST", { ...resourcePayload(values, fields), id: values.client_id }),
+    toForm: (item) => ({ ...base.toForm?.(item), client_id: item.id }),
   };
 }
 

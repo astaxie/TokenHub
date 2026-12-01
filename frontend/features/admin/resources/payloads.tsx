@@ -958,6 +958,7 @@ export function resourceKindLabel(kind: string) {
     settings: "系统设置",
     "role-configs": "角色配置",
     "identity-providers": "身份源",
+    "native-clients": "原生客户端",
     "alert-rules": "告警规则",
     budgets: "预算",
     chargebacks: "成本分摊",

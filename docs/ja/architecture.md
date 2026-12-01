@@ -91,7 +91,7 @@ flowchart TB
 | プレーン | エントリーポイントと利用者 | 主な責務 | 現在の実装 |
 | --- | --- | --- | --- |
 | コントロールプレーン | 管理コンソールと `/api/admin/*` | Provider、リソース、モデル、ルート、Project、ユーザー、Key、クォータ、アラート、承認、バックアップの管理 | Next.js コンソールと Go 管理 API。状態は SQLite または PostgreSQL に保存 |
-| データプレーン | 業務アプリケーションと `/v1/*` | Project API Key の検証、ルート選択、上流モデル呼び出し、互換レスポンスの返却 | Go `net/http`。Chat Completions、Responses、ストリーミング Responses、`/v1/responses/compact`、Embeddings |
+| データプレーン | 業務アプリケーションと `/v1/*` | Project API Key またはブラウザーサインインのアクセス資格情報の検証、ルート選択、上流モデル呼び出し、互換レスポンスの返却 | Go `net/http`。Chat Completions、Responses、ストリーミング Responses、`/v1/responses/compact`、Embeddings |
 | 運用プレーン | プローブ、管理 API、デプロイツール | リクエスト監査、利用量、ルート試行、Provider プローブ、バックアップ、クラスタ協調 | バックエンドプロセス内で実行。マルチインスタンスでは PostgreSQL に協調状態を保存 |
 
 ## デプロイ形態

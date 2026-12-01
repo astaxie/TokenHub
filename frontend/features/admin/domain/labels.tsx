@@ -23,6 +23,7 @@ export function settingsTabLabel(tab: SettingsTabKey) {
     settings: "基础设置",
     "role-configs": "角色配置",
     "identity-providers": "身份源",
+    "native-clients": "原生客户端",
   };
   return tx(labels[tab]);
 }

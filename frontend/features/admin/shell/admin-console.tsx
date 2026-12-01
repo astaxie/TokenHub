@@ -14,7 +14,7 @@ import { apiKeyUsageIDFromPath, uniqueUIID, viewFromPath } from "../domain/forma
 import { pluginDetailPath, pluginDetailRouteFromPath, type PluginDetailSection } from "../domain/plugin-detail-route";
 import { type PluginManagerTabKey } from "../domain/plugin-management";
 import { reportDatasetLabel } from "../domain/labels";
-import { exchangeOAuthLoginCode, resolvePendingOAuthLoginResult, safeOAuthLoginErrorCode } from "../domain/oauth-login";
+import { exchangeOAuthLoginCode, oauthConsentPath, resolvePendingOAuthLoginResult, safeOAuthLoginErrorCode } from "../domain/oauth-login";
 import { pluginShellPresentation } from "../domain/plugin-theme";
 import { normalizePluginThemeOverrides, type PluginThemeOverrides, readPluginThemeOverrides, savePluginThemeOverrides } from "../domain/plugin-theme-overrides";
 import { resolveSIMSelection, type SIMSelectionResult } from "../domain/sim-selection";
@@ -39,6 +39,7 @@ import { CrudView, ReportsView } from "../views/crud-projects";
 import { DatabaseStatusView } from "../views/database-model-pricing";
 import { GatewayView } from "../views/gateway-view";
 import { ModelDirectoryView } from "../views/model-directory";
+import { OAuthConsentView } from "../views/oauth-consent-view";
 import { RouteStrategyView } from "../views/model-catalog";
 import { modelRoutePolicyPayload } from "../views/model-routing-policy";
 import { AlertEventsView } from "../views/alert-events";
@@ -60,6 +61,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const routeView = viewFromPath(pathname);
+  const consentPage = pathname === oauthConsentPath;
   const apiKeyUsageID = apiKeyUsageIDFromPath(pathname);
   const pluginDetailRoute = pluginDetailRouteFromPath(pathname);
   const [language, setLanguage] = useState<AppLanguage>(() => readSavedLanguage());
@@ -156,6 +158,8 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   }
 
   const selectView = useCallback((view: ViewKey, options: { replace?: boolean; routeModelQuery?: string; pluginPageKey?: string } = {}) => {
+    // The consent page keeps its URL through sign-in, sign-out and session expiry.
+    if (consentPage) return;
     if (view !== activeView) {
       setPendingAction(null);
       setNotice("");
@@ -176,7 +180,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
     } else {
       router.push(nextURL);
     }
-  }, [activePluginPageKey, activeView, pathname, router]);
+  }, [activePluginPageKey, activeView, consentPage, pathname, router]);
 
   const selectPluginPage = useCallback((key: string) => {
     selectView("plugin-pages", { pluginPageKey: key });
@@ -330,11 +334,11 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   }, [language]);
 
   useEffect(() => {
-    if (!bootstrapped || !adminToken || !currentUser) return;
+    if (!bootstrapped || !adminToken || !currentUser || consentPage) return;
     if (!canAccessView(currentUser, activeView)) return;
     void load(activeView);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load is an orchestration command; the explicit state keys define when it runs.
-  }, [bootstrapped, adminToken, currentUser, activeView]);
+  }, [bootstrapped, adminToken, currentUser, activeView, consentPage]);
 
   useEffect(() => {
     if (activeView === "notification-channels" && !notificationChannelTypes.includes(modelCategoryFilter)) {
@@ -874,6 +878,20 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
         onLanguageChange={changeLanguage}
         onThemeToggle={toggleTheme}
         onLogin={(identity, password) => void login(identity, password)}
+      />
+    );
+  }
+
+  if (consentPage) {
+    return (
+      <OAuthConsentView
+        api={api}
+        user={currentUser}
+        language={language}
+        theme={theme}
+        onLanguageChange={changeLanguage}
+        onThemeToggle={toggleTheme}
+        onSwitchAccount={() => void logout()}
       />
     );
   }

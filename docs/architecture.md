@@ -91,7 +91,7 @@ flowchart TB
 | Plane | Entry points and users | Responsibilities | Current implementation |
 | --- | --- | --- | --- |
 | Control plane | Admin console and `/api/admin/*` | Providers, resources, models, routes, projects, users, keys, quotas, alerts, approvals, and backups | Next.js console and Go Admin API; state is stored in SQLite or PostgreSQL |
-| Data plane | Applications and `/v1/*` | Validate project API keys, select routes, call upstream models, return compatible responses | Go `net/http`; Chat Completions, Responses, streaming Responses, `/v1/responses/compact`, and Embeddings |
+| Data plane | Applications and `/v1/*` | Validate project API keys or browser sign-in access tokens, select routes, call upstream models, return compatible responses | Go `net/http`; Chat Completions, Responses, streaming Responses, `/v1/responses/compact`, and Embeddings |
 | Operations plane | Probes, Admin API, deployment tooling | Request audit, usage, route attempts, provider probes, backups, and cluster coordination | Runs in the backend process; PostgreSQL persists coordination state for multi-instance deployments |
 
 ## Deployment Modes

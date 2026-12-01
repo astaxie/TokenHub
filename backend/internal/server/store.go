@@ -134,6 +134,7 @@ type Store interface {
 	RotateAPIKey(id string, graceUntil *time.Time) (APIKey, string, error)
 	DeleteAPIKey(id string) error
 	ValidateAPIKey(rawSecret string, clientIP string) (Project, APIKey, error)
+	nativeClientOAuthStore
 	AddProvider(provider Provider) Provider
 	CreateProvider(provider Provider) (Provider, error)
 	GetProvider(id string) (Provider, bool)
@@ -254,6 +255,7 @@ type Store interface {
 	CreateResource(kind string, resource AdminResource) AdminResource
 	CreateResourceChecked(kind string, resource AdminResource) (AdminResource, error)
 	CreateRoutingPolicy(resource AdminResource) (AdminResource, error)
+	CreateNativeClient(resource AdminResource) (AdminResource, error)
 	ListResources(kind string) []AdminResource
 	ListResourcesChecked(kind string) ([]AdminResource, error)
 	ListResourcesContext(ctx context.Context, kind string) ([]AdminResource, error)

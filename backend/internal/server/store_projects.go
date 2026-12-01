@@ -621,6 +621,9 @@ func (s *GormStore) RotateAPIKey(id string, graceUntil *time.Time) (APIKey, stri
 		if err := tx.First(&oldKey, "id = ?", id).Error; err != nil {
 			return notFound(err, "api_key_not_found", "API key not found")
 		}
+		if isSignInKey(oldKey) {
+			return errSignInKeyRotation
+		}
 		hydrateAPIKey(&oldKey)
 		now := time.Now().UTC()
 		newKey = oldKey
@@ -704,27 +707,40 @@ func (s *GormStore) ValidateAPIKey(rawSecret string, clientIP string) (Project, 
 		if err := tx.First(&key, "key_hash = ?", HashSecret(rawSecret)).Error; err != nil {
 			return ErrInvalidAPIKey
 		}
-		hydrateAPIKey(&key)
-		now := time.Now().UTC()
-		if key.Status == StatusDisabled || key.Status == StatusRevoked {
-			if !(key.Status == StatusRevoked && key.GraceUntil != nil && now.Before(*key.GraceUntil)) {
-				return ErrAPIKeyDisabled
-			}
-		}
-		if len(key.IPAllowlist) > 0 && !ipAllowed(clientIP, key.IPAllowlist) {
-			return ErrAPIKeyDisabled
-		}
-		if key.ExpiresAt != nil && now.After(*key.ExpiresAt) {
-			return ErrAPIKeyExpired
-		}
-		if err := tx.First(&project, "id = ?", key.ProjectID).Error; err != nil || project.Status != StatusActive {
-			return ErrAPIKeyDisabled
-		}
-		return nil
+		var err error
+		project, err = usableAPIKeyProject(tx, &key, clientIP)
+		return err
 	})
 	if err != nil {
 		return Project{}, APIKey{}, err
 	}
+	return project, s.markAPIKeyUsed(key), nil
+}
+
+// usableAPIKeyProject hydrates key and returns its project when the key may
+// call the gateway now from clientIP.
+func usableAPIKeyProject(tx *gorm.DB, key *APIKey, clientIP string) (Project, error) {
+	hydrateAPIKey(key)
+	now := time.Now().UTC()
+	if key.Status == StatusDisabled || key.Status == StatusRevoked {
+		if !(key.Status == StatusRevoked && key.GraceUntil != nil && now.Before(*key.GraceUntil)) {
+			return Project{}, ErrAPIKeyDisabled
+		}
+	}
+	if len(key.IPAllowlist) > 0 && !ipAllowed(clientIP, key.IPAllowlist) {
+		return Project{}, ErrAPIKeyDisabled
+	}
+	if key.ExpiresAt != nil && now.After(*key.ExpiresAt) {
+		return Project{}, ErrAPIKeyExpired
+	}
+	var project Project
+	if err := tx.First(&project, "id = ?", key.ProjectID).Error; err != nil || project.Status != StatusActive {
+		return Project{}, ErrAPIKeyDisabled
+	}
+	return project, nil
+}
+
+func (s *GormStore) markAPIKeyUsed(key APIKey) APIKey {
 	now := time.Now().UTC()
 	// The returned copy always reports this request. Callers read it as "the key
 	// was just used" and never write it back, so it stays exact even though the
@@ -746,5 +762,5 @@ func (s *GormStore) ValidateAPIKey(rawSecret string, clientIP string) (Project, 
 		// and logs until the failure backoff expires.
 		log.Printf("[tokenhub] failed to record api key last_used_at key=%s: %v", key.ID, err)
 	}
-	return project, publicKey(key), nil
+	return publicKey(key)
 }

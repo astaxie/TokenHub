@@ -33,6 +33,33 @@ Creating a key opens this setup window automatically with the complete key, read
 
 **Rotate** first asks for confirmation and identifies the affected key. Canceling leaves it unchanged. Confirming immediately revokes the old key and opens the setup window with the new key after a successful response. Update applications using the old key. Rotation errors are displayed without a success window.
 
+## Sign In from a Desktop App or CLI
+
+Some desktop apps and command-line tools sign in through the browser instead of asking you to paste an API key. A platform administrator must register the app first (**System Settings → Native Clients**).
+
+1. Start sign-in in the app. The browser opens the TokenHub console; sign in first if needed, including through single sign-on.
+2. The **Authorize app sign-in** page shows your account, the project, and the local port the app is waiting on. Ordinary users sign in to their personal key project; other roles choose a project where they can create API keys. Use **Switch account** to sign in as someone else.
+3. Select **Allow** to return to the app, or **Deny** to cancel.
+
+Allowing creates a sign-in key named "*App* (browser sign-in)" in **Key Management**. It has the same model access, quotas, and usage attribution as an API key you create in that project. Its Key column shows **Browser sign-in**, and it has no secret to copy or rotate. The app receives a one-hour access token that it renews automatically. You must sign in again after 30 days without use, 90 days after signing in, or when the sign-in key is disabled, revoked, deleted, or expired, or you may no longer create keys in the project (for example, your account was disabled or the project now requires approval to create keys). Revoke or delete the sign-in key to sign the app out at once.
+
+Browser sign-in is not available in projects where creating API keys requires approval.
+
+### For client developers
+
+TokenHub implements the OAuth 2.0 authorization code flow for native apps (RFC 8252) with PKCE (RFC 7636, `S256` only). Clients are public and have no secret. The issuer is the gateway's public base URL; read the endpoints from its authorization server metadata (RFC 8414) at `/.well-known/oauth-authorization-server`. For an issuer with a path, such as `https://example.com/tokenhub-api`, the metadata URL is `https://example.com/.well-known/oauth-authorization-server/tokenhub-api`.
+
+| Step | Request |
+| --- | --- |
+| Authorize | Open `<issuer>/api/oauth/authorize` in the system browser with `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge`, and `code_challenge_method=S256`. The redirect URI is the registered loopback URI with the port the app listens on, such as `http://127.0.0.1:53211/callback`. Omit `scope`. |
+| Callback | TokenHub redirects to the redirect URI with `code`, `state`, and `iss` (RFC 9207), or with `error`. Check that `state` matches and `iss` equals the issuer. |
+| Token | `POST <issuer>/api/oauth/token`, form-encoded, with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, and `code_verifier`. The response contains `access_token`, `token_type` (`Bearer`), `expires_in`, and `refresh_token`. |
+| Call models | Send the access token to `/v1` or `/v1beta` in the same header as an API key. |
+| Refresh | `POST <issuer>/api/oauth/token` with `grant_type=refresh_token`, `refresh_token`, and `client_id`. Each refresh returns a new refresh token; keep it and discard the old one. Refresh one request at a time: presenting a used refresh token ends the whole sign-in (RFC 9700). |
+| Sign out | `POST <issuer>/api/oauth/revoke` with `token` (either token) and `client_id` (RFC 7009). |
+
+Errors from the token endpoint use the RFC 6749 format. `invalid_grant` means the user must sign in again.
+
 ## Review One API Key's Usage
 
 In **Key Management**, select **Usage** for a Key to open its dedicated usage page. The page reports requests, success rate, latency, detailed token categories, estimated client cost, model and error breakdowns, and paginated request details. Use the 7-, 30-, or 90-day presets, or select a custom UTC range of up to 366 days.

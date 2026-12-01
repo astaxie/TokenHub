@@ -87,7 +87,7 @@ Ingress のルーティングは `deploy/nginx.multi-instance.conf` と同じで
 
 | パス | バックエンドポート |
 | --- | --- |
-| `/api`、`/v1`、`/v1beta`、`/docs`、`/openapi.json`、`/openapi.yaml`、`/healthz`、`/readyz`、`/livez` | `api`(8080) |
+| `/api`、`/v1`、`/v1beta`、`/docs`、`/openapi.json`、`/openapi.yaml`、`/.well-known/oauth-authorization-server`、`/healthz`、`/readyz`、`/livez` | `api`(8080) |
 | その他すべて | `console`(3000) |
 
 デフォルトの Ingress アノテーションはレスポンスバッファリングを無効化し、読み書きタイムアウトを 300 秒に引き上げてストリーミング応答を保護します。ボディサイズ上限は 128 MiB で、`/v1/responses` の本文が TokenHub に届くようにします。他の Ingress コントローラーでは `ingress.annotations` を上書きしてください。`TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` を 128 MiB より大きくする場合は、`nginx.ingress.kubernetes.io/proxy-body-size` も合わせて上げてください。上限は `512m` です。

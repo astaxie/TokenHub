@@ -463,6 +463,8 @@ func resourcePrefix(kind string) string {
 		return "rpt"
 	case "approval-flows":
 		return "apf"
+	case nativeClientResourceKind:
+		return "ncl"
 	default:
 		return "res"
 	}

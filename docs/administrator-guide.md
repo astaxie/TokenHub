@@ -121,6 +121,22 @@ The per-Key **Usage** page uses the saved Key ID as an exact boundary for trends
 
 The project attribution tables display visible project names when they can be resolved, otherwise retaining the project ID (or the built-in label for the default project). The resource-account dimension refers to the upstream Provider Resource used for a request, not the API Key's owner; historical usage records without a Provider Resource ID are grouped as `unknown`, and the upstream resource is not inferred from Key ownership.
 
+## Native Clients and Browser Sign-in
+
+Desktop apps and command-line tools can sign users in through the browser and call `/v1` with short-lived tokens instead of long-lived API keys; see [Sign In from a Desktop App or CLI](user-guide.md#sign-in-from-a-desktop-app-or-cli). Browser sign-in stays off until a platform administrator registers a client under **System Settings → Native Clients**:
+
+- **Client ID** is the `client_id` the app sends. It cannot be changed after registration.
+- **Redirect URI** is the app's loopback callback, such as `http://127.0.0.1/callback`. Only `http` loopback addresses are accepted. The app chooses the port at each sign-in, so a registered port is ignored.
+- Disabling or deleting a client stops new sign-ins and refreshes. Access tokens already issued remain valid until they expire, within one hour; revoke the sign-in keys to end them at once.
+
+Each approved sign-in creates a sign-in key, so project model access, quotas, rate limits, usage attribution, and audit apply as for any key. Sign-in keys cannot be rotated. Every refresh rechecks the rules of console key creation: the user must be active and allowed to create a key in the project, the project must be active, and no approval flow may apply to key creation. Otherwise the refresh fails and the app must sign in again.
+
+Access tokens last one hour. Refresh tokens rotate on every use and expire after 30 days without use, and a sign-in lasts at most 90 days. Only hashes of codes and tokens are stored. Presenting a used authorization code or refresh token again revokes the whole sign-in and its key.
+
+The audit log records approvals as `oauth_approve` on the native client, sign-in key creation as `create` on `api_key`, and revocations as `revoke` on `api_key` with the reason as the message: `client_revocation`, `refresh_token_reuse`, or `authorization_code_reuse`. Revocations caused by a reused code or refresh token name `system` as the actor.
+
+The issuer is `TOKENHUB_PUBLIC_BASE_URL`, or the request origin reported by trusted proxies when it is unset. It must use HTTPS unless it is a loopback address and must not contain a query. The consent page is the console's `/authorize` page. When the console is served under a subpath or on a different origin from the gateway, set **System Settings → General Settings → Console Public URL**; otherwise TokenHub derives the console address as it does for password reset links.
+
 ## Global Usage Dashboard
 
 Open **Usage** and choose **Today**, **7 days**, **30 days**, or **All** at the top. Today is selected initially. The selected period applies together to estimated cost, tokens, cache reads, reasoning tokens, requests, the input/output trend, and the attribution tables. Cache reads are already part of input tokens, and reasoning tokens are already part of output tokens; they are not added again to the total. Estimated cost comes from recorded TokenHub usage and is not a provider account balance or a reconciled upstream bill. Requests include failures; the attribution tables count usage records, so those counts can differ. Playground requests are excluded.

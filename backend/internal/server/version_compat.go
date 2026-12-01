@@ -24,9 +24,9 @@ type CompatibilityManifest struct {
 // admitting requests. Its historical projection is an online backfill.
 func CurrentCompatibilityManifest() CompatibilityManifest {
 	return CompatibilityManifest{
-		TargetVersion: 20,
-		MinCompatible: 20,
-		MaxCompatible: 20,
+		TargetVersion: 21,
+		MinCompatible: 21,
+		MaxCompatible: 21,
 	}
 }
 

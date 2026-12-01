@@ -74,7 +74,7 @@ flowchart TB
 マルチインスタンスモードでは：
 
 - Nginx が管理コンソール、API、ヘルスチェックのトラフィックを正常なレプリカへ分散します。
-- Nginx は `/docs`、`/openapi.json`、`/openapi.yaml` をバックエンドへ転送するため、セルフホストの公開ゲートウェイ API リファレンスはモデル API と同じ公開 origin を使用します。
+- Nginx は `/docs`、`/openapi.json`、`/openapi.yaml` をバックエンドへ転送するため、セルフホストの公開ゲートウェイ API リファレンスはモデル API と同じ公開 origin を使用します。[ブラウザーサインイン](administrator-guide.md#ネイティブクライアントとブラウザーサインイン)用に `/.well-known/oauth-authorization-server` もバックエンドへ転送します。
 - バックエンドレプリカは、永続設定、OAuth セッション、クォータカウンター、監査データ、クラスターロック、実行中リクエストの並行数リースを PostgreSQL で共有します。
 - リースの期限と所有権は PostgreSQL のクロックで判定し、ホスト間の時刻ずれによる早期引き継ぎを防ぎます。所有権を失った処理はハートビートによってキャンセルされます。
 - 設定されたモデルカタログの候補モデルメタデータはバックエンドの起動ごとに同期され、冪等な同期処理はクラスターロックによって直列化されます。
@@ -199,6 +199,7 @@ cp deploy/.env.example deploy/.env
 - バックエンドの `TOKENHUB_PUBLIC_BASE_URL=https://console.example.com/gateway/tokenhub-api` と `TOKENHUB_CORS_ALLOWED_ORIGINS=https://console.example.com` を設定します。CORS はパスを含まないオリジンと照合します。
 - ID プロバイダーに `https://console.example.com/gateway/tokenhub-api/api/admin/auth/oauth/callback` を登録します。
 - 両方のプレフィックスをそれぞれのサービスへルーティングしますが、2 つのルールは扱いが異なります。バックエンドへ転送する前に `/gateway/tokenhub-api` を取り除きます。Next.js へ転送するときは `/gateway/tokenhub` を残してください。バンドルはこのプレフィックスでビルドされているため、取り除くとコンソールのルートが `/` になり、そのプレフィックスへ戻すリダイレクトがループします。プレフィックス付きのアセットも一致しなくなります。たとえば末尾にスラッシュを付けない `proxy_pass http://frontend:3000;` なら、上流 URI は `/gateway/tokenhub/` のままです。OAuth コールバックの cookie パスは書き換えないでください。バックエンドが設定されたリダイレクト URI から導出します。
+- デスクトップアプリのブラウザーサインインを使う場合は、`/.well-known/oauth-authorization-server/gateway/tokenhub-api` もそのままバックエンドへ転送してください。RFC 8414 では、パスを持つ issuer のメタデータはホストのルートに置かれます。あわせて **システム設定 → 基本設定 → コンソールの公開 URL** を `https://console.example.com/gateway/tokenhub` に設定し、承認ページがコンソールのプレフィックス配下で開くようにします。
 
 この構成では、同じオリジン上の他のアプリケーションがブラウザーのセキュリティ境界を共有します。同じタブ内の同オリジンのスクリプトは同一オリジンのストレージを読み取れます。この信頼が許容できない場合は、別のホスト名で分離してください。Compose のビルド引数はローカルビルドにのみ影響するため、実行時に変数を変えてもビルド済みイメージは変わりません。`./start.sh` を使う場合は、Next.js の起動前に変数をエクスポートするか、フロントエンドの環境ファイルへ記述してください。
 
@@ -553,7 +554,7 @@ Kronk は既定で平文 HTTP を待ち受けます。リモート配置では�
 本番環境では HTTPS の背後に置き、次のように転送してください。
 
 - 管理コンソールのトラフィックはフロントエンドサービスへ。
-- `/api/*`、`/v1/*`、`/v1beta/*`、`/docs`、`/openapi.json`、`/openapi.yaml`、`/livez`、`/readyz`、`/healthz` はバックエンドサービスへ。
+- `/api/*`、`/v1/*`、`/v1beta/*`、`/docs`、`/openapi.json`、`/openapi.yaml`、`/.well-known/oauth-authorization-server`、`/livez`、`/readyz`、`/healthz` はバックエンドサービスへ。
 
 長いモデル応答に備えて、リクエストボディサイズとストリーミングタイムアウトを十分に設定してください。
 

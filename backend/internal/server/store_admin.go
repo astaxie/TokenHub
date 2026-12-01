@@ -33,6 +33,18 @@ func (s *GormStore) CreateRoutingPolicy(resource AdminResource) (AdminResource, 
 	return resource, nil
 }
 
+// CreateNativeClient registers a native client. Its resource ID is the OAuth
+// client_id, so an existing ID is a conflict and never an overwrite.
+func (s *GormStore) CreateNativeClient(resource AdminResource) (AdminResource, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	resource, err := s.createResourceLocked(nativeClientResourceKind, resource, false)
+	if err != nil {
+		return AdminResource{}, writeConflict(err, "native_client_conflict", "A native client with this client ID already exists")
+	}
+	return resource, nil
+}
+
 func (s *GormStore) createResourceLocked(kind string, resource AdminResource, upsert bool) (AdminResource, error) {
 	now := time.Now().UTC()
 	if resource.ID == "" {

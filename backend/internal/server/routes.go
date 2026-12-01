@@ -56,6 +56,7 @@ func (s *Server) routes() {
 	s.registerSingleMethodRoute(http.MethodGet, "/api/admin/auth/oauth/start", s.handleAdminOAuthStart, jsonMethodNotAllowed(http.MethodGet))
 	s.registerSingleMethodRoute(http.MethodGet, "/api/admin/auth/oauth/callback", s.handleAdminOAuthCallback, jsonMethodNotAllowed(http.MethodGet))
 	s.registerSingleMethodRoute(http.MethodPost, "/api/admin/auth/oauth/exchange", s.handleAdminOAuthExchange, jsonMethodNotAllowed(http.MethodPost))
+	s.registerNativeClientOAuthRoutes()
 	s.registerSingleMethodRoute(http.MethodGet, "/api/admin/model-search", s.handleAdminModelSearch, s.adminMethodNotAllowed("model", http.MethodGet))
 	s.registerSingleMethodRoute(http.MethodGet, "/api/admin/project-quota-events", s.handleProjectQuotaEvents, s.adminMethodNotAllowed("project", http.MethodGet))
 	s.registerSingleMethodRoute(http.MethodGet, "/api/admin/overview", s.handleAdminOverview, s.adminMethodNotAllowed("overview", http.MethodGet))

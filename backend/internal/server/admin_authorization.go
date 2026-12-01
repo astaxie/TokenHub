@@ -988,6 +988,9 @@ func (s *Server) validateScopedResourceMutation(user AdminUser, kind string, res
 	if kind == "project-members" {
 		return s.validateProjectMemberMutation(user, resourceID, req)
 	}
+	if kind == nativeClientResourceKind {
+		return validateNativeClientMutation(resourceID == "", req)
+	}
 	var quotaFields map[string]any
 	if kind == "quota-policies" {
 		if err := validateQuotaPolicyMinuteLimits(req.Fields); err != nil {
@@ -1256,7 +1259,8 @@ func adminResourcePermission(path string) string {
 	if strings.Contains(path, "/role-configs") {
 		return "identity"
 	}
-	if strings.Contains(path, "/monitors") || strings.Contains(path, "/proxies") || strings.Contains(path, "/settings") {
+	if strings.Contains(path, "/monitors") || strings.Contains(path, "/proxies") || strings.Contains(path, "/settings") ||
+		strings.Contains(path, "/native-clients") {
 		return "provider"
 	}
 	return "overview"
