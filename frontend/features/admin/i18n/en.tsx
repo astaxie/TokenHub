@@ -457,7 +457,7 @@ export const enTranslations: Record<string, string> = {
     "删除失败": "Delete failed",
     "导出失败": "Export failed",
     "连接失败": "Connection failed",
-    "登录失败": "Login failed", "OAuth 登录失败": "OAuth login failed",
+    "登录失败": "Login failed", "OAuth 登录失败": "OAuth login failed", "安全登录需要 HTTPS；请联系管理员为控制台配置 HTTPS 后重试。": "Secure sign-in requires HTTPS. Ask an administrator to configure HTTPS for the console and try again.",
     "数据加载中，请稍后再操作。": "Data is loading. Please try again later.",
     "请先创建项目，再在项目下发放 API Key。": "Create a project before issuing an API key.",
     "请先新增 Provider 渠道，再配置路由策略。": "Create a Provider channel before configuring routing policies.",
@@ -1495,5 +1495,5 @@ export const enTranslations: Record<string, string> = {
     "命中详情": "Findings", "未命中检测项": "No detection items matched",
     "放行": "Allow", "使用独立配置的 Qwen3Guard 服务；未配置或不可用时执行下方策略。": "Uses the separately configured Qwen3Guard service; the behavior below applies when it is unconfigured or unavailable.",
     "Provider 出口模式": "Provider Egress Mode", "继承环境变量代理": "Inherit Environment Proxy", "直接连接": "Direct Connection", "使用统一代理": "Use Global Proxy", "代理协议": "Proxy Protocol", "代理 Host": "Proxy Host", "代理端口": "Proxy Port", "启用代理 Basic 认证": "Enable Proxy Basic Authentication", "代理用户名": "Proxy Username", "代理密码": "Proxy Password", "测试目标 Provider": "Test Target Provider", "正在测试代理": "Testing Proxy", "测试代理连接": "Test Proxy Connection", "代理连接测试通过": "Proxy connection test passed", "代理连接测试失败": "Proxy connection test failed",
-    "适用于 Provider 上游请求；本机与内网目标默认直连。其他目标默认继承 HTTP_PROXY、HTTPS_PROXY 和 NO_PROXY。": "Applies to Provider upstream requests. Local and private targets connect directly by default; other targets inherit HTTP_PROXY, HTTPS_PROXY, and NO_PROXY.",
+    "适用于 Provider 上游请求；本机与内网目标默认直连。其他目标默认继承 HTTP_PROXY、HTTPS_PROXY 和 NO_PROXY。": "Applies to Provider upstream requests. Local and private targets connect directly by default; other targets inherit HTTP_PROXY, HTTPS_PROXY, and NO_PROXY.", "集成托管身份": "Integration-managed identity", "使用集成事件预创建用户，并通过 OIDC 的外部用户与租户 Claim 绑定。": "Pre-create users from integration events and bind them through OIDC principal and tenant claims.", "外部用户 Claim": "External principal claim", "须与成员事件的 principalExternalId 一致。": "Must match principalExternalId in the member event.", "租户 Claim": "Tenant claim", "须与成员事件的 tenantId 一致。": "Must match tenantId in the member event.", "托管 OIDC 必须配置可信 JWKS URL 或 Discovery URL。": "Managed OIDC requires a trusted JWKS URL or Discovery URL.", "仅在未直接配置 JWKS URL 时使用。": "Used only when a JWKS URL is not configured directly.",
     };

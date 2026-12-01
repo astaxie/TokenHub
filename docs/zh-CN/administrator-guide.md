@@ -385,7 +385,13 @@ Token 用量与成本只挂在 generation span 上，绝不挂在根 span 上。
 
 请使用 TokenHub 后端公开地址和回调路径 `/api/admin/auth/oauth/callback`。Callback URL 可留空，让系统按后端请求 Host 自动生成；如果显式填写，完整 URL 必须与身份平台中登记的回调地址完全一致。
 
-管理员 OAuth 登录完成时，重定向 URL 不会携带管理员会话 Token。TokenHub 只向控制台返回短时、单次使用的 code；控制台完成一次交换后，仅在当前浏览器标签页保留得到的会话。刷新该标签页仍会保持登录；关闭标签页后需要重新登录。
+对于通过集成事件 API 同步的用户，配置专用 OIDC 身份源并启用「集成托管身份」。填写可信的 Issuer 及授权、Token、userinfo 端点。HTTP 和 HTTPS 端点均可直接使用，无需 Origin 白名单或额外环境配置，具体步骤见下文「AIP-FDE 托管 OIDC 登录」。配置可信的 `jwks_url` 或 `discovery_url`，以便 TokenHub 验证 ID Token 签名。Scope 至少包含 `openid`，「外部用户 Claim」和「租户 Claim」分别填写 userinfo 中与成员事件 `principalExternalId`、`tenantId` 一致的字段名；其他 Scope 和端点路径由身份源决定。
+
+外部用户 ID 在同一 TokenHub 部署内必须全局唯一。用户通过集成事件在首次登录前同步；若事件邮箱与现有本地账号一致，则立即把该账号绑定到 AIP 主体，该 AIP 身份因此继承原账号角色，包括管理员权限。复用账号的本地密码、角色、状态及本地资料不被投影覆盖，其他 AIP 主体不能重复绑定同一账号。首次托管 OIDC 登录会验证 ID Token 的签名、Issuer、Audience、有效期和 nonce，再将返回的 `sub` 与配置的 Issuer 绑定至该账户。未同步用户及主体或 subject 冲突会被拒绝；新建托管用户不能使用本地密码。
+
+其他 OAuth 身份源不能仅凭邮箱认领已绑定账号；该账号只能通过配置的集成托管 OIDC 身份源或本地密码登录。管理员 OAuth 登录完成时，重定向 URL 不会携带管理员会话 Token。TokenHub 只向控制台返回短时、单次使用的 code；控制台完成一次交换后，仅在当前浏览器标签页保留得到的会话。刷新该标签页仍会保持登录；关闭标签页后需要重新登录。
+
+控制台和 OAuth 回调均支持 HTTP 与 HTTPS，包括非回环 HTTP 部署。HTTP 浏览器缺少 SubtleCrypto 时，前端使用本地 SHA-256 实现生成 S256 PKCE，仍要求密码学安全随机数。在身份平台登记浏览器可访问的准确后端回调地址，并将控制台 Origin 加入 `TOKENHUB_CORS_ALLOWED_ORIGINS`。HTTPS 仍是传输加密的推荐方式，但不作为登录前置条件。
 
 身份源 Client Secret 与通知渠道敏感字段（包括 Webhook URL、SMTP 密码、Bot Token、签名密钥和 Access Token）在管理 API 响应和 CSV 导出中始终以掩码展示，并在审计快照中脱敏。告警投递输出不会暴露包含凭据的完整 URL：URL 目标只保留 scheme 和 host，路径、query 以及错误文本中匹配到的凭据都会被掩码；该规则同样覆盖告警投递 CSV 导出和投递审计快照。
 
@@ -398,6 +404,61 @@ Token 用量与成本只挂在 generation span 上，绝不挂在根 span 上。
 | 企业微信 | 创建自建应用并配置可信网页授权域，复制 Corp ID、应用 Secret 和 Agent ID，同时授予读取所需通讯录成员的权限 | 使用企微 CorpApp 登录，先获取应用 Token，再将回调 code 解析为 `UserId` 并读取成员资料。优先使用 `biz_mail`；缺失时基于 `userid` 生成稳定的内部邮箱。 |
 
 内部邮箱以 `<provider>.tokenhub.local` 结尾，只用于账号标识，不是可投递邮箱。在新登录链路完整验证前，请保留一个可控的密码管理员账号。
+
+## AIP-FDE 托管 OIDC 登录
+
+本节适用于支持「集成托管身份」的企业版，后端须使用支持直接配置 HTTP 和 HTTPS 端点的版本。身份源保存在数据库中，拉取代码或重新构建镜像不会更新这些字段。
+
+### 配置前确认
+
+确认 AIP-FDE 已向本环境同步用户、租户及有效成员关系，外部用户 ID 与 `profile_id`、租户 ID 与 `tenant_id` 一致。保存身份源不会触发成员同步。准备本环境的 OAuth Client ID 和 Client Secret，并确认浏览器可访问授权端点，TokenHub 后端可访问 Token、userinfo 和 JWKS/Discovery 端点。
+
+以下使用示例身份源 `http://aip-fde.example.internal` 和控制台入口 `https://tokenhub.example.com`。部署时替换为实际地址及端口；Issuer 必须与 AIP-FDE 发布的 Issuer 一致，不能自行把 HTTP 改成 HTTPS。
+
+### 在管理台填写身份源
+
+以平台管理员打开「身份源」（`/identity-providers`），编辑现有 AIP-FDE 身份源；新增时选择通用 OIDC 模板。状态设为启用，保留原有 Client ID。编辑时 Client Secret 留空会保留已存密钥；新增时填写本环境客户端的密钥。HTTP 端点可直接保存，无需额外环境配置。
+
+| 页面字段 | 配置键 | 示例值 |
+| --- | --- | --- |
+| 协议 | `provider_type` | `oidc` |
+| 集成托管身份 | `gateway_managed` | 开启 |
+| Issuer URL | `issuer_url` | `http://aip-fde.example.internal` |
+| 外部用户 Claim | `gateway_principal_claim` | `profile_id` |
+| 租户 Claim | `gateway_tenant_claim` | `tenant_id` |
+| 用户唯一标识 Claim | `subject_claim` | `sub` |
+| 授权范围 | `scopes` | `openid profile email tenant membership` |
+| 授权端点 | `authorize_url` | `http://aip-fde.example.internal/oauth2/authorize` |
+| Token 端点 | `token_url` | `http://aip-fde.example.internal/oauth2/token` |
+| 用户信息端点 | `userinfo_url` | `http://aip-fde.example.internal/oauth2/userinfo` |
+| JWKS URL | `jwks_url` | `http://aip-fde.example.internal/oauth2/jwks` |
+| Discovery URL | `discovery_url` | `http://aip-fde.example.internal/.well-known/openid-configuration` |
+| Callback URL | `redirect_uri` | `https://tokenhub.example.com/api/admin/auth/oauth/callback` |
+
+JWKS URL 与 Discovery URL 至少填写一个；同时填写时优先使用 JWKS URL。外部用户和租户 Claim 填写 userinfo 响应中的字段名，不能填写用户邮箱或具体的用户、租户 ID。
+
+在 AIP-FDE 对应 OAuth 客户端的允许回调地址中登记相同的 Callback URL，包括协议、主机、端口及路径。控制台与回调入口支持按实际部署使用 HTTP 或 HTTPS。反向代理须把 `/api/admin/auth/oauth/callback` 转发给 TokenHub 后端。控制台与后端分端口时，Callback URL 使用浏览器可访问的后端入口；控制台回跳 Origin 应在 `TOKENHUB_CORS_ALLOWED_ORIGINS` 中，追加时保留现有条目。
+
+### HTTP 支持与配置生效
+
+托管 OIDC 的 Issuer、授权、Token、userinfo、Discovery 和 JWKS 端点均支持 HTTP 和 HTTPS，不限制主机或端口；Discovery 返回的 JWKS 地址同样适用。无需设置 HTTP Origin 环境变量或添加 Compose 映射。ID Token 签名、Issuer、Audience、有效期、nonce 和托管身份校验继续生效。
+
+按[部署指南](deployment.md)部署更新后的后端，多实例部署须更新所有实例。更新后在管理台保存身份源，端点和 Claim 配置会持久化至数据库。
+
+### 验证与常见问题
+
+从控制台首页重新点击 AIP-FDE，使用已同步且有效的账号登录。确认能进入控制台、刷新后保持会话，且登录后的用户和租户正确；`/healthz` 正常只能证明服务存活。每次验证重新发起登录，不复用旧授权码和 state。
+
+| 现象或回调错误 | 检查内容 |
+| --- | --- |
+| 找不到「集成托管身份」，或 HTTP 端点被拒绝 | 核对企业版版本、实际运行的后端镜像，确认所有实例已更新 |
+| AIP-FDE 按钮不显示或身份源无法启用 | 检查状态、必填端点、Claim 和 JWKS/Discovery |
+| `token_exchange_failed` / `userinfo_failed` | 检查后端到端点的连通性、Client ID/Secret、回调登记、Scope 和客户端授权 |
+| `id_token_verification_failed` | 检查 Issuer、JWKS/Discovery、客户端 Audience、服务器时间及 nonce；不要关闭签名校验 |
+| `user_sync_failed` / `gateway_identity_conflict` | 检查集成托管身份开关、用户及有效租户成员同步、Claim 对应关系、已有 Issuer/subject 绑定 |
+| 地址已是 `/overview`，仍显示登录页 | 检查本次回调错误、控制台回跳 Origin、当前标签页登录状态，以及是否加载了保留 OAuth 失败提示的前端版本 |
+
+页面只显示「OAuth 登录失败」时，在浏览器 Network 中开启 Preserve log 后重新登录，查看 callback 响应的 Location 中 `oauth_error` 值。排查记录仅保留错误码；不要复制授权码、state、Cookie、会话 Token 或客户端密钥。
 
 ## 邮件通知渠道
 

@@ -8,6 +8,7 @@ const {
   buildOAuthLoginStartURL,
   createOAuthLoginPKCE,
   exchangeOAuthLoginCode,
+  oauthLoginStartErrorMessage,
   oauthCodeChallenge,
   parseOAuthLoginResult,
   readPendingOAuthLoginState,
@@ -87,6 +88,40 @@ test("creates an S256 PKCE pair and OAuth start URL", async () => {
   assert.equal(startURL.searchParams.get("return_url"), "https://console.example.test/overview");
   assert.equal(startURL.searchParams.get("code_challenge"), pair.codeChallenge);
   assert.equal(startURL.searchParams.get("code_challenge_method"), "S256");
+});
+
+test("supports PKCE in an HTTP browser without SubtleCrypto", async () => {
+  const randomBytes = Uint8Array.from({ length: 32 }, (_, index) => index);
+  const insecureContextCrypto = {
+    getRandomValues: (target) => target.set(randomBytes),
+  };
+
+  const pair = await createOAuthLoginPKCE(insecureContextCrypto);
+
+  assert.equal(pair.codeChallenge, await oauthCodeChallenge(pair.codeVerifier, webcrypto));
+  assert.equal(pair.codeChallenge, await oauthCodeChallenge(pair.codeVerifier, insecureContextCrypto));
+});
+
+test("matches native SHA-256 for every supported verifier length over HTTP", async () => {
+  const insecureContextCrypto = { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) };
+  for (let length = 43; length <= 128; length += 1) {
+    const verifier = "Ab09-._~".repeat(16).slice(0, length);
+    assert.equal(await oauthCodeChallenge(verifier, insecureContextCrypto), await oauthCodeChallenge(verifier, webcrypto));
+  }
+  assert.equal(await oauthCodeChallenge(codeVerifier, insecureContextCrypto), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+});
+
+test("still requires cryptographic randomness and a valid verifier", async () => {
+  await assert.rejects(createOAuthLoginPKCE({}), /Secure random values are unavailable/);
+  await assert.rejects(oauthCodeChallenge("invalid", {}), /Invalid OAuth code verifier/);
+});
+
+test("explains when secure browser crypto is unavailable", () => {
+  assert.equal(
+    oauthLoginStartErrorMessage(new Error("Web Crypto is unavailable")),
+    "安全登录需要 HTTPS；请联系管理员为控制台配置 HTTPS 后重试。",
+  );
+  assert.equal(oauthLoginStartErrorMessage(new Error("digest failed")), "OAuth 登录失败");
 });
 
 test("stores only a valid PKCE-bound pending login", () => {

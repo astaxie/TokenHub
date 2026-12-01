@@ -386,7 +386,13 @@ Creating an identity source uses three required steps: choose the source, enter 
 
 Use the public TokenHub backend URL with the callback path `/api/admin/auth/oauth/callback`. You may leave Callback URL blank to derive it from the incoming backend host; when setting it explicitly, the complete URL must exactly match the redirect URL registered with the identity provider.
 
-Completing an administrator OAuth login never puts the administrator session token in a redirect URL. TokenHub returns a short-lived, single-use code to the console, which exchanges it once and keeps the resulting session only in the current browser tab. Reloading that tab preserves the session; closing it requires signing in again.
+For users synchronized through the integration event API, configure a dedicated OIDC source and enable **Integration-managed identity**. Configure a trusted issuer and authorization, token, and userinfo endpoints. HTTP and HTTPS endpoints are accepted without an origin allowlist or additional environment settings; see **AIP-FDE Managed OIDC Login** below. Configure a trusted `jwks_url` or `discovery_url` so TokenHub can verify ID Token signatures. Include `openid` in the scopes, and set **External principal claim** and **Tenant claim** to the userinfo fields that match the member event's `principalExternalId` and `tenantId`. Other scopes and endpoint paths depend on the identity provider.
+
+External principal IDs must be globally unique within this TokenHub deployment. Integration events synchronize users before their first login; if the event email matches an existing local account, TokenHub immediately links that account to the AIP principal. This grants the AIP identity the existing account's role, including administrator privileges. The linked account retains its local password, role, status, and local profile fields. A different AIP principal cannot claim the same account. The first managed OIDC login verifies the ID Token signature, issuer, audience, expiry, and nonce, then binds the returned `sub` and configured issuer to the synchronized account. Missing synchronization and conflicting principal or subject mappings are rejected. Newly created managed users cannot use local passwords.
+
+Other OAuth identity providers cannot claim a linked account by email; only its configured integration-managed OIDC source or local password can sign in to it. Completing an administrator OAuth login never puts the administrator session token in a redirect URL. TokenHub returns a short-lived, single-use code to the console, which exchanges it once and keeps the resulting session only in the current browser tab. Reloading that tab preserves the session; closing it requires signing in again.
+
+The console and OAuth callback support both HTTP and HTTPS, including non-loopback HTTP deployments. HTTP browsers use a local SHA-256 implementation for S256 PKCE when SubtleCrypto is unavailable, while still requiring cryptographic random values. Register the exact browser-accessible backend callback URL with the identity provider and add the console origin to `TOKENHUB_CORS_ALLOWED_ORIGINS`. HTTPS remains recommended for encrypted transport but is not a login prerequisite.
 
 Identity-source client secrets and notification-channel credentials, including webhook URLs, SMTP passwords, bot tokens, signing secrets, and access tokens, are masked in management API responses and CSV exports and redacted from audit snapshots. Alert-delivery output never exposes a complete credential-bearing URL: URL targets retain only the scheme and host, while paths, queries, and matching credentials in error text are masked. This protection also applies to alert-delivery CSV exports and delivery audit snapshots.
 
@@ -399,6 +405,61 @@ When updating an identity source or notification channel, the following values m
 | WeCom | Create a custom application and configure its trusted web authorization domain. Copy the Corp ID, application Secret, and Agent ID, and grant the application permission to read the required directory members. | Uses WeCom CorpApp login, exchanges the application token, resolves the callback code to `UserId`, and then reads the member profile. `biz_mail` is preferred; a stable internal email is derived from `userid` when needed. |
 
 The derived addresses end in `<provider>.tokenhub.local`. They are internal account identifiers, not deliverable mailboxes. Keep a controlled password administrator until the new login has been tested end to end.
+
+## AIP-FDE Managed OIDC Login
+
+This section requires an enterprise version with **Integration-managed identity** support. Use a backend version that accepts HTTP and HTTPS endpoints directly. Identity sources are stored in the database; pulling source code or rebuilding an image does not update these fields.
+
+### Before Configuration
+
+Confirm that AIP-FDE has synchronized users, tenants, and active memberships to this environment. External principal IDs must match `profile_id`, and tenant IDs must match `tenant_id`. Saving an identity source does not trigger member synchronization. Obtain this environment's OAuth Client ID and Client Secret. The browser must reach the authorization endpoint, and the TokenHub backend must reach the token, userinfo, and JWKS/discovery endpoints.
+
+The examples use `http://aip-fde.example.internal` for the identity provider and `https://tokenhub.example.com` for the console. Replace them with the actual addresses and ports. The issuer must match the issuer published by AIP-FDE; do not change HTTP to HTTPS independently.
+
+### Configure the Identity Source
+
+As a platform administrator, open **Identity Sources** (`/identity-providers`) and edit the existing AIP-FDE source; select the generic OIDC template when creating one. Set the status to active and keep the existing Client ID. Leaving Client Secret empty while editing preserves the stored secret; when creating a source, enter the secret for this environment's client. HTTP endpoints can be saved directly without additional environment settings.
+
+| Console field | Configuration key | Example value |
+| --- | --- | --- |
+| Protocol | `provider_type` | `oidc` |
+| Integration-managed identity | `gateway_managed` | Enabled |
+| Issuer URL | `issuer_url` | `http://aip-fde.example.internal` |
+| External principal claim | `gateway_principal_claim` | `profile_id` |
+| Tenant claim | `gateway_tenant_claim` | `tenant_id` |
+| Unique User Claim | `subject_claim` | `sub` |
+| Scopes | `scopes` | `openid profile email tenant membership` |
+| Authorization endpoint | `authorize_url` | `http://aip-fde.example.internal/oauth2/authorize` |
+| Token endpoint | `token_url` | `http://aip-fde.example.internal/oauth2/token` |
+| Userinfo endpoint | `userinfo_url` | `http://aip-fde.example.internal/oauth2/userinfo` |
+| JWKS URL | `jwks_url` | `http://aip-fde.example.internal/oauth2/jwks` |
+| Discovery URL | `discovery_url` | `http://aip-fde.example.internal/.well-known/openid-configuration` |
+| Callback URL | `redirect_uri` | `https://tokenhub.example.com/api/admin/auth/oauth/callback` |
+
+Configure at least one of JWKS URL and Discovery URL. JWKS URL takes precedence when both are set. Principal and tenant claim names identify fields in the userinfo response; do not enter an email address or a specific principal or tenant ID.
+
+Register the same Callback URL in the AIP-FDE OAuth client's allowed redirect URLs, including the scheme, host, port, and path. Console and callback entries support HTTP or HTTPS according to the deployment. A reverse proxy must forward `/api/admin/auth/oauth/callback` to the TokenHub backend. When the console and backend use separate ports, use the browser-accessible backend entry for Callback URL. Add the console return origin to `TOKENHUB_CORS_ALLOWED_ORIGINS`, preserving existing entries.
+
+### HTTP Support and Applying the Configuration
+
+Managed OIDC accepts HTTP and HTTPS for the issuer, authorization, token, userinfo, discovery, and JWKS endpoints without restricting their host or port. This also applies to the JWKS address returned by discovery. No HTTP origin environment variable or Compose mapping is required. ID Token signature, issuer, audience, expiry, nonce, and managed-identity checks remain enabled.
+
+Deploy the updated backend using the [deployment guide](deployment.md), updating every instance in a multi-instance deployment. Save the identity source in the console after updating; the endpoint and claim values are persisted in the database.
+
+### Verification and Troubleshooting
+
+Start a new AIP-FDE login from the console home page using an active synchronized account. Confirm that the console opens, reloading preserves the session, and the signed-in user and tenant are correct. A successful `/healthz` check proves service liveness only. Start a fresh login for every verification; do not reuse an authorization code or state.
+
+| Symptom or callback error | What to check |
+| --- | --- |
+| Integration-managed identity is missing, or HTTP endpoints are rejected | Check the enterprise version, running backend image, and that every instance was updated |
+| AIP-FDE button is missing or the source cannot be enabled | Check status, required endpoints, claims, and JWKS/discovery |
+| `token_exchange_failed` / `userinfo_failed` | Check backend connectivity, Client ID/Secret, callback registration, scopes, and client permissions |
+| `id_token_verification_failed` | Check issuer, JWKS/discovery, client audience, server time, and nonce; keep signature verification enabled |
+| `user_sync_failed` / `gateway_identity_conflict` | Check managed mode, user and active tenant membership synchronization, claim mappings, and existing issuer/subject bindings |
+| The URL is `/overview` but the login page remains | Check the callback error, console return origin, current tab's pending login state, and that the frontend preserves OAuth failure messages |
+
+If the page only shows **OAuth login failed**, enable **Preserve log** in browser Network tools, start a new login, and read `oauth_error` in the callback response's Location header. Record only the error code; do not copy authorization codes, state, cookies, session tokens, or client secrets.
 
 ## Email Notification Channels
 

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -365,16 +366,71 @@ func TestOAuthCallbackURLUsesOnlyConfiguredOrTrustedOrigins(t *testing.T) {
 	}
 }
 
-func TestIdentityProviderRedirectURIRejectsInsecureExternalHTTP(t *testing.T) {
+func TestIdentityProviderRedirectURIAcceptsHTTP(t *testing.T) {
 	server := New(NewMemoryStore())
 	request := httptest.NewRequest(http.MethodGet, "http://localhost:8080/api/admin/auth/oauth/start", nil)
 	provider := AdminResource{Fields: map[string]any{"redirect_uri": "http://oauth.example/api/admin/auth/oauth/callback"}}
-	if _, err := server.identityProviderRedirectURI(provider, request); AsHTTPError(err).Code != "insecure_redirect_uri" {
-		t.Fatalf("external HTTP callback error = %v", err)
+	if got, err := server.identityProviderRedirectURI(provider, request); err != nil || got != provider.Fields["redirect_uri"] {
+		t.Fatalf("external HTTP callback = %q, err=%v", got, err)
 	}
 	provider.Fields["redirect_uri"] = "http://localhost:8080/api/admin/auth/oauth/callback"
 	if got, err := server.identityProviderRedirectURI(provider, request); err != nil || got != provider.Fields["redirect_uri"] {
 		t.Fatalf("loopback callback = %q, err=%v", got, err)
+	}
+}
+
+func TestOAuthBackchannelRequestsRejectRedirects(t *testing.T) {
+	var redirectedRequests atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		redirectedRequests.Add(1)
+		writer.Header().Set("content-type", "application/json")
+		_, _ = writer.Write([]byte(`{"access_token":"redirected-token","username":"redirected-user"}`))
+	}))
+	t.Cleanup(target.Close)
+	redirector := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		http.Redirect(writer, request, target.URL+request.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirector.Close)
+
+	if _, _, err := requestOAuthToken(t.Context(), redirector.URL+"/token", url.Values{
+		"grant_type": {"authorization_code"}, "code": {"authorization-code"},
+	}, "client-id", "client-secret"); err == nil {
+		t.Fatal("redirected OAuth token request was accepted")
+	}
+	provider := AdminResource{Fields: map[string]any{
+		"provider_type": "oauth2", "userinfo_url": redirector.URL + "/userinfo",
+	}}
+	server := New(NewMemoryStore())
+	t.Cleanup(func() { _ = server.Shutdown(t.Context()) })
+	if _, err := server.fetchOAuthUserInfo(t.Context(), provider, "access-token", "authorization-code"); err == nil {
+		t.Fatal("redirected OAuth userinfo request was accepted")
+	}
+	if redirectedRequests.Load() != 0 {
+		t.Fatalf("OAuth backchannel redirect target received %d requests", redirectedRequests.Load())
+	}
+}
+
+func TestOAuthCallbackURLAcceptsConfiguredHTTPOrigin(t *testing.T) {
+	server := NewWithConfig(NewMemoryStore(), Config{PublicBaseURL: "http://192.168.66.56:8080"})
+	request := httptest.NewRequest(http.MethodGet, "http://backend:8080/api/admin/auth/oauth/start", nil)
+	got, err := server.oauthCallbackURL(request)
+	if err != nil || got != "http://192.168.66.56:8080/api/admin/auth/oauth/callback" {
+		t.Fatalf("configured HTTP callback = %q, err=%v", got, err)
+	}
+}
+
+func TestOAuthCallbackURLStillRejectsInvalidURLs(t *testing.T) {
+	for _, callback := range []string{
+		"/api/admin/auth/oauth/callback",
+		"ftp://oauth.example/callback",
+		"http://user:password@oauth.example/callback",
+		"http://oauth.example/callback#fragment",
+	} {
+		t.Run(callback, func(t *testing.T) {
+			if _, err := validateOAuthCallbackURL(callback); err == nil {
+				t.Fatal("invalid callback was accepted")
+			}
+		})
 	}
 }
 
@@ -789,7 +845,7 @@ func openAdminOAuthClockSkewSQLiteStores(t *testing.T, databaseTime time.Time) (
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := database.AutoMigrate(&adminOAuthFlowRecord{}, &adminOAuthExchangeRecord{}); err != nil {
+		if err := database.AutoMigrate(&adminOAuthFlowRecord{}, &adminOAuthExchangeRecord{}, &adminOAuthOIDCNonce{}); err != nil {
 			t.Fatal(err)
 		}
 		sqlDB, err := database.DB()

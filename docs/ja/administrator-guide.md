@@ -385,7 +385,13 @@ ID ソースの新規作成には 3 つの必須手順があります。ID ソ�
 
 TokenHub バックエンドの公開 URL と callback パス `/api/admin/auth/oauth/callback` を使用します。Callback URL を空欄にするとバックエンドリクエストの Host から自動生成します。明示的に設定する場合は、完全な URL を ID プロバイダー側のリダイレクト URL と完全に一致させてください。
 
-管理者 OAuth ログインの完了時、リダイレクト URL に管理者セッショントークンは含まれません。TokenHub は短時間だけ有効な 1 回限りの code をコンソールへ返し、コンソールはそれを 1 回だけ交換して、取得したセッションを現在のブラウザータブだけに保持します。そのタブの再読み込みではログインを維持しますが、タブを閉じると再ログインが必要です。
+統合イベント API から同期するユーザーには専用の OIDC ID ソースを設定し、**統合管理 ID** を有効にします。信頼済みの Issuer と認可、Token、userinfo エンドポイントを設定します。HTTP と HTTPS のエンドポイントは Origin の許可リストや追加の環境設定なしで使用できます。手順は後述の「AIP-FDE の管理対象 OIDC ログイン」を参照してください。ID Token の署名を検証できるよう、信頼済みの `jwks_url` または `discovery_url` を設定します。Scope には `openid` を含め、「外部ユーザー Claim」と「テナント Claim」には、メンバーイベントの `principalExternalId` と `tenantId` に対応する userinfo フィールド名を指定します。その他の Scope とエンドポイントパスは ID プロバイダーに依存します。
+
+同じ TokenHub 環境内では、外部ユーザー ID をグローバルに一意にしてください。統合イベントによって初回ログイン前にユーザーを同期します。イベントのメールアドレスが既存のローカルアカウントと一致する場合は、そのアカウントを AIP プリンシパルに直ちに紐付けます。AIP ID は管理者権限を含む既存アカウントのロールを継承します。既存アカウントのローカルパスワード、ロール、状態、プロフィールは保持され、別の AIP プリンシパルは同じアカウントを取得できません。初回の管理対象 OIDC ログインでは ID Token の署名、Issuer、Audience、有効期限、nonce を検証した後、返された `sub` と設定済み Issuer をアカウントに紐付けます。未同期ユーザーやプリンシパルまたは subject の競合は拒否します。新規に作成した管理対象ユーザーはローカルパスワードを使用できません。
+
+他の OAuth ID ソースはメールアドレスだけで紐付け済みアカウントを取得できません。このアカウントには設定済みの統合管理 OIDC ソースまたはローカルパスワードでのみログインできます。管理者 OAuth ログインの完了時、リダイレクト URL に管理者セッショントークンは含まれません。TokenHub は短時間だけ有効な 1 回限りの code をコンソールへ返し、コンソールはそれを 1 回だけ交換して、取得したセッションを現在のブラウザータブだけに保持します。そのタブの再読み込みではログインを維持しますが、タブを閉じると再ログインが必要です。
+
+コンソールと OAuth コールバックは、ループバック以外の HTTP 配置を含め、HTTP と HTTPS の両方に対応します。HTTP ブラウザーで SubtleCrypto を利用できない場合は、ローカルの SHA-256 実装で S256 PKCE を生成し、暗号学的な乱数は引き続き必須です。ブラウザーから到達できる正確なバックエンドのコールバック URL を ID プロバイダーに登録し、コンソールの Origin を `TOKENHUB_CORS_ALLOWED_ORIGINS` に追加してください。通信の暗号化には HTTPS を推奨しますが、ログインの前提条件ではありません。
 
 ID ソースの Client Secret と通知チャネルの機密フィールド（Webhook URL、SMTP パスワード、Bot Token、署名 Secret、Access Token など）は、管理 API レスポンスと CSV エクスポートで常にマスクされ、監査スナップショットでも秘匿されます。アラート配信の出力で認証情報を含む完全な URL が公開されることはありません。URL の対象には scheme と host だけを残し、パス、query、およびエラーテキスト内で一致した認証情報をマスクします。この保護は、アラート配信の CSV エクスポートと配信監査スナップショットにも適用されます。
 
@@ -398,6 +404,61 @@ ID ソースまたは通知チャネルを更新するとき、空文字列、�
 | WeCom | カスタムアプリと信頼済み Web 認可ドメインを設定し、Corp ID、アプリ Secret、Agent ID、必要なディレクトリ参照権限を設定 | WeCom CorpApp ログインを使い、アプリ Token の取得、callback code から `UserId` の解決、メンバー情報の取得を行います。`biz_mail` を優先し、必要な場合は `userid` から内部メールを生成します。 |
 
 生成されたアドレスの末尾は `<provider>.tokenhub.local` です。これは内部アカウント識別子であり、メール配送先ではありません。新しいログインを E2E で確認するまで、管理可能なパスワード管理者アカウントを残してください。
+
+## AIP-FDE の管理対象 OIDC ログイン
+
+本節は「統合管理 ID」に対応したエンタープライズ版を対象とします。HTTP と HTTPS のエンドポイントを直接設定できるバックエンド版を使用してください。ID ソースはデータベースに保存されるため、コードの取得やイメージの再ビルドだけでは更新されません。
+
+### 設定前の確認
+
+AIP-FDE からこの環境へユーザー、テナント、有効なメンバーシップが同期されていることを確認します。外部ユーザー ID は `profile_id`、テナント ID は `tenant_id` と一致させます。ID ソースの保存ではメンバー同期は実行されません。この環境の OAuth Client ID と Client Secret を準備してください。ブラウザーから認可エンドポイントへ、TokenHub バックエンドから Token、userinfo、JWKS/Discovery エンドポイントへ接続できる必要があります。
+
+以下は ID プロバイダーを `http://aip-fde.example.internal`、コンソール入口を `https://tokenhub.example.com` とした例です。実際のアドレスとポートに置き換えてください。Issuer は AIP-FDE が公開する値と一致させ、HTTP を独自に HTTPS へ変更しないでください。
+
+### 管理画面で ID ソースを設定
+
+プラットフォーム管理者として「ID ソース」（`/identity-providers`）を開き、既存の AIP-FDE を編集します。新規作成時は汎用 OIDC テンプレートを選びます。状態を有効にし、既存の Client ID を保持します。編集時に Client Secret を空欄にすると保存済みの値を保持します。新規作成時はこの環境のクライアントの Secret を入力します。HTTP エンドポイントは追加の環境設定なしで直接保存できます。
+
+| 画面の項目 | 設定キー | 設定例 |
+| --- | --- | --- |
+| プロトコル | `provider_type` | `oidc` |
+| 統合管理 ID | `gateway_managed` | 有効 |
+| Issuer URL | `issuer_url` | `http://aip-fde.example.internal` |
+| 外部ユーザー Claim | `gateway_principal_claim` | `profile_id` |
+| テナント Claim | `gateway_tenant_claim` | `tenant_id` |
+| ユーザー一意識別 Claim | `subject_claim` | `sub` |
+| Scope | `scopes` | `openid profile email tenant membership` |
+| 認可エンドポイント | `authorize_url` | `http://aip-fde.example.internal/oauth2/authorize` |
+| Token エンドポイント | `token_url` | `http://aip-fde.example.internal/oauth2/token` |
+| ユーザー情報エンドポイント | `userinfo_url` | `http://aip-fde.example.internal/oauth2/userinfo` |
+| JWKS URL | `jwks_url` | `http://aip-fde.example.internal/oauth2/jwks` |
+| Discovery URL | `discovery_url` | `http://aip-fde.example.internal/.well-known/openid-configuration` |
+| Callback URL | `redirect_uri` | `https://tokenhub.example.com/api/admin/auth/oauth/callback` |
+
+JWKS URL と Discovery URL の少なくとも一方を設定します。両方を設定した場合は JWKS URL を優先します。外部ユーザーとテナントの Claim には userinfo レスポンスのフィールド名を指定し、メールアドレスや特定のユーザー・テナント ID は入力しません。
+
+AIP-FDE の対応する OAuth クライアントにも、同じ Callback URL を許可済みリダイレクト先として登録します。プロトコル、ホスト、ポート、パスまで一致させてください。コンソールと Callback 入口は実際の構成に応じて HTTP または HTTPS を使用できます。リバースプロキシは `/api/admin/auth/oauth/callback` を TokenHub バックエンドへ転送します。コンソールとバックエンドが別ポートの場合、Callback URL にはブラウザーからアクセスできるバックエンド入口を使います。`TOKENHUB_CORS_ALLOWED_ORIGINS` にはコンソールの戻り先 Origin を追加し、既存項目を保持してください。
+
+### HTTP 対応と設定の反映
+
+管理対象 OIDC の Issuer、認可、Token、userinfo、Discovery、JWKS エンドポイントは、ホストやポートの制限なしで HTTP と HTTPS を使用できます。Discovery が返す JWKS アドレスにも適用されます。HTTP Origin の環境変数や Compose マッピングは不要です。ID Token の署名、Issuer、Audience、有効期限、nonce、管理対象 ID の検証は引き続き有効です。
+
+[デプロイガイド](deployment.md)に従って更新済みのバックエンドをデプロイし、複数インスタンス構成では全インスタンスを更新します。更新後に管理画面で ID ソースを保存すると、エンドポイントと Claim の設定がデータベースに永続化されます。
+
+### 検証とトラブルシューティング
+
+コンソールのホームから AIP-FDE ログインを新しく開始し、同期済みで有効なアカウントを使います。コンソールに入れること、再読み込み後もログインを維持すること、ユーザーとテナントが正しいことを確認します。`/healthz` の成功だけではサービスの生存確認にとどまります。毎回ログインを新しく開始し、認可コードや state を再利用しないでください。
+
+| 現象または callback エラー | 確認する内容 |
+| --- | --- |
+| 統合管理 ID がない、または HTTP エンドポイントが拒否される | エンタープライズ版のバージョン、稼働中のバックエンドイメージ、全インスタンスの更新を確認 |
+| AIP-FDE ボタンがない、または ID ソースを有効化できない | 状態、必須エンドポイント、Claim、JWKS/Discovery を確認 |
+| `token_exchange_failed` / `userinfo_failed` | バックエンドの接続性、Client ID/Secret、Callback 登録、Scope、クライアント権限を確認 |
+| `id_token_verification_failed` | Issuer、JWKS/Discovery、クライアント Audience、サーバー時刻、nonce を確認し、署名検証は維持 |
+| `user_sync_failed` / `gateway_identity_conflict` | 統合管理 ID、ユーザーと有効なテナントメンバー同期、Claim 対応、既存 Issuer/subject の紐付けを確認 |
+| URL は `/overview` だがログイン画面のまま | callback エラー、コンソールの戻り先 Origin、現在のタブのログイン状態、OAuth エラーを保持するフロントエンド版を確認 |
+
+画面に「OAuth ログイン失敗」とだけ表示される場合は、ブラウザーの Network で Preserve log を有効にしてログインをやり直し、callback レスポンスの Location にある `oauth_error` を確認します。記録するのはエラーコードだけにし、認可コード、state、Cookie、セッショントークン、クライアント Secret はコピーしないでください。
 
 ## メール通知チャンネル
 

@@ -354,7 +354,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   }, [activeView, currentUser]);
 
   useEffect(() => {
-    if (isOAuthAuthorizationResponse()) return;
+    if (!currentUser || isOAuthAuthorizationResponse()) return;
     if (readOAuthLoginResult()) return;
     setPendingAction(null);
     setIssuedKey("");
@@ -363,7 +363,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
     setModelCategoryFilter(routeView === "notification-channels" ? notificationChannelDefaultType : "all");
     setActiveView(routeView);
     setActivePluginPageKey(routeView === "plugin-pages" ? pluginPageKeyFromLocation() : "");
-  }, [pathname, routeView]);
+  }, [currentUser, pathname, routeView]);
 
   useEffect(() => {
     function onAuthExpired() {

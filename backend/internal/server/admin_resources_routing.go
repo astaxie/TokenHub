@@ -109,6 +109,10 @@ func (s *Server) serveAdminResourceCollectionPost(w http.ResponseWriter, r *http
 		writeError(w, r, err)
 		return
 	}
+	if err := s.validateIdentityProviderMutation(kind, "", req); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	if kind == "settings" && req.ID == gatewaySettingsID {
 		s.syntheticDNSSetting.Lock()
 		defer s.syntheticDNSSetting.Unlock()
@@ -179,6 +183,10 @@ func (s *Server) serveAdminResourcePatch(w http.ResponseWriter, r *http.Request,
 		req.Fields = normalizeProviderProxySettingsFields(req.Fields)
 	}
 	if err := s.validateScopedResourceMutation(user, kind, resourceID, req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := s.validateIdentityProviderMutation(kind, resourceID, req); err != nil {
 		writeError(w, r, err)
 		return
 	}
