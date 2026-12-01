@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "baselines": {
-    "postgres": "480bd423b47864df5a076c55f2f03362e17aa2f55d282cfff58924d994291294",
-    "sqlite": "36ecbd5b00d8f964bf34d3f3b7d3b6e7532cc7ad98011efd4749c60bccad6127"
+    "postgres": "4300ce98fc531b1d533ff9c6b6d1a634462bc2ea7545554c0a1238ea3afec84d",
+    "sqlite": "059c9819be84a2040a9370f962fb17d2ba9761151be169c68968f790a87fe6ee"
   },
   "migrations": [
     {
@@ -67,6 +67,123 @@
       "checksum": "tokenhub-schema-gateway-control-plane-postgres-v1",
       "lock_timeout_seconds": 30,
       "statement_budget": 50
+    },
+    {
+      "version": 9,
+      "name": "add-gateway-managed-users",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-managed-users-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 4
+    },
+    {
+      "version": 10,
+      "name": "add-admin-oauth-oidc-nonce",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-admin-oauth-oidc-nonce-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 1
+    },
+    {
+      "version": 11,
+      "name": "add-gateway-cost-center-projections",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-cost-center-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 40
+    },
+    {
+      "version": 12,
+      "name": "add-gateway-organization-primary",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-organization-primary-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 3
+    },
+    {
+      "version": 13,
+      "name": "add-usage-cost-center-snapshot",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-usage-cost-center-snapshot-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 10
+    },
+    {
+      "version": 14,
+      "name": "add-quota-bucket-tenant-scope",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-quota-bucket-tenant-scope-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 24
+    },
+    {
+      "version": 15,
+      "name": "repair-gateway-control-plane-schema",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-control-plane-repair-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 80
+    },
+    {
+      "version": 16,
+      "name": "add-gateway-principal-email",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-principal-email-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 3
+    },
+    {
+      "version": 17,
+      "name": "add-gateway-existing-user-link",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-existing-user-link-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 3
+    },
+    {
+      "version": 18,
+      "name": "normalize-admin-oauth-nonce-nullability",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-admin-oauth-nonce-nullability-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 8
+    },
+    {
+      "version": 19,
+      "name": "add-gateway-integration-schema",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-integration-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 100
+    },
+    {
+      "version": 20,
+      "name": "complete-gateway-integration-schema",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-gateway-integration-storage-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 10
+    },
+    {
+      "version": 21,
+      "name": "persist-async-job-user-quota-scope",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-async-job-user-quota-scope-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 5
     }
   ]
 }

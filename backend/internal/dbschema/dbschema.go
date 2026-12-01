@@ -500,6 +500,9 @@ func (r *Runner) verifyApplied(applied []Applied) error {
 			}
 			continue
 		}
+		if isHistoricalGatewayIntegrationChecksum(r.registry, row) {
+			continue
+		}
 		m, ok := registryByVer[row.Version]
 		if !ok {
 			return newError(ErrCodeUnknownApplied, row.Version, fmt.Errorf("applied version is not in the registry"))

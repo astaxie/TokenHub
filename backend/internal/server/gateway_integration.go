@@ -115,6 +115,7 @@ type GatewayPrincipal struct {
 	ExternalPrincipalID  string `gorm:"uniqueIndex:idx_gateway_principal_external,priority:2"`
 	ExternalMembershipID string `gorm:"index"`
 	DisplayName          string
+	Email                string
 	Status               string `gorm:"index"`
 	Version              int64
 	SourceOccurredAt     time.Time
@@ -131,6 +132,7 @@ type GatewayPrincipalOrganizationBinding struct {
 	PrincipalID          string `gorm:"index"`
 	OrganizationID       string `gorm:"index"`
 	Status               string `gorm:"index"`
+	IsPrimary            bool   `gorm:"not null;default:false"`
 	Version              int64
 	SyncedAt             time.Time
 	DeletedAt            *time.Time
@@ -144,7 +146,36 @@ type GatewayProject struct {
 	ExternalProjectID string `gorm:"uniqueIndex:idx_gateway_project_external,priority:2"`
 	OrganizationID    string `gorm:"index"`
 	OwnerPrincipalID  string `gorm:"index"`
+	CostCenterID      string `gorm:"index"`
 	Name              string
+	Status            string `gorm:"index"`
+	Version           int64
+	SyncedAt          time.Time
+	DeletedAt         *time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+type GatewayCostCenter struct {
+	ID                   string `gorm:"primaryKey"`
+	TenantID             string `gorm:"uniqueIndex:idx_gateway_cost_center_external,priority:1;index"`
+	ExternalCostCenterID string `gorm:"uniqueIndex:idx_gateway_cost_center_external,priority:2"`
+	Code                 string
+	Name                 string
+	Status               string `gorm:"index"`
+	Version              int64
+	SyncedAt             time.Time
+	DeletedAt            *time.Time
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type GatewayOrganizationCostCenter struct {
+	ID                string `gorm:"primaryKey"`
+	TenantID          string `gorm:"uniqueIndex:idx_gateway_org_cost_center_external,priority:1;index"`
+	ExternalBindingID string `gorm:"uniqueIndex:idx_gateway_org_cost_center_external,priority:2"`
+	OrganizationID    string `gorm:"index"`
+	CostCenterID      string `gorm:"index"`
 	Status            string `gorm:"index"`
 	Version           int64
 	SyncedAt          time.Time

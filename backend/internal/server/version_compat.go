@@ -18,16 +18,17 @@ type CompatibilityManifest struct {
 	MaxCompatible int64 `json:"max_compatible"`
 }
 
-// CurrentCompatibilityManifest is this release's declaration. SQLite reaches
-// version 7 and PostgreSQL reaches version 8 because dialect-specific
-// migrations use distinct ledger versions. Startup upgrades older databases
-// before requests are admitted; the runtime does not silently skip these
-// schema changes.
+// CurrentCompatibilityManifest is this release's declaration. This release
+// requires every registered expansion through the tenant-scoped Gateway
+// principal email projection, existing user links, OAuth nonce schema, and
+// durable async admission quota scope.
+// Startup upgrades older databases before requests are admitted; the runtime
+// does not silently skip these schema changes.
 func CurrentCompatibilityManifest() CompatibilityManifest {
 	return CompatibilityManifest{
-		TargetVersion: 8,
-		MinCompatible: 7,
-		MaxCompatible: 8,
+		TargetVersion: 21,
+		MinCompatible: 21,
+		MaxCompatible: 21,
 	}
 }
 
