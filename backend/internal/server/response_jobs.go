@@ -127,7 +127,7 @@ func (s *Server) authorizedResponseJob(key APIKey, id string, clientIP string) (
 	if err != nil || !ok {
 		return ResponseJob{}, false
 	}
-	if key.ID != job.APIKeyID || !s.store.ResponseJobModelAccessible(job, clientIP) {
+	if key.ID != job.APIKeyID || job.TenantExternalID != strings.TrimSpace(key.TenantExternalID) || !s.store.ResponseJobModelAccessible(job, clientIP) {
 		return ResponseJob{}, false
 	}
 	return job, true
@@ -250,7 +250,8 @@ func (s *Server) submitResponseJob(w http.ResponseWriter, r *http.Request, proje
 		ID:               NewID("resp"),
 		ProjectID:        project.ID,
 		APIKeyID:         key.ID,
-		AttributedUserID: usageAttributionUserID(key, project),
+		TenantExternalID: strings.TrimSpace(key.TenantExternalID),
+		AttributedUserID: resolvedUsageAttributionUserID(s.store, key, project),
 		Status:           responseJobStatusQueued,
 		Phase:            responseJobPhaseQueued,
 		Model:            request.Model,
@@ -387,7 +388,7 @@ func (s *Server) processResponseJob(job ResponseJob, owner string, leaseTTL time
 	}
 
 	project, key, authorizationErr := s.store.AuthorizeAsyncJob(job.ProjectID, job.APIKeyID, job.AttributedUserID, job.Model, envelope.ClientIP)
-	if authorizationErr != nil {
+	if authorizationErr != nil || job.TenantExternalID != strings.TrimSpace(key.TenantExternalID) {
 		if s.stopResponseJobForShutdown(job, owner, resultTTL) {
 			return
 		}

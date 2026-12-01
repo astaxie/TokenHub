@@ -32,6 +32,9 @@ func (s *Server) handleGatewayModelAccessKeyProject(w http.ResponseWriter, r *ht
 		writeError(w, r, err)
 		return
 	}
+	if !s.requireGatewayIntegrationTenant(w, r, input.TenantExternalID) {
+		return
+	}
 	key, err := s.store.RebindGatewayModelAccessKeyProject(id, input)
 	if err != nil {
 		writeError(w, r, err)
@@ -179,6 +182,9 @@ func resolveGatewayModelAccessKeyRebindScope(tx *gorm.DB, input GatewayModelAcce
 		if err := locked().First(&binding, "tenant_id = ? AND principal_id = ? AND organization_id = ? AND status = ? AND deleted_at IS NULL", tenant.ID, principal.ID, project.OrganizationID, StatusActive).Error; err != nil {
 			return GatewayProject{}, gatewayModelAccessKeyScopeError(err, "gateway_organization_membership_unavailable", "Gateway principal is not active in the project organization")
 		}
+	}
+	if err := requireGatewayServingProjectOwnerReady(tx, project); err != nil {
+		return GatewayProject{}, err
 	}
 	return project, nil
 }

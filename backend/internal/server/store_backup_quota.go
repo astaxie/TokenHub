@@ -695,6 +695,16 @@ func (p UserQuotaPolicy) Enabled() bool {
 	return strings.TrimSpace(p.UserID) != "" && p.Limits != (QuotaLimits{})
 }
 
+func usageAttributionUserIDWithDB(tx *gorm.DB, key APIKey, project Project) string {
+	if key.ManagedBy == gatewayModelAccessKeyManagedBy && key.PrincipalType == "user" {
+		var managed GatewayManagedUser
+		if err := tx.Where("external_principal_id = ?", strings.TrimSpace(key.PrincipalExternalID)).First(&managed).Error; err == nil && strings.TrimSpace(managed.AdminUserID) != "" {
+			return strings.TrimSpace(managed.AdminUserID)
+		}
+	}
+	return usageAttributionUserID(key, project)
+}
+
 func quotaPolicyLimits(tx *gorm.DB, project Project, key APIKey) (QuotaLimits, MinuteLimitScopes, UserQuotaPolicy, error) {
 	var resources []AdminResource
 	if err := tx.Where("kind = ? AND status = ?", "quota-policies", StatusActive).

@@ -34,6 +34,16 @@ func (s *GormStore) CreateRoutingPolicy(resource AdminResource) (AdminResource, 
 }
 
 func (s *GormStore) createResourceLocked(kind string, resource AdminResource, upsert bool) (AdminResource, error) {
+	if kind == "teams" && strings.TrimSpace(resource.ID) != "" {
+		var existing AdminResource
+		err := s.db.First(&existing, "kind = ? AND id = ?", kind, resource.ID).Error
+		if err == nil && isGatewayManagedTeam(existing) {
+			return AdminResource{}, gatewayManagedTeamReadOnlyError()
+		}
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return AdminResource{}, err
+		}
+	}
 	now := time.Now().UTC()
 	if resource.ID == "" {
 		resource.ID = NewID(resourcePrefix(kind))
@@ -87,6 +97,9 @@ func (s *GormStore) UpdateResource(kind string, id string, patch AdminResource) 
 	if err := s.db.First(&resource, "kind = ? AND id = ?", kind, id).Error; err != nil {
 		return AdminResource{}, notFound(err, "resource_not_found", "Resource not found")
 	}
+	if isGatewayManagedTeam(resource) {
+		return AdminResource{}, gatewayManagedTeamReadOnlyError()
+	}
 	if patch.Name != "" {
 		resource.Name = patch.Name
 	}
@@ -117,6 +130,9 @@ func (s *GormStore) DeleteResource(kind string, id string) error {
 	if err := s.db.First(&resource, "kind = ? AND id = ?", kind, id).Error; err != nil {
 		return notFound(err, "resource_not_found", "Resource not found")
 	}
+	if isGatewayManagedTeam(resource) {
+		return gatewayManagedTeamReadOnlyError()
+	}
 	return s.db.Delete(&resource).Error
 }
 
@@ -128,6 +144,9 @@ func (s *GormStore) DeleteTeam(id string) error {
 		team, err := lockAdminResourceForMutation(tx, "teams", id)
 		if err != nil {
 			return err
+		}
+		if isGatewayManagedTeam(team) {
+			return gatewayManagedTeamReadOnlyError()
 		}
 		var projectLinkCount int64
 		if err := tx.Model(&ProjectTeam{}).Where("team_id = ?", id).Count(&projectLinkCount).Error; err != nil {
@@ -151,6 +170,14 @@ func (s *GormStore) DeleteTeam(id string) error {
 		}
 		return tx.Delete(&team).Error
 	})
+}
+
+func isGatewayManagedTeam(resource AdminResource) bool {
+	return resource.Kind == "teams" && strings.EqualFold(strings.TrimSpace(stringField(resource.Fields, "managed_by")), "gateway_integration")
+}
+
+func gatewayManagedTeamReadOnlyError() error {
+	return NewHTTPError(http.StatusConflict, "integration_managed_team_read_only", "Integration-managed team is read-only")
 }
 
 func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
@@ -352,6 +379,9 @@ func (s *GormStore) ListAdminUsers() []AdminUser {
 func (s *GormStore) UpdateAdminUser(id string, patch AdminUser, password string) (AdminUser, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.IsGatewayManagedAdminUser(id) {
+		return AdminUser{}, NewHTTPError(409, "gateway_managed_user_read_only", "Managed gateway user is read-only")
+	}
 
 	var updated AdminUser
 	err := s.db.Transaction(func(tx *gorm.DB) error {
@@ -429,6 +459,9 @@ func updateAdminUser(db *gorm.DB, id string, patch AdminUser, password string) (
 func (s *GormStore) DeleteAdminUser(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.IsGatewayAssociatedAdminUser(id) {
+		return NewHTTPError(409, "gateway_managed_user_read_only", "Managed gateway user is read-only")
+	}
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var user AdminUser
@@ -483,6 +516,9 @@ func usageAttributionUserID(key APIKey, project Project) string {
 func (s *GormStore) CreateAdminPasswordResetToken(userID string, createdBy string, ttl time.Duration) (string, AdminPasswordResetToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.IsGatewayManagedAdminUser(userID) {
+		return "", AdminPasswordResetToken{}, NewHTTPError(409, "gateway_managed_user_read_only", "Managed gateway user cannot use a local password")
+	}
 
 	var user AdminUser
 	if err := s.db.First(&user, "id = ?", userID).Error; err != nil {
@@ -547,6 +583,13 @@ func (s *GormStore) resetAdminUserPassword(token string, password string, passwo
 		if err := tx.First(&user, "id = ?", item.UserID).Error; err != nil {
 			return notFound(err, "admin_user_not_found", "Admin user not found")
 		}
+		var managedCount int64
+		if err := tx.Model(&GatewayManagedUser{}).Where("admin_user_id = ? AND linked_existing = ?", user.ID, false).Count(&managedCount).Error; err != nil {
+			return err
+		}
+		if managedCount > 0 {
+			return NewHTTPError(409, "gateway_managed_user_read_only", "Managed gateway user cannot use a local password")
+		}
 		user.PasswordHash = passwordHash
 		user.UpdatedAt = now
 		if err := tx.Save(&user).Error; err != nil {
@@ -569,6 +612,9 @@ func (s *GormStore) AuthenticateAdminUser(identity string, password string, ttl 
 	identity = strings.ToLower(strings.TrimSpace(identity))
 	var user AdminUser
 	if err := s.db.Where("LOWER(email) = ? OR LOWER(username) = ?", identity, identity).First(&user).Error; err != nil {
+		return AdminUser{}, AdminSession{}, NewHTTPError(401, "invalid_credentials", "Invalid username or password")
+	}
+	if s.IsGatewayManagedAdminUser(user.ID) {
 		return AdminUser{}, AdminSession{}, NewHTTPError(401, "invalid_credentials", "Invalid username or password")
 	}
 	if user.Status != StatusActive {

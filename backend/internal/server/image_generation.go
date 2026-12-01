@@ -564,8 +564,11 @@ func (s *Server) finishImageJobPreflightFailure(w http.ResponseWriter, r *http.R
 }
 
 func imageJobWithAdmission(job ImageJob, call CallContext) ImageJob {
+	job.TenantExternalID = strings.TrimSpace(call.Key.TenantExternalID)
+	job.AttributedUserID = strings.TrimSpace(call.AttributedUserID)
 	job.TokenLimitBucket = call.TokenLimitBucket
 	job.MinuteRequestHeld = call.MinuteRequestHeld
+	job.UserQuotaID = call.UserQuotaID
 	job.UserQuotaEnabled = call.UserQuotaEnabled
 	job.UserMinuteRequestHeld = call.UserMinuteRequestHeld
 	job.UserTokenLimitBucket = call.UserTokenLimitBucket

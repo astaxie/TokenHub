@@ -1108,6 +1108,9 @@ func (s *GormStore) createImageJob(tx *gorm.DB, job ImageJob, prompt string) (Im
 	if job.CreatedAt.IsZero() {
 		job.CreatedAt = time.Now().UTC()
 	}
+	if err := hydrateAsyncJobAttribution(tx, job.ProjectID, job.APIKeyID, &job.TenantExternalID, &job.AttributedUserID); err != nil {
+		return ImageJob{}, err
+	}
 	job.PromptCiphertext = s.encryptSecret(prompt)
 	job.Prompt = prompt
 	if err := tx.Create(&job).Error; err != nil {

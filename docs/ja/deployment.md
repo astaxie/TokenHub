@@ -175,7 +175,8 @@ cp deploy/.env.example deploy/.env
 起動前に `deploy/.env` を確認してください。
 
 - `TOKENHUB_ADMIN_TOKEN`: 任意の Admin API 静的 Token。運用自動化で必要な場合は 32 バイト以上のランダム値を設定し、不要な場合はプレースホルダーのままにして無効化します。
-- `TOKENHUB_INTEGRATION_TOKEN`: 外部プラットフォーム連携イベントおよびモデルアクセスキー制御 API 専用の認証情報。Admin Token とは異なる 32 バイト以上のランダム値を使用してください。
+- `TOKENHUB_INTEGRATION_TOKEN`: 任意の外部プラットフォーム連携イベントおよびモデルアクセスキー制御 API 専用認証情報。Admin Token と異なる 32 バイト以上のランダム値を設定します。
+- `TOKENHUB_INTEGRATION_CONTEXT_SECRET`: テナント単位の連携リクエストを検証する独立した署名キーです。外部連携サービスと同じランダム値を設定し、送信側の署名対応を先にデプロイしてください。本番環境で連携 Token を有効にする場合は 32 バイト以上が必要です。
 - `TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD`: 任意の初期 `admin` パスワード。12 バイト以上の値を設定するか、プレースホルダーのままにして TokenHub に生成させます。
 - `TOKENHUB_SECRET_KEY`: バックエンド暗号化ルートキー。PostgreSQL と既存の SQLite データベースでは、32 バイト以上の安定した値が必須です。新規のファイル型 SQLite デプロイでは、プレースホルダーのままにするとデータベースの隣に権限 `0600` のキーファイルを生成します。
 - `TOKENHUB_IMAGE_TAG`: 管理対象 TokenHub イメージのタグ。デフォルトは `latest`。
@@ -327,7 +328,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v
 以下の内部 API は専用 Integration Token で認証します。Admin Token やモデルアクセスキーで代用してはいけません。
 
 - `POST /api/internal/integration/events`: テナント、組織、プリンシパル、プロジェクト、ワークロードの投影を適用します。
-- `GET /api/internal/integration/reconciliation?tenant_id=...`: 上流プラットフォームの照合用に、指定テナントの Inbox イベントウォーターマーク、集約種別ごとのイベント件数、`projection_summaries` を返します。各投影サマリーには `count`、`max_version`、SHA-256 `digest` が含まれます。ダイジェストは外部 ID 順に計算され、関係、名前、ライフサイクル状態、バージョン、削除マーカーなどの安定したトポロジーフィールドを対象としますが、イベント payload や投影レコードは返しません。
+- `GET /api/internal/integration/reconciliation?tenant_id=...`: 上流プラットフォームの照合用に、指定テナントの Inbox イベントウォーターマーク、集約種別ごとのイベント件数、`projection_summaries` を返します。各投影サマリーには `count`、`max_version`、SHA-256 `digest` が含まれます。ダイジェストは外部 ID 順に計算され、関係、名前、ライフサイクル状態、バージョン、削除マーカーなどの安定したトポロジーフィールドを対象としますが、イベント payload や投影レコードは返しません。`include_details=1` を指定すると、投影種別ごとに上限付きの詳細ページを返します。`details_page` の既定値は `1`、`details_page_size` の既定値と上限は `100` で、`projection_detail_totals` は種別ごとの全件数を示します。
 - `GET /api/internal/model-access-keys?tenant_id=...`: 1 テナント内の連携管理モデルアクセスキーを一覧します。任意の `project_id`、`principal_id`、有効な `status` フィルターは TokenHub 側で処理されます。`page` と `page_size`（最大 100）をサポートし、ページング情報を返します。
 - `POST /api/internal/model-access-keys`: 有効な投影済みプロジェクトとプリンシパル/ワークロードにモデルアクセスキーを発行します。`request_id` は必須かつ冪等で、`api_key` は最初の成功レスポンスだけに含まれます。
 - `POST /api/internal/model-access-keys/{id}/reveal`: `tenant_id`、`principal_type`、`principal_id` の所有権を厳密に検証した後、active なキーを表示します。成功した表示はすべて監査され、キー値は監査データに含まれません。
@@ -392,7 +393,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v
 | `NO_PROXY` | 空 | 標準のカンマ区切りプロキシ除外リスト。一致した Provider リクエストは保護された直接接続経路を使用します |
 | `TOKENHUB_CORS_ALLOWED_ORIGINS` | 公開 URL | バックエンドを呼び出せる正確なブラウザー Origin（カンマ区切り）。設定時は同じ一覧が OAuth コンソールの戻り先 Origin の完全一致 allowlist にもなります。各値には scheme、host、任意の port だけを含め、path は含めません |
 | `TOKENHUB_ADMIN_TOKEN` | `change-me-tokenhub-admin-token` | 任意の Admin API 静的 Token。既知のプレースホルダーは無効化を意味します |
-| `TOKENHUB_INTEGRATION_TOKEN` | `change-me-tokenhub-integration-token` | 外部プラットフォーム連携イベントおよびモデルアクセスキー制御 API 専用 Token |
+| `TOKENHUB_INTEGRATION_TOKEN` | `change-me-tokenhub-integration-token` | 任意の外部プラットフォーム連携イベントおよびモデルアクセスキー制御 API 専用 Token |
+| `TOKENHUB_INTEGRATION_CONTEXT_SECRET` | `change-me-tokenhub-integration-context-secret` | 連携リクエストの独立したテナントコンテキスト署名キー |
 | `TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD` | `change-me-tokenhub-admin-password` | 任意の初期 `admin` パスワード。既知のプレースホルダーは初回起動時のランダム生成を意味します |
 | `TOKENHUB_SECRET_KEY` | `change-me-tokenhub-secret-key` | 安定した暗号化ルートキー。新規のファイル型 SQLite データベースでのみ自動生成できます |
 | `TOKENHUB_DATABASE_URL` | `sqlite:///app/data/tokenhub.db` | コンテナ内 SQLite データベースパス |

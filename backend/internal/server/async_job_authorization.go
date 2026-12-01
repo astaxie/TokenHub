@@ -110,7 +110,10 @@ func authorizeAsyncJobScope(tx *gorm.DB, key APIKey, scope asyncJobScope) (Proje
 		return Project{}, APIKey{}, ErrAPIKeyDisabled
 	}
 	hydrateProject(&project)
-	if usageAttributionUserID(key, project) != scope.AttributedUserID {
+	if ownerID := strings.TrimSpace(key.OwnerUserID); ownerID != "" && ownerID != scope.AttributedUserID {
+		return Project{}, APIKey{}, ErrAPIKeyDisabled
+	}
+	if usageAttributionUserIDWithDB(tx, key, project) != scope.AttributedUserID {
 		return Project{}, APIKey{}, ErrAPIKeyDisabled
 	}
 	if !modelAllowedByScopes(project, key, scope.Model) {

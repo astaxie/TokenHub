@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +27,54 @@ func gatewayIntegrationEvent(eventID string, eventType string, aggregateType str
 	}
 }
 
+func TestGatewayProjectionDigestUsesCanonicalJSON(t *testing.T) {
+	tests := []struct {
+		name   string
+		digest string
+	}{
+		{name: "Tenant", digest: "923dcea217212ad1ba598e1a44aba991072aba128c28ee6299e00070a3d6350b"},
+		{name: "R&D", digest: "140e94db9661aeaecfbc3e29be035320f67125d9e3a6c95184611a891f1a4be6"},
+		{name: "<Ops>", digest: "17a968f4b5d06b25d25e5b0ca280cad4adbd26e460d2e188343eb878d1fbb4ac"},
+		{name: "Line\u2028Break", digest: "627fc66c428bb6c90819adf705baecfc81896c763de9f56dd065e472d7c64a33"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			items := map[string][]gatewayProjectionDigestItem{
+				"tenant": {{ExternalID: "tenant-1", Name: test.name, Status: StatusActive, Version: 1}},
+			}
+			summary := gatewayProjectionSummaries(items)["tenant"]
+			if summary.Digest != test.digest {
+				t.Fatalf("unexpected canonical projection digest: %s", summary.Digest)
+			}
+		})
+	}
+}
+
+func TestGatewayProjectionDigestPreservesInt64VersionPrecision(t *testing.T) {
+	digest := func(version int64) string {
+		items := map[string][]gatewayProjectionDigestItem{
+			"tenant": {{ExternalID: "tenant-1", Name: "Tenant", Status: StatusActive, Version: version}},
+		}
+		return gatewayProjectionSummaries(items)["tenant"].Digest
+	}
+	if digest(9_007_199_254_740_992) == digest(9_007_199_254_740_993) {
+		t.Fatal("projection digest lost int64 version precision")
+	}
+}
+
+func TestGatewayProjectionDigestSortsExternalIDsByUTF8Bytes(t *testing.T) {
+	items := map[string][]gatewayProjectionDigestItem{
+		"organization": {
+			{ExternalID: "a_1", Name: "Second", Status: StatusActive, Version: 1},
+			{ExternalID: "a-1", Name: "First", Status: StatusActive, Version: 1},
+		},
+	}
+	summary := gatewayProjectionSummaries(items)["organization"]
+	if summary.Digest != "91f6ebc22d94f764433b779c01561bcc5fb18eda147051bb0fe634e0eb244954" {
+		t.Fatalf("unexpected canonical projection order digest: %s", summary.Digest)
+	}
+}
+
 func TestGatewayIntegrationEndpointRequiresDedicatedToken(t *testing.T) {
 	store := NewMemoryStore()
 	app := NewWithConfig(store, Config{
@@ -44,6 +94,115 @@ func TestGatewayIntegrationEndpointRequiresDedicatedToken(t *testing.T) {
 	authorized := doJSON(t, app, http.MethodPost, "/api/internal/integration/events", event, "integration_token")
 	if authorized.Code != http.StatusOK {
 		t.Fatalf("expected integration token to be accepted, got %d: %s", authorized.Code, authorized.Body)
+	}
+}
+
+func TestGatewayIntegrationRequiresSignedTenantContext(t *testing.T) {
+	store := NewMemoryStore()
+	app := NewWithConfig(store, Config{
+		IntegrationToken: "integration_token", IntegrationContextSecret: "tenant-context-secret", SecretKey: "test_secret",
+	}).Handler()
+	event := gatewayIntegrationEvent("evt_signed_tenant", "tenant.created", "tenant", "tenant_01", "tenant_01", 1, map[string]interface{}{
+		"externalId": "tenant_01", "name": "Tenant one",
+	})
+	data, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(tenantID, signature string) responseBody {
+		req := httptest.NewRequest(http.MethodPost, "/api/internal/integration/events", bytes.NewReader(data))
+		req.Header.Set("authorization", "Bearer integration_token")
+		req.Header.Set("content-type", "application/json")
+		if tenantID != "" {
+			req.Header.Set("X-Integration-Tenant-Id", tenantID)
+		}
+		if signature != "" {
+			req.Header.Set("X-Integration-Tenant-Signature", signature)
+		}
+		recorder := httptest.NewRecorder()
+		app.ServeHTTP(recorder, req)
+		return responseBody{Code: recorder.Code, Body: recorder.Body.String()}
+	}
+	validSignature := gatewayIntegrationTenantSignature("tenant-context-secret", http.MethodPost, "/api/internal/integration/events", "tenant_01")
+	for _, rejected := range []responseBody{
+		request("", ""),
+		request("tenant_02", gatewayIntegrationTenantSignature("tenant-context-secret", http.MethodPost, "/api/internal/integration/events", "tenant_02")),
+		request("tenant_01", gatewayIntegrationTenantSignature("tenant-context-secret", http.MethodGet, "/api/internal/integration/events", "tenant_01")),
+	} {
+		if rejected.Code != http.StatusUnauthorized || !jsonBodyHasCode(rejected.Body, "invalid_integration_context") {
+			t.Fatalf("expected unsigned or mismatched tenant context rejection, got %d: %s", rejected.Code, rejected.Body)
+		}
+	}
+	accepted := request("tenant_01", validSignature)
+	if accepted.Code != http.StatusOK {
+		t.Fatalf("expected signed tenant event to pass, got %d: %s", accepted.Code, accepted.Body)
+	}
+	unsignedRead := doJSON(t, app, http.MethodGet, "/api/internal/integration/reconciliation?tenant_id=tenant_01", nil, "integration_token")
+	if unsignedRead.Code != http.StatusUnauthorized {
+		t.Fatalf("expected tenant read without context to fail, got %d: %s", unsignedRead.Code, unsignedRead.Body)
+	}
+	unsignedTenantRequests := []struct {
+		method  string
+		path    string
+		payload any
+	}{
+		{http.MethodGet, "/api/internal/integration/dependencies?tenant_id=tenant_01&principal_type=user&principal_id=user_01", nil},
+		{http.MethodGet, "/api/internal/model-access-keys?tenant_id=tenant_01", nil},
+		{http.MethodPost, "/api/internal/model-access-keys", map[string]any{"tenant_id": "tenant_01"}},
+		{http.MethodPost, "/api/internal/model-access-keys/key_01/reveal", map[string]any{"tenant_id": "tenant_01"}},
+		{http.MethodGet, "/api/internal/request-logs?tenant_id=tenant_01", nil},
+		{http.MethodGet, "/api/internal/usage?tenant_id=tenant_01", nil},
+	}
+	for _, item := range unsignedTenantRequests {
+		response := doJSON(t, app, item.method, item.path, item.payload, "integration_token")
+		if response.Code != http.StatusUnauthorized || !jsonBodyHasCode(response.Body, "invalid_integration_context") {
+			t.Fatalf("expected unsigned tenant request rejection for %s, got %d: %s", item.path, response.Code, response.Body)
+		}
+	}
+}
+
+func TestGatewayModelAccessKeyRejectsUnprojectedRequester(t *testing.T) {
+	store := NewMemoryStore()
+	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
+	seedGatewayModelAccessKeyScope(t, app)
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_requester_tenant_02", "tenant.created", "tenant", "tenant_02", "tenant_02", 1, map[string]interface{}{
+		"externalId": "tenant_02", "name": "Tenant two",
+	}))
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_requester_member_02", "tenant_member.added", "tenant_member", "membership_02", "tenant_02", 1, map[string]interface{}{
+		"externalId": "membership_02", "principalExternalId": "user_02", "name": "User two",
+	}))
+	request := map[string]interface{}{
+		"request_id": "request_unprojected_actor", "tenant_id": "tenant_01", "project_id": "project_01",
+		"principal_type": "user", "principal_id": "user_01", "name": "Rejected actor",
+	}
+	missing := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", request, "integration_token")
+	if missing.Code != http.StatusBadRequest || !jsonBodyHasCode(missing.Body, "model_access_key_requester_required") {
+		t.Fatalf("expected missing requester rejection, got %d: %s", missing.Code, missing.Body)
+	}
+	request["requested_by"] = "user_02"
+	forged := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", request, "integration_token")
+	if forged.Code != http.StatusForbidden || !jsonBodyHasCode(forged.Body, "model_access_key_requester_unavailable") {
+		t.Fatalf("expected cross-tenant requester rejection, got %d: %s", forged.Code, forged.Body)
+	}
+	created := createGatewayModelAccessKeyForTest(t, app, "request_valid_actor", "user", "user_01")
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_requester_member_01_removed", "tenant_member.removed", "tenant_member", "membership_01", "tenant_01", 2, map[string]interface{}{
+		"externalId": "membership_01", "principalExternalId": "user_01", "name": "User one",
+	}))
+	replayed := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
+		"request_id": "request_valid_actor", "tenant_id": "tenant_01", "project_id": "project_01",
+		"principal_type": "user", "principal_id": "user_01", "name": "request_valid_actor", "requested_by": "user_01",
+	}, "integration_token")
+	if replayed.Code != http.StatusForbidden || !jsonBodyHasCode(replayed.Body, "model_access_key_requester_unavailable") {
+		t.Fatalf("expected inactive requester to be rejected on idempotent replay, got %d: %s", replayed.Code, replayed.Body)
+	}
+	itemPath := "/api/internal/model-access-keys/" + created.Data.ID
+	for _, operation := range []string{"reveal", "revoke"} {
+		response := doJSON(t, app, http.MethodPost, itemPath+"/"+operation, map[string]interface{}{
+			"tenant_id": "tenant_01", "principal_type": "user", "principal_id": "user_01", "requested_by": "user_02",
+		}, "integration_token")
+		if response.Code != http.StatusForbidden || !jsonBodyHasCode(response.Body, "model_access_key_requester_unavailable") {
+			t.Fatalf("expected cross-tenant %s requester rejection, got %d: %s", operation, response.Code, response.Body)
+		}
 	}
 }
 
@@ -264,6 +423,124 @@ func TestGatewayIntegrationReportsMissingProjectionDependency(t *testing.T) {
 	}
 }
 
+func TestGatewayCostCenterProjectionRequiresDependenciesAndAssociatesProjects(t *testing.T) {
+	store := NewMemoryStore()
+	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_tenant", "tenant.created", "tenant", "tenant_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "tenant_cc", "name": "Cost center tenant",
+	}))
+	organization := gatewayIntegrationEvent("evt_cc_org", "organization.created", "organization", "org_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "org_cc", "name": "Engineering", "parentExternalId": nil,
+	})
+	applyGatewayIntegrationEventForTest(t, app, organization)
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_member", "tenant_member.added", "tenant_member", "membership_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "membership_cc", "principalExternalId": "principal_cc", "name": "Project owner", "email": "owner@example.com",
+	}))
+
+	missingCostCenterBinding := gatewayIntegrationEvent("evt_cc_binding_missing", "organization_cost_center.created", "organization_cost_center", "binding_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "binding_cc", "organizationExternalId": "org_cc", "costCenterExternalId": "cc_missing",
+	})
+	response := doJSON(t, app, http.MethodPost, "/api/internal/integration/events", missingCostCenterBinding, "integration_token")
+	if response.Code != http.StatusConflict || !jsonBodyHasCode(response.Body, "integration_dependency_missing") {
+		t.Fatalf("expected missing cost center dependency, got %d: %s", response.Code, response.Body)
+	}
+
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_create", "cost_center.created", "cost_center", "cc_01", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "cc_01", "code": "CC-ENG", "name": "Engineering cost center",
+	}))
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_binding", "organization_cost_center.created", "organization_cost_center", "binding_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "binding_cc", "organizationExternalId": "org_cc", "costCenterExternalId": "cc_01",
+	}))
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_project", "project.created", "project", "project_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "project_cc", "name": "Engineering project", "organizationExternalId": "org_cc", "ownerExternalId": "principal_cc",
+	}))
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_project_cost_center_replay", "project.updated", "project", "project_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "project_cc", "name": "Engineering project", "organizationExternalId": "org_cc", "ownerExternalId": "principal_cc", "costCenterExternalId": "cc_01",
+	}))
+
+	var projection GatewayProject
+	if err := store.db.First(&projection, "external_project_id = ?", "project_cc").Error; err != nil {
+		t.Fatal(err)
+	}
+	var costCenter GatewayCostCenter
+	if err := store.db.First(&costCenter, "external_cost_center_id = ?", "cc_01").Error; err != nil {
+		t.Fatal(err)
+	}
+	if projection.CostCenterID != costCenter.ID || projection.OrganizationID == "" {
+		t.Fatalf("expected project cost center and organization association, got %+v", projection)
+	}
+	serving, found := store.GetProject(projection.ID)
+	if !found || serving.CostCenter != "CC-ENG" || serving.TeamID == "" {
+		t.Fatalf("expected serving project cost center code, found=%v project=%+v", found, serving)
+	}
+	var managed GatewayManagedUser
+	if err := store.db.First(&managed, "external_principal_id = ?", "principal_cc").Error; err != nil {
+		t.Fatal(err)
+	}
+	if serving.OwnerUserID != managed.AdminUserID {
+		t.Fatalf("expected serving project owner %q, got %q", managed.AdminUserID, serving.OwnerUserID)
+	}
+	var servingTeam AdminResource
+	if err := store.db.First(&servingTeam, "kind = ? AND id = ?", "teams", serving.TeamID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if servingTeam.Status != StatusActive || servingTeam.Fields["external_organization_id"] != "org_cc" {
+		t.Fatalf("expected active organization team association, got %+v", servingTeam)
+	}
+
+	updated := gatewayIntegrationEvent("evt_cc_update", "cost_center.updated", "cost_center", "cc_01", "tenant_cc", 2, map[string]interface{}{
+		"externalId": "cc_01", "code": "CC-ENG-2", "name": "Engineering cost center updated", "status": "active",
+	})
+	applyGatewayIntegrationEventForTest(t, app, updated)
+	serving, found = store.GetProject(projection.ID)
+	if !found || serving.CostCenter != "CC-ENG-2" {
+		t.Fatalf("expected serving project cost center refresh, found=%v project=%+v", found, serving)
+	}
+
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_disable", "cost_center.disabled", "cost_center", "cc_01", "tenant_cc", 3, map[string]interface{}{
+		"externalId": "cc_01", "status": StatusDisabled,
+	}))
+	serving, found = store.GetProject(projection.ID)
+	if !found || serving.CostCenter != "" {
+		t.Fatalf("disabled cost center remained active on serving project: found=%v project=%+v", found, serving)
+	}
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_cc_reenable", "cost_center.updated", "cost_center", "cc_01", "tenant_cc", 4, map[string]interface{}{
+		"externalId": "cc_01", "status": StatusActive,
+	}))
+	serving, found = store.GetProject(projection.ID)
+	if !found || serving.CostCenter != "CC-ENG-2" {
+		t.Fatalf("re-enabled cost center was not restored on serving project: found=%v project=%+v", found, serving)
+	}
+}
+
+func TestGatewayProjectRejectsMissingOrInactiveCostCenter(t *testing.T) {
+	store := NewMemoryStore()
+	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_project_cc_tenant", "tenant.created", "tenant", "tenant_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "tenant_cc", "name": "Cost center tenant",
+	}))
+	missing := gatewayIntegrationEvent("evt_project_missing_cc", "project.created", "project", "project_missing_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "project_missing_cc", "name": "Missing cost center", "costCenterExternalId": "cc_missing",
+	})
+	response := doJSON(t, app, http.MethodPost, "/api/internal/integration/events", missing, "integration_token")
+	if response.Code != http.StatusConflict || !jsonBodyHasCode(response.Body, "integration_dependency_missing") {
+		t.Fatalf("expected missing cost center rejection, got %d: %s", response.Code, response.Body)
+	}
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_project_disabled_cc", "cost_center.created", "cost_center", "cc_disabled", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "cc_disabled", "code": "CC-DISABLED", "name": "Disabled cost center",
+	}))
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_project_disable_cc", "cost_center.disabled", "cost_center", "cc_disabled", "tenant_cc", 2, map[string]interface{}{
+		"externalId": "cc_disabled", "status": StatusDisabled,
+	}))
+	inactive := gatewayIntegrationEvent("evt_project_inactive_cc", "project.created", "project", "project_inactive_cc", "tenant_cc", 1, map[string]interface{}{
+		"externalId": "project_inactive_cc", "name": "Inactive cost center", "costCenterExternalId": "cc_disabled",
+	})
+	response = doJSON(t, app, http.MethodPost, "/api/internal/integration/events", inactive, "integration_token")
+	if response.Code != http.StatusConflict || !jsonBodyHasCode(response.Body, "integration_dependency_missing") {
+		t.Fatalf("expected inactive cost center rejection, got %d: %s", response.Code, response.Body)
+	}
+}
+
 func TestGatewayProjectProjectionCreatesServingProject(t *testing.T) {
 	store := NewMemoryStore()
 	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
@@ -305,7 +582,7 @@ func TestGatewayModelAccessKeyLifecycleIsTenantScopedAndIdempotent(t *testing.T)
 		"request_id":     "request_key_01",
 		"tenant_id":      "tenant_01",
 		"project_id":     "project_01",
-		"principal_type": "user",
+		"principal_type": "USER",
 		"principal_id":   "user_01",
 		"name":           "Local Development",
 		"environment":    "development",
@@ -325,7 +602,7 @@ func TestGatewayModelAccessKeyLifecycleIsTenantScopedAndIdempotent(t *testing.T)
 	if err := json.Unmarshal([]byte(created.Body), &createdPayload); err != nil {
 		t.Fatal(err)
 	}
-	if createdPayload.APIKey == "" || !createdPayload.PlainTextVisibleOnce || createdPayload.Data.TenantExternalID != "tenant_01" || createdPayload.Data.PrincipalExternalID != "user_01" {
+	if createdPayload.APIKey == "" || !createdPayload.PlainTextVisibleOnce || createdPayload.Data.TenantExternalID != "tenant_01" || createdPayload.Data.PrincipalExternalID != "user_01" || createdPayload.Data.PrincipalType != "user" {
 		t.Fatalf("unexpected create response: %+v", createdPayload)
 	}
 	if len(createdPayload.Data.Allowed) != 2 || createdPayload.Data.KeyHash != "" {
@@ -343,13 +620,13 @@ func TestGatewayModelAccessKeyLifecycleIsTenantScopedAndIdempotent(t *testing.T)
 	}
 
 	wrongPrincipalReveal := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys/"+createdPayload.Data.ID+"/reveal", map[string]interface{}{
-		"tenant_id": "tenant_01", "principal_type": "user", "principal_id": "user_02", "requested_by": "user_02",
+		"tenant_id": "tenant_01", "principal_type": "USER", "principal_id": "user_02", "requested_by": "user_02",
 	}, "integration_token")
-	if wrongPrincipalReveal.Code != http.StatusNotFound {
-		t.Fatalf("expected principal-scoped reveal to hide the key, got %d: %s", wrongPrincipalReveal.Code, wrongPrincipalReveal.Body)
+	if wrongPrincipalReveal.Code != http.StatusForbidden || !jsonBodyHasCode(wrongPrincipalReveal.Body, "model_access_key_requester_unavailable") {
+		t.Fatalf("expected inactive requester rejection, got %d: %s", wrongPrincipalReveal.Code, wrongPrincipalReveal.Body)
 	}
 	revealed := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys/"+createdPayload.Data.ID+"/reveal", map[string]interface{}{
-		"tenant_id": "tenant_01", "principal_type": "user", "principal_id": "user_01", "requested_by": "user_01",
+		"tenant_id": "tenant_01", "principal_type": "USER", "principal_id": "user_01", "requested_by": "user_01",
 	}, "integration_token")
 	if revealed.Code != http.StatusOK {
 		t.Fatalf("expected model access key reveal, got %d: %s", revealed.Code, revealed.Body)
@@ -391,7 +668,7 @@ func TestGatewayModelAccessKeyLifecycleIsTenantScopedAndIdempotent(t *testing.T)
 		t.Fatalf("expected request ID conflict, got %d: %s", conflict.Code, conflict.Body)
 	}
 
-	listed := doJSON(t, app, http.MethodGet, "/api/internal/model-access-keys?tenant_id=tenant_01&project_id=project_01&principal_type=user&principal_id=user_01&name=LOCAL&status=active", nil, "integration_token")
+	listed := doJSON(t, app, http.MethodGet, "/api/internal/model-access-keys?tenant_id=tenant_01&project_id=project_01&principal_type=USER&principal_id=user_01&name=LOCAL&status=active", nil, "integration_token")
 	if listed.Code != http.StatusOK {
 		t.Fatalf("expected model access key list, got %d: %s", listed.Code, listed.Body)
 	}
@@ -522,17 +799,28 @@ func TestGatewayModelAccessKeyLifecycleIsTenantScopedAndIdempotent(t *testing.T)
 		t.Fatalf("expected admin token to be rejected for usage, got %d: %s", adminUsage.Code, adminUsage.Body)
 	}
 
+	for _, event := range []map[string]interface{}{
+		gatewayIntegrationEvent("evt_cross_tenant_scope", "tenant.created", "tenant", "tenant_02", "tenant_02", 1, map[string]interface{}{
+			"externalId": "tenant_02", "name": "Tenant two", "status": StatusActive,
+		}),
+		gatewayIntegrationEvent("evt_cross_tenant_requester", "tenant_member.added", "tenant_member", "membership_02", "tenant_02", 1, map[string]interface{}{
+			"externalId": "membership_02", "principalExternalId": "user_02", "name": "User two", "status": StatusActive,
+		}),
+	} {
+		applyGatewayIntegrationEventForTest(t, app, event)
+	}
 	wrongTenant := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys/"+createdPayload.Data.ID+"/revoke", map[string]interface{}{
-		"tenant_id": "tenant_02",
-		"reason":    "cross_tenant_attempt",
+		"tenant_id": "tenant_02", "reason": "cross_tenant_attempt", "requested_by": "user_02",
 	}, "integration_token")
 	if wrongTenant.Code != http.StatusNotFound {
 		t.Fatalf("expected cross-tenant revoke to hide the key, got %d: %s", wrongTenant.Code, wrongTenant.Body)
 	}
 	revoked := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys/"+createdPayload.Data.ID+"/revoke", map[string]interface{}{
-		"tenant_id":    "tenant_01",
-		"reason":       "no_longer_needed",
-		"requested_by": "user_01",
+		"tenant_id":      "tenant_01",
+		"principal_type": "USER",
+		"principal_id":   "user_01",
+		"reason":         "no_longer_needed",
+		"requested_by":   "user_01",
 	}, "integration_token")
 	if revoked.Code != http.StatusOK || !jsonBodyHasNestedField(revoked.Body, "data", "status", StatusRevoked) {
 		t.Fatalf("expected key revocation, got %d: %s", revoked.Code, revoked.Body)
@@ -555,7 +843,7 @@ func TestGatewayModelAccessKeyPersistsRuntimeMinuteLimits(t *testing.T) {
 	seedGatewayModelAccessKeyScope(t, app)
 	response := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": "request_runtime_limits", "tenant_id": "tenant_01", "project_id": "project_01",
-		"principal_type": "user", "principal_id": "user_01", "name": "Runtime limits",
+		"principal_type": "user", "principal_id": "user_01", "name": "Runtime limits", "requested_by": "user_01",
 		"limits": map[string]interface{}{"rate_limit_rpm": 1, "token_limit_tpm": 2},
 	}, "integration_token")
 	if response.Code != http.StatusCreated {
@@ -580,7 +868,7 @@ func TestGatewayModelAccessKeyRejectsNegativeMinuteLimits(t *testing.T) {
 	seedGatewayModelAccessKeyScope(t, app)
 	response := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": "request_negative_limits", "tenant_id": "tenant_01", "project_id": "project_01",
-		"principal_type": "user", "principal_id": "user_01", "name": "Negative limits",
+		"principal_type": "user", "principal_id": "user_01", "name": "Negative limits", "requested_by": "user_01",
 		"limits": map[string]interface{}{"rate_limit_rpm": -1, "token_limit_tpm": 0},
 	}, "integration_token")
 	if response.Code != http.StatusBadRequest || !jsonBodyHasCode(response.Body, "invalid_model_access_key") {
@@ -599,7 +887,7 @@ func TestGatewayModelAccessKeyRequestIDIsTenantScoped(t *testing.T) {
 			"externalId": "tenant_02", "name": "Tenant two",
 		}),
 		gatewayIntegrationEvent("evt_scope_member_02", "tenant_member.added", "tenant_member", "membership_02", "tenant_02", 1, map[string]interface{}{
-			"externalId": "membership_02", "principalExternalId": "user_02", "name": "User two",
+			"externalId": "membership_02", "principalExternalId": "user_02", "name": "User two", "email": "user-02@example.com",
 		}),
 		gatewayIntegrationEvent("evt_scope_project_02", "project.created", "project", "project_02", "tenant_02", 1, map[string]interface{}{
 			"externalId": "project_02", "name": "Project two", "ownerExternalId": "user_02",
@@ -609,7 +897,7 @@ func TestGatewayModelAccessKeyRequestIDIsTenantScoped(t *testing.T) {
 	}
 	response := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": "shared_request", "tenant_id": "tenant_02", "project_id": "project_02",
-		"principal_type": "user", "principal_id": "user_02", "name": "Tenant two key",
+		"principal_type": "user", "principal_id": "user_02", "name": "Tenant two key", "requested_by": "user_02",
 	}, "integration_token")
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected request ID reuse in another tenant, got %d: %s", response.Code, response.Body)
@@ -630,7 +918,7 @@ func TestGatewayModelAccessKeyReplayRemainsIdempotentAfterExpiry(t *testing.T) {
 	expiresAt := time.Now().UTC().Add(-time.Hour)
 	input := GatewayModelAccessKeyCreateInput{
 		RequestID: "request_expired_replay", TenantExternalID: "tenant_01", ProjectExternalID: "project_01",
-		PrincipalType: "user", PrincipalExternalID: "user_01", Name: "Expired replay", ExpiresAt: &expiresAt,
+		PrincipalType: "user", PrincipalExternalID: "user_01", Name: "Expired replay", RequestedBy: "user_01", ExpiresAt: &expiresAt,
 	}
 	normalized, digest, err := normalizeGatewayModelAccessKeyCreateInput(input)
 	if err != nil {
@@ -668,13 +956,21 @@ func TestGatewayManagedProjectsAndKeysAreReadOnlyToLocalManagement(t *testing.T)
 	app := NewWithConfig(store, Config{AdminToken: "admin_token", IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
 	seedGatewayModelAccessKeyScope(t, app)
 	created := createGatewayModelAccessKeyForTest(t, app, "request_read_only", "user", "user_01")
+	admin, err := store.CreateAdminUser(AdminUser{Username: "read-only-admin", Email: "read-only-admin@example.test", Role: "admin", Status: StatusActive}, "ReadOnlyAdmin123!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, session, err := store.CreateAdminSession(admin.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := store.UpdateProject(created.Data.ProjectID, Project{Name: "Local override"}); AsHTTPError(err).Code != "integration_managed_project_read_only" {
 		t.Fatalf("expected managed project update rejection, got %v", err)
 	}
 	override := doJSON(t, app, http.MethodPost, "/api/admin/projects", map[string]interface{}{
 		"id": created.Data.ProjectID, "name": "Local create override", "status": StatusActive,
-	}, "admin_token")
+	}, session.Token)
 	if override.Code != http.StatusConflict || !jsonBodyHasCode(override.Body, "integration_managed_project_read_only") {
 		t.Fatalf("expected managed project create rejection, got %d: %s", override.Code, override.Body)
 	}
@@ -728,6 +1024,7 @@ func TestGatewayModelAccessKeyRequiresProjectedWorkloadForApplication(t *testing
 		"principal_type": "application",
 		"principal_id":   "application_01",
 		"name":           "Support Assistant Production",
+		"requested_by":   "user_01",
 	}, "integration_token")
 	if response.Code != http.StatusConflict || !jsonBodyHasCode(response.Body, "gateway_workload_unavailable") {
 		t.Fatalf("expected missing workload projection conflict, got %d: %s", response.Code, response.Body)
@@ -744,7 +1041,7 @@ func TestGatewayModelAccessKeyRequiresMatchingWorkloadType(t *testing.T) {
 	}))
 	response := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": "request_wrong_workload_type", "tenant_id": "tenant_01", "project_id": "project_01",
-		"principal_type": "agent", "principal_id": "application_01", "name": "Wrong Type",
+		"principal_type": "agent", "principal_id": "application_01", "name": "Wrong Type", "requested_by": "user_01",
 	}, "integration_token")
 	if response.Code != http.StatusConflict || !jsonBodyHasCode(response.Body, "gateway_workload_unavailable") {
 		t.Fatalf("expected mismatched workload type conflict, got %d: %s", response.Code, response.Body)
@@ -852,24 +1149,26 @@ func TestGatewayManagedUserKeyFollowsTenantAndPrincipalStatus(t *testing.T) {
 		"externalId": "membership_01", "principalExternalId": "user_01", "name": "Zhang Chen", "status": "inactive",
 	}))
 	assertGatewayModelAccessKeyDisabled(t, store, created.APIKey)
-	assertGatewayModelAccessKeyActive(t, store, workloadKey.APIKey)
+	assertGatewayModelAccessKeyDisabled(t, store, workloadKey.APIKey)
 	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusDisabled)
 	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_member_reenabled", "tenant_member.updated", "tenant_member", "membership_01", "tenant_01", 3, map[string]interface{}{
 		"externalId": "membership_01", "principalExternalId": "user_01", "name": "Zhang Chen", "status": "active",
 	}))
 	assertGatewayModelAccessKeyActive(t, store, created.APIKey)
+	assertGatewayModelAccessKeyActive(t, store, workloadKey.APIKey)
 	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusActive)
 
 	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_member_removed", "tenant_member.removed", "tenant_member", "membership_01", "tenant_01", 4, map[string]interface{}{
 		"externalId": "membership_01", "principalExternalId": "user_01", "name": "Zhang Chen", "status": "removed",
 	}))
 	assertGatewayModelAccessKeyRevoked(t, store, created)
-	assertGatewayModelAccessKeyActive(t, store, workloadKey.APIKey)
+	assertGatewayModelAccessKeyDisabled(t, store, workloadKey.APIKey)
 	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusRevoked)
 	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_member_readded", "tenant_member.added", "tenant_member", "membership_01", "tenant_01", 5, map[string]interface{}{
 		"externalId": "membership_01", "principalExternalId": "user_01", "name": "Zhang Chen", "status": "active",
 	}))
 	assertGatewayModelAccessKeyDisabled(t, store, created.APIKey)
+	assertGatewayModelAccessKeyActive(t, store, workloadKey.APIKey)
 
 	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_tenant_deleted", "tenant.deleted", "tenant", "tenant_01", "tenant_01", 4, map[string]interface{}{
 		"externalId": "tenant_01", "name": "Enterprise One", "status": "deleted",
@@ -881,6 +1180,38 @@ func TestGatewayManagedUserKeyFollowsTenantAndPrincipalStatus(t *testing.T) {
 	assertGatewayModelAccessKeyDisabled(t, store, workloadKey.APIKey)
 }
 
+func TestGatewayModelAccessKeyFollowsManagedAdminUserStatus(t *testing.T) {
+	store := NewMemoryStore()
+	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
+	seedGatewayModelAccessKeyScope(t, app)
+	created := createGatewayModelAccessKeyForTest(t, app, "request_managed_user_disabled", "user", "user_01")
+
+	var managed GatewayManagedUser
+	if err := store.db.First(&managed, "external_principal_id = ?", "user_01").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Model(&AdminUser{}).Where("id = ?", managed.AdminUserID).Update("status", StatusDisabled).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	assertGatewayModelAccessKeyDisabled(t, store, created.APIKey)
+	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusDisabled)
+	reveal := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys/"+created.Data.ID+"/reveal", map[string]interface{}{
+		"tenant_id": "tenant_01", "principal_type": "user", "principal_id": "user_01", "requested_by": "user_01",
+	}, "integration_token")
+	if reveal.Code != http.StatusConflict || !jsonBodyHasCode(reveal.Body, "model_access_key_unavailable") {
+		t.Fatalf("expected disabled managed user to block key reveal, got %d: %s", reveal.Code, reveal.Body)
+	}
+
+	create := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
+		"request_id": "request_managed_user_disabled_new", "tenant_id": "tenant_01", "project_id": "project_01",
+		"principal_type": "user", "principal_id": "user_01", "name": "Disabled managed user", "requested_by": "user_01",
+	}, "integration_token")
+	if create.Code != http.StatusConflict || !jsonBodyHasCode(create.Body, "gateway_user_unavailable") {
+		t.Fatalf("expected disabled managed user to block key creation, got %d: %s", create.Code, create.Body)
+	}
+}
+
 func TestGatewayManagedUserKeyFollowsOrganizationLifecycle(t *testing.T) {
 	store := NewMemoryStore()
 	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
@@ -889,7 +1220,7 @@ func TestGatewayManagedUserKeyFollowsOrganizationLifecycle(t *testing.T) {
 			"externalId": "tenant_01", "name": "Tenant one",
 		}),
 		gatewayIntegrationEvent("evt_org_scope_principal", "tenant_member.added", "tenant_member", "membership_01", "tenant_01", 1, map[string]interface{}{
-			"externalId": "membership_01", "principalExternalId": "user_01", "name": "User one",
+			"externalId": "membership_01", "principalExternalId": "user_01", "name": "User one", "email": "user-01@example.com",
 		}),
 		gatewayIntegrationEvent("evt_org_scope_org", "organization.created", "organization", "org_01", "tenant_01", 1, map[string]interface{}{
 			"externalId": "org_01", "name": "Organization one",
@@ -912,7 +1243,7 @@ func TestGatewayManagedUserKeyFollowsOrganizationLifecycle(t *testing.T) {
 	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusDisabled)
 	disabledCreate := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": "request_disabled_org", "tenant_id": "tenant_01", "project_id": "project_01",
-		"principal_type": "user", "principal_id": "user_01", "name": "Disabled organization",
+		"principal_type": "user", "principal_id": "user_01", "name": "Disabled organization", "requested_by": "user_01",
 	}, "integration_token")
 	if disabledCreate.Code != http.StatusConflict || !jsonBodyHasCode(disabledCreate.Body, "gateway_organization_unavailable") {
 		t.Fatalf("expected disabled organization to block key creation, got %d: %s", disabledCreate.Code, disabledCreate.Body)
@@ -930,7 +1261,7 @@ func TestGatewayManagedUserKeyFollowsOrganizationLifecycle(t *testing.T) {
 	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusDisabled)
 	missingMembershipCreate := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": "request_missing_org_membership", "tenant_id": "tenant_01", "project_id": "project_01",
-		"principal_type": "user", "principal_id": "user_01", "name": "Missing membership",
+		"principal_type": "user", "principal_id": "user_01", "name": "Missing membership", "requested_by": "user_01",
 	}, "integration_token")
 	if missingMembershipCreate.Code != http.StatusConflict || !jsonBodyHasCode(missingMembershipCreate.Body, "gateway_organization_membership_unavailable") {
 		t.Fatalf("expected inactive organization membership to block key creation, got %d: %s", missingMembershipCreate.Code, missingMembershipCreate.Body)
@@ -947,13 +1278,40 @@ func TestGatewayManagedUserKeyFollowsOrganizationLifecycle(t *testing.T) {
 	assertGatewayModelAccessKeyRevoked(t, store, created)
 }
 
+func TestGatewayModelAccessKeyStatusUsesAnyActiveOrganizationMembership(t *testing.T) {
+	store := NewMemoryStore()
+	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
+	seedGatewayModelAccessKeyScope(t, app)
+	for _, event := range []map[string]interface{}{
+		gatewayIntegrationEvent("evt_membership_generation_org", "organization.created", "organization", "org_01", "tenant_01", 1, map[string]interface{}{
+			"externalId": "org_01", "name": "Organization one",
+		}),
+		gatewayIntegrationEvent("evt_membership_generation_project", "project.updated", "project", "project_01", "tenant_01", 2, map[string]interface{}{
+			"externalId": "project_01", "name": "Project one", "ownerExternalId": "user_01", "organizationExternalId": "org_01",
+		}),
+		gatewayIntegrationEvent("evt_membership_generation_active", "organization_member.added", "organization_member", "org_membership_current", "tenant_01", 1, map[string]interface{}{
+			"externalId": "org_membership_current", "principalExternalId": "user_01", "organizationExternalId": "org_01", "status": StatusActive,
+		}),
+	} {
+		applyGatewayIntegrationEventForTest(t, app, event)
+	}
+	created := createGatewayModelAccessKeyForTest(t, app, "request_membership_generation", "user", "user_01")
+
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_old_org_membership_removed", "organization_member.removed", "organization_member", "org_membership_old", "tenant_01", 2, map[string]interface{}{
+		"externalId": "org_membership_old", "principalExternalId": "user_01", "organizationExternalId": "org_01", "status": integrationStatusDeleted,
+	}))
+
+	assertGatewayModelAccessKeyActive(t, store, created.APIKey)
+	assertGatewayModelAccessKeyListStatus(t, store, created.Data.ID, StatusActive)
+}
+
 func TestGatewayProjectDeleteRevokesKeysAcrossRecreation(t *testing.T) {
 	store := NewMemoryStore()
 	app := NewWithConfig(store, Config{IntegrationToken: "integration_token", SecretKey: "test_secret"}).Handler()
 	seedGatewayModelAccessKeyScope(t, app)
 	created := createGatewayModelAccessKeyForTest(t, app, "request_project_delete", "user", "user_01")
 
-	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_project_deleted", "project.deleted", "project", "project_01", "tenant_01", 2, map[string]interface{}{
+	applyGatewayIntegrationEventForTest(t, app, gatewayIntegrationEvent("evt_project_deleted", "project.updated", "project", "project_01", "tenant_01", 2, map[string]interface{}{
 		"externalId": "project_01", "name": "Project one", "ownerExternalId": "user_01", "status": integrationStatusDeleted,
 	}))
 	assertGatewayModelAccessKeyRevoked(t, store, created)
@@ -1000,7 +1358,7 @@ func createGatewayModelAccessKeyForTest(t *testing.T, app http.Handler, requestI
 	t.Helper()
 	response := doJSON(t, app, http.MethodPost, "/api/internal/model-access-keys", map[string]interface{}{
 		"request_id": requestID, "tenant_id": "tenant_01", "project_id": "project_01",
-		"principal_type": principalType, "principal_id": principalID, "name": requestID,
+		"principal_type": principalType, "principal_id": principalID, "name": requestID, "requested_by": "user_01",
 	}, "integration_token")
 	if response.Code != http.StatusCreated {
 		t.Fatalf("expected model access key creation, got %d: %s", response.Code, response.Body)
@@ -1076,6 +1434,7 @@ func seedGatewayModelAccessKeyScope(t *testing.T, app http.Handler) {
 			"externalId":          "membership_01",
 			"principalExternalId": "user_01",
 			"name":                "Zhang Chen",
+			"email":               "user-01@example.com",
 		}),
 		gatewayIntegrationEvent("evt_scope_project", "project.created", "project", "project_01", "tenant_01", 1, map[string]interface{}{
 			"externalId":      "project_01",
