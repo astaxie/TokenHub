@@ -291,3 +291,31 @@ describe("KNOWN_CONSUMERS", () => {
     });
   }
 });
+
+describe("Compose database fallback", () => {
+  it("passes the DB field fallback through the base service", () => {
+    const compose = readFileSync(join(REPOSITORY_ROOT, "deploy/docker-compose.yml"), "utf8");
+    for (const name of [
+      "TOKENHUB_DATABASE_URL",
+      "TOKENHUB_DB_HOST",
+      "TOKENHUB_DB_PORT",
+      "TOKENHUB_DB_USER",
+      "TOKENHUB_DB_PASSWORD",
+      "TOKENHUB_DB_NAME",
+      "TOKENHUB_DB_SSLMODE",
+    ]) {
+      assert.ok(compose.includes(`${name}: $` + `{${name}`), `${name} is missing from base Compose`);
+    }
+    assert.ok(compose.includes("name: ${TOKENHUB_POSTGRES_NETWORK:-"), "TOKENHUB_POSTGRES_NETWORK is missing from base Compose");
+    assert.ok(compose.includes("external: ${TOKENHUB_POSTGRES_NETWORK_EXTERNAL:-"), "TOKENHUB_POSTGRES_NETWORK_EXTERNAL is missing from base Compose");
+  });
+
+  it("documents database network ownership in every deployment guide", () => {
+    for (const fileName of ["docs/deployment.md", "docs/zh-CN/deployment.md", "docs/ja/deployment.md"]) {
+      const guide = readFileSync(join(REPOSITORY_ROOT, fileName), "utf8");
+      for (const name of ["TOKENHUB_POSTGRES_NETWORK", "TOKENHUB_POSTGRES_NETWORK_EXTERNAL"]) {
+        assert.ok(guide.includes(`\`${name}\``), `${name} is missing from ${fileName}`);
+      }
+    }
+  });
+});

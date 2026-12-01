@@ -404,6 +404,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v
 | `TOKENHUB_DB_PASSWORD` | 空 | PostgreSQL パスワード。`TOKENHUB_DB_HOST` を設定した場合にのみ使用されます |
 | `TOKENHUB_DB_NAME` | 空 | PostgreSQL データベース名。`TOKENHUB_DB_HOST` を設定した場合にのみ使用されます |
 | `TOKENHUB_DB_SSLMODE` | `disable` | PostgreSQL sslmode。`TOKENHUB_DB_HOST` を設定した場合にのみ使用されます |
+| `TOKENHUB_POSTGRES_NETWORK` | `tokenhub-database` | 管理対象アプリケーションコンテナを外部管理の PostgreSQL コンテナへ接続する Docker ネットワーク名 |
+| `TOKENHUB_POSTGRES_NETWORK_EXTERNAL` | `false` | `TOKENHUB_POSTGRES_NETWORK` が既に存在し、この Compose プロジェクトの外部で管理されている場合は `true` に設定します。外部ネットワークは起動前に作成してください |
 | `TOKENHUB_SQLITE_BACKUP_DIR` | `/app/data/backups` | バックアップ出力ディレクトリ |
 | `TOKENHUB_MODEL_CATALOG_FILE` | `/opt/tokenhub/current/catalog/model-catalog.yaml` | 管理対象デプロイの標準モデルカタログファイル |
 | `TOKENHUB_PROVIDER_CATALOG_FILE` | `/opt/tokenhub/current/catalog/provider-catalog.json` | 管理対象デプロイの Provider テンプレートと候補モデルのカタログファイル |

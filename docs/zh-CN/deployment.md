@@ -404,6 +404,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v
 | `TOKENHUB_DB_PASSWORD` | 空 | PostgreSQL 密码；仅在设置了 `TOKENHUB_DB_HOST` 时生效 |
 | `TOKENHUB_DB_NAME` | 空 | PostgreSQL 数据库名；仅在设置了 `TOKENHUB_DB_HOST` 时生效 |
 | `TOKENHUB_DB_SSLMODE` | `disable` | PostgreSQL sslmode；仅在设置了 `TOKENHUB_DB_HOST` 时生效 |
+| `TOKENHUB_POSTGRES_NETWORK` | `tokenhub-database` | 将托管应用容器连接到外部 PostgreSQL 容器的 Docker 网络名称 |
+| `TOKENHUB_POSTGRES_NETWORK_EXTERNAL` | `false` | 当 `TOKENHUB_POSTGRES_NETWORK` 已存在且由当前 Compose 项目之外管理时设为 `true`；启动前必须先创建该外部网络 |
 | `TOKENHUB_SQLITE_BACKUP_DIR` | `/app/data/backups` | 备份目录 |
 | `TOKENHUB_MODEL_CATALOG_FILE` | `/opt/tokenhub/current/catalog/model-catalog.yaml` | 托管部署中的标准模型目录文件 |
 | `TOKENHUB_PROVIDER_CATALOG_FILE` | `/opt/tokenhub/current/catalog/provider-catalog.json` | 托管部署中的 Provider 模板与候选模型目录文件 |

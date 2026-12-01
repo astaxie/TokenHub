@@ -36,13 +36,7 @@ case "$*" in
     exit "${FAKE_CONFIG_STATUS:-0}"
     ;;
   *" config --environment")
-    if [ "${FAKE_CONFIG_ENVIRONMENT_STATUS:-0}" -ne 0 ]; then
-      exit "$FAKE_CONFIG_ENVIRONMENT_STATUS"
-    fi
     printf '%s\n' "$FAKE_COMPOSE_ENVIRONMENT"
-    ;;
-  *" config --format json")
-    printf '%s\n' "$FAKE_COMPOSE_JSON"
     ;;
   "volume ls --quiet --filter name=^tokenhub-data$")
     if [ "${FAKE_DATA_VOLUME_EXISTS:-false}" = true ]; then
@@ -129,8 +123,6 @@ run_install() {
   DOCKER_BIN="$FAKE_DOCKER" \
     FAKE_CALL_LOG="$CALL_LOG" \
     FAKE_COMPOSE_ENVIRONMENT="$FAKE_COMPOSE_ENVIRONMENT" \
-    FAKE_COMPOSE_JSON="${FAKE_COMPOSE_JSON:-}" \
-    FAKE_CONFIG_ENVIRONMENT_STATUS="${FAKE_CONFIG_ENVIRONMENT_STATUS:-0}" \
     FAKE_PULL_STATUS="${FAKE_PULL_STATUS:-0}" \
     FAKE_BUILD_STATUS="${FAKE_BUILD_STATUS:-0}" \
     FAKE_UP_STATUS="${FAKE_UP_STATUS:-0}" \
@@ -150,6 +142,7 @@ weak_password_environment=$(cat <<'EOF'
 TOKENHUB_ENV=prod
 TOKENHUB_ADMIN_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 TOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
 TOKENHUB_SECRET_KEY=ssssssssssssssssssssssssssssssss
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=short
 EOF
@@ -175,7 +168,7 @@ assert_not_contains "$(<"$CALL_LOG")" "up -d --remove-orphans --no-build --pull 
 
 unicode_whitespace=$'\302\205\302\240\341\232\200\342\200\200\342\200\201\342\200\202\342\200\203\342\200\204\342\200\205\342\200\206\342\200\207\342\200\210\342\200\211\342\200\212\342\200\250\342\200\251\342\200\257\342\201\237\343\200\200'
 unicode_password="${unicode_whitespace}aaaaaaaaaaa${unicode_whitespace}"
-unicode_whitespace_environment="$(printf 'TOKENHUB_ENV=prod\nTOKENHUB_ADMIN_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nTOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\nTOKENHUB_SECRET_KEY=ssssssssssssssssssssssssssssssss\nTOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$unicode_password")"
+unicode_whitespace_environment="$(printf 'TOKENHUB_ENV=prod\nTOKENHUB_ADMIN_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nTOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\nTOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc\nTOKENHUB_SECRET_KEY=ssssssssssssssssssssssssssssssss\nTOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$unicode_password")"
 
 : >"$CALL_LOG"
 FAKE_COMPOSE_ENVIRONMENT="$unicode_whitespace_environment"
@@ -197,6 +190,7 @@ strong_environment=$(cat <<'EOF'
 TOKENHUB_ENV=prod
 TOKENHUB_ADMIN_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 TOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
 TOKENHUB_SECRET_KEY=ssssssssssssssssssssssssssssssss
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=strong-admin-password
 EOF
@@ -206,6 +200,7 @@ equal_token_environment=$(cat <<'EOF'
 TOKENHUB_ENV=prod
 TOKENHUB_ADMIN_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 TOKENHUB_INTEGRATION_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
 TOKENHUB_SECRET_KEY=ssssssssssssssssssssssssssssssss
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=strong-admin-password
 EOF
@@ -229,6 +224,7 @@ placeholder_environment=$(cat <<'EOF'
 TOKENHUB_ENV=prod
 TOKENHUB_ADMIN_TOKEN=change-me-tokenhub-admin-token
 TOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
 TOKENHUB_SECRET_KEY=change-me-tokenhub-secret-key
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=change-me-tokenhub-admin-password
 EOF
@@ -241,21 +237,11 @@ assert_contains "$output" "deployment configuration is valid for prod"
 assert_not_contains "$(<"$CALL_LOG")" " pull"
 assert_not_contains "$(<"$CALL_LOG")" " build"
 
-fallback_json=$(cat <<'EOF'
-{"services":{"tokenhub-backend":{"image":"tokenhub:test","environment":{"TOKENHUB_ENV":"prod","TOKENHUB_ADMIN_TOKEN":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","TOKENHUB_INTEGRATION_TOKEN":"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii","TOKENHUB_SECRET_KEY":"ssssssssssssssssssssssssssssssss","TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD":"strong-admin-password"}}}}
-EOF
-)
-: >"$CALL_LOG"
-FAKE_COMPOSE_ENVIRONMENT="" FAKE_COMPOSE_JSON="$fallback_json" FAKE_CONFIG_ENVIRONMENT_STATUS=1
-output="$(run_install --check-only 2>&1)"
-assert_contains "$output" "deployment configuration is valid for prod"
-FAKE_COMPOSE_JSON=""
-FAKE_CONFIG_ENVIRONMENT_STATUS=0
-
 postgres_placeholder_environment=$(cat <<'EOF'
 TOKENHUB_ENV=prod
 TOKENHUB_ADMIN_TOKEN=change-me-tokenhub-admin-token
 TOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
 TOKENHUB_DATABASE_URL=postgresql://tokenhub@example.test/tokenhub
 TOKENHUB_SECRET_KEY=change-me-tokenhub-secret-key
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=change-me-tokenhub-admin-password
@@ -270,6 +256,32 @@ status=$?
 set -e
 if [ "$status" -ne 1 ]; then
   printf 'expected PostgreSQL placeholder root key to exit 1, got %d\n' "$status" >&2
+  exit 1
+fi
+assert_contains "$output" "TOKENHUB_SECRET_KEY must not use a default placeholder value"
+assert_not_contains "$output" "TOKENHUB_ADMIN_TOKEN must not use a default placeholder value"
+assert_not_contains "$output" "TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD must not use a default placeholder value"
+
+postgres_fields_placeholder_environment=$(cat <<'EOF'
+TOKENHUB_ENV=prod
+TOKENHUB_ADMIN_TOKEN=change-me-tokenhub-admin-token
+TOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
+TOKENHUB_DATABASE_URL=
+TOKENHUB_DB_HOST=postgres.example.test
+TOKENHUB_SECRET_KEY=change-me-tokenhub-secret-key
+TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=change-me-tokenhub-admin-password
+EOF
+)
+
+: >"$CALL_LOG"
+FAKE_COMPOSE_ENVIRONMENT="$postgres_fields_placeholder_environment"
+set +e
+output="$(run_install --check-only 2>&1)"
+status=$?
+set -e
+if [ "$status" -ne 1 ]; then
+  printf 'expected field-configured PostgreSQL placeholder root key to exit 1, got %d\n' "$status" >&2
   exit 1
 fi
 assert_contains "$output" "TOKENHUB_SECRET_KEY must not use a default placeholder value"
@@ -346,6 +358,7 @@ optional_placeholder_environment=$(cat <<'EOF'
 TOKENHUB_ENV=prod
 TOKENHUB_ADMIN_TOKEN=change-me-tokenhub-admin-token
 TOKENHUB_INTEGRATION_TOKEN=iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=cccccccccccccccccccccccccccccccc
 TOKENHUB_SECRET_KEY=ssssssssssssssssssssssssssssssss
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=change-me-tokenhub-admin-password
 EOF
@@ -537,6 +550,7 @@ development_environment=$(cat <<'EOF'
 TOKENHUB_ENV=dev
 TOKENHUB_ADMIN_TOKEN=dev_admin_token
 TOKENHUB_INTEGRATION_TOKEN=dev_integration_token
+TOKENHUB_INTEGRATION_CONTEXT_SECRET=dev_integration_context_secret
 TOKENHUB_SECRET_KEY=dev_tokenhub_secret_key
 TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD=admin123456
 EOF
