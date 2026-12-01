@@ -26,6 +26,7 @@ import { downloadReport } from "../resources/governance-config";
 import { adminFetch, adminMutate, importUsersFromCSVContent, isAuthExpiredError, loadRequestLabel, notificationChannelDefaults, permissionPartialLoadMessage, readAdminError, readLoadError, restoreDefaultModelCatalog } from "../resources/payloads";
 import { projectMemberConfig, projectMemberInitialValues } from "../resources/project-key-config";
 import { resourceConfigFor } from "../resources/settings-config";
+import { loadUserQuotaSnapshot } from "../resources/user-quota";
 import { usePagination } from "../shared/pagination";
 import { currentOAuthReturnURL, LoginView, ResetPasswordView } from "../shared/auth";
 import { ConfirmDialog, providerTypeOptionsFromData } from "../shared/ui";
@@ -406,7 +407,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
     return () => window.removeEventListener("tokenhub-issued-key", onIssuedKey);
   }, []);
 
-  async function load(view: ViewKey = activeView) {
+  async function load(view: ViewKey = activeView, options: { quotaTenantID?: string } = {}) {
     if (!adminToken || !currentUser) return;
     if (!canAccessView(currentUser, view)) return;
     setLoading(true);
@@ -452,7 +453,12 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
         requests.push({ name: `resource:${kind}`, request: adminFetch(api, `/api/admin/resources/${kind}`), optional: true });
       }
 
-      const responses = await Promise.all(requests.map((item) => item.request));
+      const [responses, userQuota] = await Promise.all([
+        Promise.all(requests.map((item) => item.request)),
+        plan.userQuota
+          ? loadUserQuotaSnapshot(api, options.quotaTenantID ?? data.userQuota.tenant_id)
+          : Promise.resolve(undefined),
+      ]);
       const skippedResources: string[] = [];
       for (let index = 0; index < responses.length; index += 1) {
         const resp = responses[index];
@@ -466,6 +472,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
       }
 
       const loaded: LoadedData = {};
+      if (userQuota) loaded.userQuota = userQuota;
       for (let index = 0; index < responses.length; index += 1) {
         const name = requests[index].name;
         const resp = responses[index];
@@ -994,7 +1001,13 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
               onManageKeys={() => selectView("api-keys")}
             />
           ) : activeView === "usage" ? (
-            <UsageView api={api} data={data} user={currentUser} />
+            <UsageView
+              api={api}
+              data={data}
+              user={currentUser}
+              loading={loading}
+              onQuotaTenantChange={(tenantID) => void load("usage", { quotaTenantID: tenantID })}
+            />
           ) : activeView === "billing" ? (
             <BillingView api={api} data={data} user={currentUser} loading={loading} onReload={() => load("billing")} />
           ) : activeView === "audit" ? (
