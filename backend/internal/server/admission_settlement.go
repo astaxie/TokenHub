@@ -1,6 +1,24 @@
 package server
 
-import "time"
+import (
+	"strings"
+	"time"
+)
+
+// asyncJobUserQuotaScope preserves the bucket reserved at admission. An absent
+// snapshot has unknown scope and must be inferred before refunding an admitted
+// user-quota job. Reporting attribution must not move a shared historical bucket.
+func asyncJobUserQuotaScope(bucketID, userID, tenantExternalID string) (string, string) {
+	bucketID = strings.TrimSpace(bucketID)
+	legacyID := userQuotaBucketKey(userID)
+	if bucketID == "" {
+		bucketID = legacyID
+	}
+	if bucketID == legacyID {
+		return bucketID, ""
+	}
+	return bucketID, strings.TrimSpace(tenantExternalID)
+}
 
 func quotaActualTokens(call CallContext, usage Usage) int64 {
 	providerTokens := meteredTokens(usage)
@@ -19,14 +37,15 @@ func imageJobAdmissionCall(job ImageJob) CallContext {
 	if job.AdmittedAt != nil {
 		startedAt = *job.AdmittedAt
 	}
+	userQuotaID, _ := asyncJobUserQuotaScope(job.UserQuotaID, job.AttributedUserID, job.TenantExternalID)
 	return CallContext{
 		RequestID:             job.RequestID,
-		Key:                   APIKey{ID: job.APIKeyID},
+		Key:                   APIKey{ID: job.APIKeyID, TenantExternalID: job.TenantExternalID},
 		StartedAt:             startedAt,
 		TokenLimitBucket:      job.TokenLimitBucket,
 		MinuteRequestHeld:     job.MinuteRequestHeld,
 		ReservedTokens:        job.ReservedTokens,
-		UserQuotaID:           userQuotaBucketKey(job.AttributedUserID),
+		UserQuotaID:           userQuotaID,
 		UserQuotaEnabled:      job.UserQuotaEnabled,
 		UserMinuteRequestHeld: job.UserMinuteRequestHeld,
 		UserTokenLimitBucket:  job.UserTokenLimitBucket,

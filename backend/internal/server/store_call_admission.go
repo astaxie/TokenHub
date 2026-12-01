@@ -117,21 +117,21 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 		return admission, err
 	}
 	measuredAt := time.Now()
-	attributedUserID := usageAttributionUserID(privateKey, privateProject)
+	attributedUserID := usageAttributionUserIDWithDB(tx, privateKey, privateProject)
 	minuteCounter := QuotaCounter{}
 	userMinuteCounter := QuotaCounter{}
 	userQuotaID := ""
+	if err := pruneAPIKeyMinuteBuckets(tx, privateKey.ID, now); err != nil {
+		return admission, err
+	}
 	if s.billingRedis == nil {
-		if err := pruneAPIKeyMinuteBuckets(tx, privateKey.ID, now); err != nil {
-			return admission, err
-		}
-		minuteCounter, err = s.consumeAPIKeyMinuteRequest(tx, privateKey.ID, effectiveLimits, minuteLimitScopes, tokenReservation, now)
+		minuteCounter, err = s.consumeAPIKeyMinuteRequest(tx, privateKey.ID, effectiveLimits, minuteLimitScopes, tokenReservation, now, privateKey.TenantExternalID)
 		if err != nil {
 			return admission, err
 		}
 	}
 	if userPolicy.Enabled() {
-		userQuotaID = userQuotaBucketKey(userPolicy.UserID)
+		userQuotaID = userQuotaBucketKey(userPolicy.UserID, privateKey.TenantExternalID)
 		if err := s.lockScopeForUpdate(tx, "user_quota", userQuotaID); err != nil {
 			return admission, err
 		}
@@ -146,7 +146,7 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 			userMinuteScopes.TPM = "user"
 		}
 		if s.billingRedis == nil {
-			userMinuteCounter, err = s.consumeAPIKeyMinuteRequest(tx, userQuotaID, userPolicy.Limits, userMinuteScopes, tokenReservation, now, userPolicy.UserID)
+			userMinuteCounter, err = s.consumeAPIKeyMinuteRequest(tx, userQuotaID, userPolicy.Limits, userMinuteScopes, tokenReservation, now, privateKey.TenantExternalID, userPolicy.UserID)
 			if err != nil {
 				httpErr := AsHTTPError(err)
 				if httpErr.Code == "api_key_rpm_exceeded" || httpErr.Code == "api_key_tpm_exceeded" {
@@ -158,33 +158,33 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 			}
 		}
 	}
-	dayCounter, err := s.quotaBucketForUpdate(tx, privateKey.ID, "day", dayBucket(now))
+	dayCounter, err := s.quotaBucketForUpdateWithTenant(tx, privateKey.ID, "day", dayBucket(now), privateKey.TenantExternalID)
 	if err != nil {
 		return admission, err
 	}
 	userDayCounter := QuotaBucket{}
 	userMonthCounter := QuotaBucket{}
 	if userPolicy.Enabled() {
-		userDayCounter, err = s.quotaBucketForUpdate(tx, userQuotaID, "day", dayBucket(now), userPolicy.UserID)
+		userDayCounter, err = s.quotaBucketForUpdateWithTenant(tx, userQuotaID, "day", dayBucket(now), privateKey.TenantExternalID, userPolicy.UserID)
 		if err != nil {
 			return admission, err
 		}
-		userMonthCounter, err = s.quotaBucketForUpdate(tx, userQuotaID, "month", monthBucket(now), userPolicy.UserID)
+		userMonthCounter, err = s.quotaBucketForUpdateWithTenant(tx, userQuotaID, "month", monthBucket(now), privateKey.TenantExternalID, userPolicy.UserID)
 		if err != nil {
 			return admission, err
 		}
-		historicalDay, err := s.aggregateUserQuotaCounter(tx, userPolicy.UserID, "day", dayBucket(now))
+		historicalDay, err := s.aggregateUserQuotaCounter(tx, userPolicy.UserID, "day", dayBucket(now), privateKey.TenantExternalID)
 		if err != nil {
 			return admission, err
 		}
-		historicalMonth, err := s.aggregateUserQuotaCounter(tx, userPolicy.UserID, "month", monthBucket(now))
+		historicalMonth, err := s.aggregateUserQuotaCounter(tx, userPolicy.UserID, "month", monthBucket(now), privateKey.TenantExternalID)
 		if err != nil {
 			return admission, err
 		}
 		mergeQuotaCounterMax(&userDayCounter.QuotaCounter, historicalDay)
 		mergeQuotaCounterMax(&userMonthCounter.QuotaCounter, historicalMonth)
 	}
-	monthCounter, err := s.quotaBucketForUpdate(tx, privateKey.ID, "month", monthBucket(now))
+	monthCounter, err := s.quotaBucketForUpdateWithTenant(tx, privateKey.ID, "month", monthBucket(now), privateKey.TenantExternalID)
 	if err != nil {
 		return admission, err
 	}
@@ -197,7 +197,7 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 		admission.leaseAcquired = true
 	}
 	if s.billingRedis == nil && userPolicy.Enabled() && userPolicy.Limits.MaxConcurrency > 0 {
-		confirmedFor, err := s.acquireInFlightLease(tx, "user", userPolicy.UserID, userPolicy.Limits.MaxConcurrency, userConcurrencyLeaseID(requestID))
+		confirmedFor, err := s.acquireInFlightLease(tx, "user", userQuotaID, userPolicy.Limits.MaxConcurrency, userConcurrencyLeaseID(requestID))
 		if err != nil {
 			if AsHTTPError(err).Code == ErrRateLimitExceeded.Code {
 				return admission, quotaExceededError("user")
@@ -220,6 +220,10 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 	if err := s.checkRuntimeBudget(tx, privateProject, now); err != nil {
 		return admission, err
 	}
+	costCenterSnapshot, err := s.costCenterForProjectWithDB(tx, privateProject)
+	if err != nil {
+		return admission, err
+	}
 	admission.call = CallContext{
 		RequestID:             requestID,
 		Project:               privateProject,
@@ -233,6 +237,7 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 		UserMinuteRequestHeld: userPolicy.Enabled() && userPolicy.Limits.RateLimitRPM > 0,
 		UserQuotaLimits:       userPolicy.Limits,
 		AttributedUserID:      attributedUserID,
+		CostCenterSnapshot:    &costCenterSnapshot,
 		RedisKeyLeaseHeld:     s.billingRedis != nil && effectiveLimits.MaxConcurrency > 0,
 		RedisUserLeaseHeld:    s.billingRedis != nil && userPolicy.Enabled() && userPolicy.Limits.MaxConcurrency > 0,
 	}
@@ -253,11 +258,13 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 			requestID:        requestID,
 			keyID:            privateKey.ID,
 			userID:           userPolicy.UserID,
+			userQuotaID:      userQuotaID,
 			minuteBucket:     minuteBucket(now),
 			keyLimits:        effectiveLimits,
 			userLimits:       userPolicy.Limits,
 			minuteScopes:     minuteLimitScopes,
 			tokenReservation: tokenReservation,
+			userEnabled:      userPolicy.Enabled(),
 			now:              now,
 		})
 		if redisErr != nil {
@@ -267,6 +274,14 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 		admission.call.RedisBillingAdmitted = true
 		minuteCounter = redisCounters.keyCounter
 		userMinuteCounter = redisCounters.userCounter
+		// Redis keeps the current-minute display counter even when no minute
+		// limit is configured. Retain the reservation on the call so settlement
+		// and rollback can reconcile that counter exactly once.
+		admission.call.ReservedTokens = maxInt64(tokenReservation, 0)
+		admission.call.TokenLimitBucket = minuteBucket(now)
+		if userPolicy.Enabled() {
+			admission.call.UserTokenLimitBucket = minuteBucket(now)
+		}
 	}
 	dayCounter.Requests++
 	monthCounter.Requests++
@@ -318,7 +333,7 @@ func (s *GormStore) startAdmittedCallHeartbeat(ctx context.Context, admission ca
 			call.requestContext = s.startRedisBillingLeaseHeartbeat(ctx, "api_key", call.Key.ID, call.RequestID)
 		}
 		if call.RedisUserLeaseHeld {
-			call.requestContext = s.startRedisBillingLeaseHeartbeat(call.requestContext, "user", call.AttributedUserID, userConcurrencyLeaseID(call.RequestID))
+			call.requestContext = s.startRedisBillingLeaseHeartbeat(call.requestContext, "user", call.UserQuotaID, userConcurrencyLeaseID(call.RequestID))
 		}
 		return call
 	}

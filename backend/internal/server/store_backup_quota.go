@@ -362,11 +362,16 @@ func (s *GormStore) accessibleModelsInScope(db *gorm.DB, project Project, privat
 }
 
 func (s *GormStore) quotaBucketForUpdate(tx *gorm.DB, keyID, scope, bucket string, attributedUserIDs ...string) (QuotaBucket, error) {
+	return s.quotaBucketForUpdateWithTenant(tx, keyID, scope, bucket, "", attributedUserIDs...)
+}
+
+func (s *GormStore) quotaBucketForUpdateWithTenant(tx *gorm.DB, keyID, scope, bucket, tenantExternalID string, attributedUserIDs ...string) (QuotaBucket, error) {
 	attributedUserID := ""
 	if len(attributedUserIDs) > 0 {
 		attributedUserID = strings.TrimSpace(attributedUserIDs[0])
 	}
 	attributedUserID = quotaAttributionKey(attributedUserID)
+	tenantExternalID = strings.TrimSpace(tenantExternalID)
 	if attributedUserID == unattributedQuotaUserID {
 		var canonicalCount int64
 		if err := tx.Model(&QuotaBucket{}).
@@ -387,6 +392,7 @@ func (s *GormStore) quotaBucketForUpdate(tx *gorm.DB, keyID, scope, bucket strin
 		Scope:            scope,
 		Bucket:           bucket,
 		AttributedUserID: attributedUserID,
+		TenantExternalID: tenantExternalID,
 	}
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
 		return QuotaBucket{}, err
@@ -405,98 +411,15 @@ func (s *GormStore) quotaBucketForUpdate(tx *gorm.DB, keyID, scope, bucket strin
 			return QuotaBucket{}, err
 		}
 	}
+	if tenantExternalID != "" && (item.TenantExternalID == "" || item.TenantExternalID == unattributedTenantExternalID) {
+		item.TenantExternalID = tenantExternalID
+		if err := tx.Model(&QuotaBucket{}).
+			Where("key_id = ? AND scope = ? AND bucket = ? AND attributed_user_id = ?", keyID, scope, bucket, attributedUserID).
+			Update("tenant_external_id", tenantExternalID).Error; err != nil {
+			return QuotaBucket{}, err
+		}
+	}
 	return item, nil
-}
-
-func userQuotaBucketKey(userID string) string {
-	return "user:" + strings.TrimSpace(userID)
-}
-
-func (s *GormStore) GetQuotaPolicyUsage(scope string, scopeID string) (QuotaPolicyUsage, bool, error) {
-	scope = strings.ToLower(strings.TrimSpace(scope))
-	scopeID = strings.TrimSpace(scopeID)
-	bucketID := ""
-	switch scope {
-	case "user":
-		bucketID = userQuotaBucketKey(scopeID)
-	case "api_key", "key":
-		bucketID = scopeID
-	default:
-		return QuotaPolicyUsage{}, false, nil
-	}
-	if scopeID == "" {
-		return QuotaPolicyUsage{}, false, nil
-	}
-	now, err := s.databaseNow(s.db)
-	if err != nil {
-		return QuotaPolicyUsage{}, false, err
-	}
-	usage := QuotaPolicyUsage{}
-	lookupAttribution := unattributedQuotaUserID
-	if scope == "user" {
-		lookupAttribution = scopeID
-	}
-	for _, period := range []struct {
-		scope   string
-		bucket  string
-		counter *QuotaCounter
-	}{
-		{scope: "day", bucket: dayBucket(now), counter: &usage.Daily},
-		{scope: "month", bucket: monthBucket(now), counter: &usage.Monthly},
-	} {
-		var item QuotaBucket
-		attributionQuery := "attributed_user_id = ?"
-		attributionArgs := []any{lookupAttribution}
-		if scope == "user" {
-			attributionQuery = "attributed_user_id IN (?, '')"
-			attributionArgs = append(attributionArgs, lookupAttribution)
-		}
-		queryArgs := append([]any{bucketID, period.scope, period.bucket}, attributionArgs...)
-		err := s.db.Where("key_id = ? AND scope = ? AND bucket = ? AND "+attributionQuery, queryArgs...).First(&item).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return QuotaPolicyUsage{}, false, err
-		}
-		if err == nil {
-			*period.counter = item.QuotaCounter
-		}
-		if scope == "user" {
-			aggregated, err := s.aggregateUserQuotaCounter(s.db, scopeID, period.scope, period.bucket)
-			if err != nil {
-				return QuotaPolicyUsage{}, false, err
-			}
-			mergeQuotaCounterMax(period.counter, aggregated)
-		}
-	}
-	return usage, true, nil
-}
-
-func (s *GormStore) aggregateUserQuotaCounter(tx *gorm.DB, userID string, scope string, bucket string) (QuotaCounter, error) {
-	var aggregate QuotaCounter
-	err := tx.Table("quota_buckets AS qb").
-		Select("COALESCE(SUM(qb.requests), 0) AS requests, COALESCE(SUM(qb.prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(qb.completion_tokens), 0) AS completion_tokens, COALESCE(SUM(qb.total_tokens), 0) AS total_tokens, COALESCE(SUM(qb.cost_usd), 0) AS cost_usd").
-		Where("qb.scope = ? AND qb.bucket = ?", scope, bucket).
-		Where("qb.key_id NOT LIKE ?", "user:%").
-		Where("qb.attributed_user_id = ?", strings.TrimSpace(userID)).
-		Scan(&aggregate).Error
-	return aggregate, err
-}
-
-func mergeQuotaCounterMax(target *QuotaCounter, source QuotaCounter) {
-	if source.Requests > target.Requests {
-		target.Requests = source.Requests
-	}
-	if source.PromptTokens > target.PromptTokens {
-		target.PromptTokens = source.PromptTokens
-	}
-	if source.CompletionTokens > target.CompletionTokens {
-		target.CompletionTokens = source.CompletionTokens
-	}
-	if source.TotalTokens > target.TotalTokens {
-		target.TotalTokens = source.TotalTokens
-	}
-	if source.CostUSD > target.CostUSD {
-		target.CostUSD = source.CostUSD
-	}
 }
 
 func quotaExceededError(scope string) *HTTPError {
@@ -714,27 +637,23 @@ func quotaPolicyLimits(tx *gorm.DB, project Project, key APIKey) (QuotaLimits, M
 	var limits QuotaLimits
 	var scopes MinuteLimitScopes
 	var userPolicy UserQuotaPolicy
-	attributedUserID := usageAttributionUserID(key, project)
+	attributedUserID := usageAttributionUserIDWithDB(tx, key, project)
 	for _, resource := range resources {
 		scope := strings.ToLower(strings.TrimSpace(stringField(resource.Fields, "scope")))
 		if scope == "" {
 			scope = strings.ToLower(strings.TrimSpace(stringField(resource.Fields, "scope_type")))
 		}
 		scopeID := strings.TrimSpace(stringField(resource.Fields, "scope_id"))
-		if !quotaPolicyApplies(scope, scopeID, project, key) {
+		if !quotaPolicyApplies(scope, scopeID, project, key, attributedUserID) {
 			continue
 		}
-		candidate := QuotaLimits{
-			RateLimitRPM:    int64Field(resource.Fields, "rate_limit_rpm"),
-			TokenLimitTPM:   int64Field(resource.Fields, "token_limit_tpm"),
-			DailyRequests:   int64Field(resource.Fields, "daily_requests"),
-			MonthlyRequests: int64Field(resource.Fields, "monthly_requests"),
-			DailyTokens:     int64Field(resource.Fields, "daily_tokens"),
-			MonthlyTokens:   int64Field(resource.Fields, "monthly_tokens"),
-			DailyCostUSD:    float64Field(resource.Fields, "daily_cost_usd"),
-			MonthlyCostUSD:  float64Field(resource.Fields, "monthly_cost_usd"),
-			MaxConcurrency:  int64Field(resource.Fields, "max_concurrency"),
+		if scope == "user" {
+			policyTenantID := strings.TrimSpace(firstStringField(resource.Fields, "tenant_id", "tenant_external_id"))
+			if !quotaPolicyTenantMatches(policyTenantID, key.TenantExternalID) {
+				continue
+			}
 		}
+		candidate := quotaLimitsFromFields(resource.Fields)
 		if scope == "user" {
 			if scopeID == attributedUserID {
 				userPolicy.UserID = attributedUserID
@@ -748,6 +667,20 @@ func quotaPolicyLimits(tx *gorm.DB, project Project, key APIKey) (QuotaLimits, M
 		limits = mergeQuotaLimits(limits, candidate)
 	}
 	return limits, scopes, userPolicy, nil
+}
+
+func quotaLimitsFromFields(fields map[string]any) QuotaLimits {
+	return QuotaLimits{
+		RateLimitRPM:    int64Field(fields, "rate_limit_rpm"),
+		TokenLimitTPM:   int64Field(fields, "token_limit_tpm"),
+		DailyRequests:   int64Field(fields, "daily_requests"),
+		MonthlyRequests: int64Field(fields, "monthly_requests"),
+		DailyTokens:     int64Field(fields, "daily_tokens"),
+		MonthlyTokens:   int64Field(fields, "monthly_tokens"),
+		DailyCostUSD:    float64Field(fields, "daily_cost_usd"),
+		MonthlyCostUSD:  float64Field(fields, "monthly_cost_usd"),
+		MaxConcurrency:  int64Field(fields, "max_concurrency"),
+	}
 }
 
 func updateQuotaLimitScopes(scopes *MinuteLimitScopes, current QuotaLimits, candidate QuotaLimits, scope string) {
@@ -805,7 +738,7 @@ func fillMissingKeyQuotaLimitScopes(scopes *MinuteLimitScopes, limits QuotaLimit
 	}
 }
 
-func validateQuotaPolicyMinuteLimits(fields map[string]any) error {
+func validateQuotaPolicyLimits(fields map[string]any) error {
 	for _, key := range []string{"rate_limit_rpm", "token_limit_tpm"} {
 		value, ok := fields[key]
 		if !ok || value == nil {
@@ -813,6 +746,24 @@ func validateQuotaPolicyMinuteLimits(fields map[string]any) error {
 		}
 		if !validNonNegativeInt64(value) {
 			return NewHTTPError(http.StatusBadRequest, "invalid_quota_policy_rate_limit", "Quota policy RPM and TPM limits must be non-negative 64-bit integers")
+		}
+	}
+	for _, key := range []string{"daily_requests", "monthly_requests", "daily_tokens", "monthly_tokens", "max_concurrency"} {
+		value, ok := fields[key]
+		if !ok || value == nil {
+			continue
+		}
+		if !validNonNegativeInt64(value) {
+			return NewHTTPError(http.StatusBadRequest, "invalid_quota_policy_limit", "Quota policy request, token, and concurrency limits must be non-negative 64-bit integers")
+		}
+	}
+	for _, key := range []string{"daily_cost_usd", "monthly_cost_usd"} {
+		value, ok := fields[key]
+		if !ok || value == nil {
+			continue
+		}
+		if !validNonNegativeFloat64(value) {
+			return NewHTTPError(http.StatusBadRequest, "invalid_quota_policy_limit", "Quota policy cost limits must be finite non-negative numbers")
 		}
 	}
 	return nil
@@ -837,6 +788,33 @@ func validNonNegativeInt64(value any) bool {
 	}
 }
 
+func validNonNegativeFloat64(value any) bool {
+	var parsed float64
+	switch typed := value.(type) {
+	case int:
+		parsed = float64(typed)
+	case int64:
+		parsed = float64(typed)
+	case float64:
+		parsed = typed
+	case json.Number:
+		value, err := strconv.ParseFloat(string(typed), 64)
+		if err != nil {
+			return false
+		}
+		parsed = value
+	case string:
+		value, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
+		if err != nil {
+			return false
+		}
+		parsed = value
+	default:
+		return false
+	}
+	return !math.IsNaN(parsed) && !math.IsInf(parsed, 0) && parsed >= 0
+}
+
 func strictLimitChanged(current int64, candidate int64) bool {
 	return candidate > 0 && (current <= 0 || candidate < current)
 }
@@ -856,7 +834,7 @@ func normalizedQuotaPolicyScope(scope string) string {
 	}
 }
 
-func quotaPolicyApplies(scope string, scopeID string, project Project, key APIKey) bool {
+func quotaPolicyApplies(scope string, scopeID string, project Project, key APIKey, attributedUserID string) bool {
 	if scope == "" || scope == "global" || scope == "organization" {
 		return scopeID == "" || scopeID == "default" || scopeID == "global"
 	}
@@ -868,10 +846,17 @@ func quotaPolicyApplies(scope string, scopeID string, project Project, key APIKe
 	case "team":
 		return scopeID == "" || scopeID == project.TeamID
 	case "user":
-		return scopeID != "" && scopeID == usageAttributionUserID(key, project)
+		return scopeID != "" && scopeID == strings.TrimSpace(attributedUserID)
 	default:
 		return false
 	}
+}
+
+// quotaPolicyTenantMatches keeps user policies within the same tenant as the
+// request. An empty tenant is a distinct legacy/local scope; it must not be
+// promoted to every tenant when a key carries tenant context.
+func quotaPolicyTenantMatches(policyTenantID, requestTenantID string) bool {
+	return strings.TrimSpace(policyTenantID) == strings.TrimSpace(requestTenantID)
 }
 
 // runtimeBudgetCandidate is an active budget that can still block the current
@@ -917,8 +902,9 @@ func (t runtimeBudgetTotals) forScope(scope string) float64 {
 
 // projectPeriodCost is one row of the per-project spend aggregate.
 type projectPeriodCost struct {
-	ProjectID string
-	Total     float64
+	ProjectID          string
+	CostCenterSnapshot *string
+	Total              float64
 }
 
 // checkRuntimeBudget rejects the call when an enforced budget covering this
@@ -1047,7 +1033,7 @@ func (s *GormStore) aggregateRuntimeBudgetTotals(tx *gorm.DB, period string, pro
 		query = query.Where("project_id = ?", project.ID)
 	}
 	var rows []projectPeriodCost
-	if err := query.Select("project_id, COALESCE(SUM(cost_usd), 0) AS total").Group("project_id").Scan(&rows).Error; err != nil {
+	if err := query.Select("project_id, cost_center_snapshot, COALESCE(SUM(cost_usd), 0) AS total").Group("project_id, cost_center_snapshot").Scan(&rows).Error; err != nil {
 		return runtimeBudgetTotals{}, err
 	}
 	var projectsByID map[string]Project
@@ -1071,17 +1057,21 @@ func (s *GormStore) aggregateRuntimeBudgetTotals(tx *gorm.DB, period string, pro
 		if !scopes.team && !scopes.costCenter {
 			continue
 		}
-		// Usage left behind by a deleted project belongs to no team and no cost
-		// center, which is what the per-record project lookup used to decide.
 		rowProject, ok := projectsByID[row.ProjectID]
-		if !ok {
+		if !ok && row.CostCenterSnapshot == nil {
 			continue
 		}
-		if scopes.team && rowProject.TeamID == project.TeamID {
+		if scopes.team && ok && rowProject.TeamID == project.TeamID {
 			totals.team += row.Total
 		}
-		if scopes.costCenter && costCenterForProject(rowProject, teamsByID, quotasByID) == costCenter {
-			totals.costCenter += row.Total
+		if scopes.costCenter {
+			rowCostCenter := costCenterForProject(rowProject, teamsByID, quotasByID)
+			if row.CostCenterSnapshot != nil {
+				rowCostCenter = *row.CostCenterSnapshot
+			}
+			if rowCostCenter == costCenter {
+				totals.costCenter += row.Total
+			}
 		}
 	}
 	return totals, nil
@@ -1259,37 +1249,41 @@ func float64Field(fields map[string]any, key string) float64 {
 	}
 }
 
-func (s *GormStore) costCenterForProject(project Project) string {
+func (s *GormStore) costCenterForProject(project Project) (string, error) {
 	return s.costCenterForProjectWithDB(s.db, project)
 }
 
-func (s *GormStore) costCenterForProjectWithDB(db *gorm.DB, project Project) string {
+func (s *GormStore) costCenterForProjectWithDB(db *gorm.DB, project Project) (string, error) {
 	if costCenter := strings.TrimSpace(project.CostCenter); costCenter != "" {
-		return costCenter
+		return costCenter, nil
 	}
 	if strings.TrimSpace(project.TeamID) != "" {
 		var team AdminResource
 		if err := db.First(&team, "kind = ? AND id = ?", "teams", project.TeamID).Error; err == nil {
 			if costCenter := strings.TrimSpace(stringField(team.Fields, "cost_center")); costCenter != "" {
-				return costCenter
+				return costCenter, nil
 			}
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("resolve project team cost center: %w", err)
 		}
 	}
 	if strings.TrimSpace(project.DefaultQuotaRef) != "" {
 		var quota AdminResource
 		if err := db.First(&quota, "kind = ? AND id = ?", "quota-policies", project.DefaultQuotaRef).Error; err == nil {
 			if costCenter := strings.TrimSpace(stringField(quota.Fields, "cost_center")); costCenter != "" {
-				return costCenter
+				return costCenter, nil
 			}
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("resolve project quota cost center: %w", err)
 		}
 	}
 	if strings.TrimSpace(project.TeamID) != "" {
-		return project.TeamID
+		return project.TeamID, nil
 	}
 	if strings.TrimSpace(project.ID) != "" {
-		return "project:" + project.ID
+		return "project:" + project.ID, nil
 	}
-	return "unknown"
+	return "unknown", nil
 }
 
 func normalizeBillingPeriod(period string, now time.Time) string {

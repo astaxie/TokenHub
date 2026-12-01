@@ -539,6 +539,10 @@ Set request body and streaming timeouts high enough for long model responses.
 
 Use `/livez` for liveness and `/readyz` for readiness. `/readyz` and the backwards-compatible `/healthz` return `503` when the database is unavailable or the database evolution state is not servable: a dirty or unverifiable migration ledger, or an incomplete blocking data backfill. Pending online data backfills do not affect readiness.
 
+Enterprise integration upgrades preserve the fork's original SQLite v7 and PostgreSQL v8 migrations. The exact integration-branch v7/v8 history is also recognized; startup applies expansions v19–v21 without rewriting either historical ledger. These expansions persist the original user quota bucket for new asynchronous admissions so recovery refunds the reservation in its original scope. No additional environment variable is required for these fixes.
+
+Stop all old backend instances before upgrading the shared database. For earlier admitted jobs without a saved quota scope, recovery uses preserved request leases, the tenant-scope migration time, and reservation counters to identify the original bucket. If the evidence is ambiguous, recovery reports `async job user quota admission scope is ambiguous` and leaves counters unchanged; retain the database and Redis evidence for investigation.
+
 ## Optional Jev semantic routing
 
 See [Jev semantic routing](semantic-routing.md) for rollout, request eligibility, external text handling, audit fields, and rollback. The server settings below must be combined with model-level Observe or Enable mode.

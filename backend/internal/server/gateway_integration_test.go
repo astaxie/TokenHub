@@ -152,6 +152,7 @@ func TestGatewayIntegrationRequiresSignedTenantContext(t *testing.T) {
 		{http.MethodPost, "/api/internal/model-access-keys/key_01/reveal", map[string]any{"tenant_id": "tenant_01"}},
 		{http.MethodGet, "/api/internal/request-logs?tenant_id=tenant_01", nil},
 		{http.MethodGet, "/api/internal/usage?tenant_id=tenant_01", nil},
+		{http.MethodGet, "/api/internal/user-quota?tenant_id=tenant_01&principal_id=user_01", nil},
 	}
 	for _, item := range unsignedTenantRequests {
 		response := doJSON(t, app, item.method, item.path, item.payload, "integration_token")

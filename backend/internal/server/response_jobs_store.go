@@ -392,11 +392,13 @@ func (s *GormStore) AdmitResponseJob(ctx context.Context, id string, owner strin
 				"user_token_limit_bucket":  admission.call.UserTokenLimitBucket,
 				"reserved_tokens":          admission.call.ReservedTokens,
 				"admitted_at":              admission.call.StartedAt,
+				"user_quota_id":            admission.call.UserQuotaID,
 				"user_quota_enabled":       admission.call.UserQuotaEnabled,
 				"user_minute_request_held": admission.call.UserMinuteRequestHeld,
 				"redis_billing_admitted":   admission.call.RedisBillingAdmitted,
 				"redis_key_lease_held":     admission.call.RedisKeyLeaseHeld,
 				"redis_user_lease_held":    admission.call.RedisUserLeaseHeld,
+				"tenant_external_id":       admission.call.Key.TenantExternalID,
 				"attributed_user_id":       admission.call.AttributedUserID,
 			}).Error
 	})
@@ -584,13 +586,16 @@ func (s *GormStore) rollbackResponseJobAdmission(tx *gorm.DB, job ResponseJob) e
 	if job.AdmittedAt == nil {
 		return fmt.Errorf("response job %s has no admission timestamp", job.ID)
 	}
+	if err := s.ensureAsyncJobUserQuotaScope(tx, &job); err != nil {
+		return err
+	}
 	if err := s.lockScopeForUpdate(tx, "api_key", job.APIKeyID); err != nil {
 		return err
 	}
 	if job.RedisBillingAdmitted {
 		s.rollbackRedisBilling("response job", responseJobAdmissionCall(job))
 	} else if job.MinuteRequestHeld {
-		bucket, err := s.quotaBucketForUpdate(tx, job.APIKeyID, "minute", minuteBucket(*job.AdmittedAt))
+		bucket, err := s.quotaBucketForUpdateWithTenant(tx, job.APIKeyID, "minute", minuteBucket(*job.AdmittedAt), job.TenantExternalID)
 		if err != nil {
 			return err
 		}
@@ -603,20 +608,20 @@ func (s *GormStore) rollbackResponseJobAdmission(tx *gorm.DB, job ResponseJob) e
 	}
 	if !job.RedisBillingAdmitted {
 		if err := s.reconcileAPIKeyMinuteTokens(tx, CallContext{
-			Key:              APIKey{ID: job.APIKeyID},
+			Key:              APIKey{ID: job.APIKeyID, TenantExternalID: job.TenantExternalID},
 			TokenLimitBucket: job.TokenLimitBucket,
 			ReservedTokens:   job.ReservedTokens,
 		}, 0, job.AttributedUserID); err != nil {
 			return err
 		}
 	}
-	userQuotaID := userQuotaBucketKey(job.AttributedUserID)
+	userQuotaID, userTenantExternalID := asyncJobUserQuotaScope(job.UserQuotaID, job.AttributedUserID, job.TenantExternalID)
 	if job.UserQuotaEnabled {
 		if err := s.lockScopeForUpdate(tx, "user_quota", userQuotaID); err != nil {
 			return err
 		}
 		if !job.RedisBillingAdmitted && job.UserMinuteRequestHeld {
-			userMinuteBucket, err := s.quotaBucketForUpdate(tx, userQuotaID, "minute", minuteBucket(*job.AdmittedAt), job.AttributedUserID)
+			userMinuteBucket, err := s.quotaBucketForUpdateWithTenant(tx, userQuotaID, "minute", minuteBucket(*job.AdmittedAt), userTenantExternalID, job.AttributedUserID)
 			if err != nil {
 				return err
 			}
@@ -628,7 +633,7 @@ func (s *GormStore) rollbackResponseJobAdmission(tx *gorm.DB, job ResponseJob) e
 			}
 		}
 		if !job.RedisBillingAdmitted {
-			if err := s.reconcileQuotaMinuteTokens(tx, userQuotaID, job.UserTokenLimitBucket, job.ReservedTokens, 0, job.AttributedUserID); err != nil {
+			if err := s.reconcileQuotaMinuteTokens(tx, userQuotaID, job.UserTokenLimitBucket, job.ReservedTokens, 0, userTenantExternalID, job.AttributedUserID); err != nil {
 				return err
 			}
 		}
@@ -640,7 +645,7 @@ func (s *GormStore) rollbackResponseJobAdmission(tx *gorm.DB, job ResponseJob) e
 		{scope: "day", bucket: dayBucket(*job.AdmittedAt)},
 		{scope: "month", bucket: monthBucket(*job.AdmittedAt)},
 	} {
-		bucket, err := s.quotaBucketForUpdate(tx, job.APIKeyID, period.scope, period.bucket)
+		bucket, err := s.quotaBucketForUpdateWithTenant(tx, job.APIKeyID, period.scope, period.bucket, job.TenantExternalID)
 		if err != nil {
 			return err
 		}
@@ -651,7 +656,7 @@ func (s *GormStore) rollbackResponseJobAdmission(tx *gorm.DB, job ResponseJob) e
 			return err
 		}
 		if job.UserQuotaEnabled {
-			userBucket, err := s.quotaBucketForUpdate(tx, userQuotaID, period.scope, period.bucket, job.AttributedUserID)
+			userBucket, err := s.quotaBucketForUpdateWithTenant(tx, userQuotaID, period.scope, period.bucket, userTenantExternalID, job.AttributedUserID)
 			if err != nil {
 				return err
 			}
@@ -944,11 +949,14 @@ func (s *GormStore) refundUndispatchedResponseJobReservation(tx *gorm.DB, job Re
 	if job.Phase != responseJobPhaseAdmitted || job.ReservedTokens <= 0 {
 		return nil
 	}
+	if err := s.ensureAsyncJobUserQuotaScope(tx, &job); err != nil {
+		return err
+	}
 	if job.RedisBillingAdmitted {
 		s.settleRedisBilling("undispatched response job", responseJobAdmissionCall(job), 0)
 	} else {
 		if err := s.reconcileAPIKeyMinuteTokens(tx, CallContext{
-			Key:              APIKey{ID: job.APIKeyID},
+			Key:              APIKey{ID: job.APIKeyID, TenantExternalID: job.TenantExternalID},
 			TokenLimitBucket: job.TokenLimitBucket,
 			ReservedTokens:   job.ReservedTokens,
 		}, 0, job.AttributedUserID); err != nil {
@@ -956,12 +964,12 @@ func (s *GormStore) refundUndispatchedResponseJobReservation(tx *gorm.DB, job Re
 		}
 	}
 	if job.UserQuotaEnabled {
-		userQuotaID := userQuotaBucketKey(job.AttributedUserID)
+		userQuotaID, userTenantExternalID := asyncJobUserQuotaScope(job.UserQuotaID, job.AttributedUserID, job.TenantExternalID)
 		if err := s.lockScopeForUpdate(tx, "user_quota", userQuotaID); err != nil {
 			return err
 		}
 		if !job.RedisBillingAdmitted {
-			if err := s.reconcileQuotaMinuteTokens(tx, userQuotaID, job.UserTokenLimitBucket, job.ReservedTokens, 0, job.AttributedUserID); err != nil {
+			if err := s.reconcileQuotaMinuteTokens(tx, userQuotaID, job.UserTokenLimitBucket, job.ReservedTokens, 0, userTenantExternalID, job.AttributedUserID); err != nil {
 				return err
 			}
 		}
@@ -973,7 +981,7 @@ func (s *GormStore) refundUndispatchedResponseJobReservation(tx *gorm.DB, job Re
 				{scope: "day", bucket: dayBucket(*job.AdmittedAt)},
 				{scope: "month", bucket: monthBucket(*job.AdmittedAt)},
 			} {
-				counter, err := s.quotaBucketForUpdate(tx, userQuotaID, period.scope, period.bucket, job.AttributedUserID)
+				counter, err := s.quotaBucketForUpdateWithTenant(tx, userQuotaID, period.scope, period.bucket, userTenantExternalID, job.AttributedUserID)
 				if err != nil {
 					return err
 				}
@@ -992,14 +1000,15 @@ func responseJobAdmissionCall(job ResponseJob) CallContext {
 	if job.AdmittedAt != nil {
 		startedAt = *job.AdmittedAt
 	}
+	userQuotaID, _ := asyncJobUserQuotaScope(job.UserQuotaID, job.AttributedUserID, job.TenantExternalID)
 	return CallContext{
 		RequestID:             job.RequestID,
-		Key:                   APIKey{ID: job.APIKeyID},
+		Key:                   APIKey{ID: job.APIKeyID, TenantExternalID: job.TenantExternalID},
 		StartedAt:             startedAt,
 		TokenLimitBucket:      job.TokenLimitBucket,
 		MinuteRequestHeld:     job.MinuteRequestHeld,
 		ReservedTokens:        job.ReservedTokens,
-		UserQuotaID:           userQuotaBucketKey(job.AttributedUserID),
+		UserQuotaID:           userQuotaID,
 		UserQuotaEnabled:      job.UserQuotaEnabled,
 		UserMinuteRequestHeld: job.UserMinuteRequestHeld,
 		UserTokenLimitBucket:  job.UserTokenLimitBucket,
@@ -1028,6 +1037,18 @@ func (s *GormStore) RecoverResponseJobs(resultTTL time.Duration) (int64, int64, 
 		}
 		if err := query.Find(&jobs).Error; err != nil {
 			return err
+		}
+		// Resolve every refundable scope before Redis mutations, which cannot be
+		// rolled back if a later job makes this SQL transaction fail.
+		for index := range jobs {
+			job := &jobs[index]
+			rollbackAdmission := job.CancelRequestedAt == nil && job.Phase == responseJobPhaseAdmitted && job.RequestID != "" && job.AdmittedAt != nil
+			refundTokens := job.Phase == responseJobPhaseAdmitted && job.ReservedTokens > 0
+			if rollbackAdmission || refundTokens {
+				if err := s.ensureAsyncJobUserQuotaScope(tx, job); err != nil {
+					return err
+				}
+			}
 		}
 		for _, job := range jobs {
 			if job.CancelRequestedAt != nil {

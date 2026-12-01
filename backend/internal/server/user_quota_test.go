@@ -62,6 +62,133 @@ func TestUserQuotaAggregatesAcrossAPIKeys(t *testing.T) {
 	}
 }
 
+func TestUserQuotaAggregationDoesNotDropAPIKeysWithUserPrefix(t *testing.T) {
+	store, _, _, _ := setupUserQuotaTest(t, map[string]any{})
+	now := time.Now().UTC()
+	if err := store.db.Create(&QuotaBucket{
+		KeyID: "user:api-key", Scope: "day", Bucket: dayBucket(now), AttributedUserID: "usr_user_quota",
+		QuotaCounter: QuotaCounter{Requests: 1, TotalTokens: 7},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	usage, supported, err := store.GetQuotaPolicyUsage("user", "usr_user_quota")
+	if err != nil || !supported || usage.Daily.TotalTokens != 7 {
+		t.Fatalf("user-prefixed API key usage = %+v supported=%v err=%v, want 7 tokens", usage, supported, err)
+	}
+}
+
+func TestUserQuotaUsageIsIsolatedWithinTenant(t *testing.T) {
+	store := NewMemoryStore()
+	userID := "usr_shared_quota"
+	projectA := store.CreateProject(Project{ID: "prj_quota_tenant_a", Name: "Tenant A", OwnerUserID: userID, Status: StatusActive})
+	projectB := store.CreateProject(Project{ID: "prj_quota_tenant_b", Name: "Tenant B", OwnerUserID: userID, Status: StatusActive})
+	keyA, _, err := store.CreateAPIKey(projectA.ID, APIKey{ID: "key_quota_tenant_a", Name: "tenant-a", OwnerUserID: userID, TenantExternalID: "tenant-a", Status: StatusActive}, "thk_quota_tenant_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyB, _, err := store.CreateAPIKey(projectB.ID, APIKey{ID: "key_quota_tenant_b", Name: "tenant-b", OwnerUserID: userID, TenantExternalID: "tenant-b", Status: StatusActive}, "thk_quota_tenant_b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.AddModel(Model{Name: "tenant-quota-model", Modality: "chat", Status: StatusActive})
+	for tenantID := range map[string]struct{}{"tenant-a": {}, "tenant-b": {}} {
+		store.CreateResource("quota-policies", AdminResource{
+			ID: "quota_shared_" + tenantID, Name: "Shared user " + tenantID, Status: StatusActive,
+			Fields: map[string]any{"scope": "user", "scope_id": userID, "tenant_external_id": tenantID, "daily_tokens": int64(5)},
+		})
+	}
+	callA, err := store.StartCall(context.Background(), projectA, keyA, "tenant-quota-model", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.FinishCall(callA, RouteSelection{}, Usage{TotalTokens: 5}, http.StatusOK, "", "127.0.0.1", "tenant-quota-test")
+	usageA, supported, err := store.GetQuotaPolicyUsage("user", userID, "tenant-a")
+	if err != nil || !supported || usageA.Daily.TotalTokens != 5 {
+		t.Fatalf("tenant-a usage = %+v supported=%v err=%v, want 5 tokens", usageA, supported, err)
+	}
+	usageB, supported, err := store.GetQuotaPolicyUsage("user", userID, "tenant-b")
+	if err != nil || !supported || usageB.Daily.TotalTokens != 0 {
+		t.Fatalf("tenant-b must not include tenant-a usage: %+v supported=%v err=%v", usageB, supported, err)
+	}
+	callB, err := store.StartCall(context.Background(), projectB, keyB, "tenant-quota-model", 0)
+	if err != nil {
+		t.Fatalf("same user in another tenant should retain its own quota: %v", err)
+	}
+	store.FinishCall(callB, RouteSelection{}, Usage{}, http.StatusOK, "", "127.0.0.1", "tenant-quota-test")
+}
+
+func TestUnscopedUserQuotaUsageExcludesTenantBuckets(t *testing.T) {
+	store := NewMemoryStore()
+	now := time.Now().UTC()
+	for _, item := range []struct {
+		keyID            string
+		tenantExternalID string
+		tokens           int64
+	}{
+		{keyID: "key_unscoped_usage", tokens: 3},
+		{keyID: "key_tenant_usage", tenantExternalID: "tenant-a", tokens: 11},
+	} {
+		if err := store.db.Create(&QuotaBucket{
+			KeyID: item.keyID, Scope: "day", Bucket: dayBucket(now), AttributedUserID: "usr_shared_scope", TenantExternalID: item.tenantExternalID,
+			QuotaCounter: QuotaCounter{TotalTokens: item.tokens},
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	usage, supported, err := store.GetQuotaPolicyUsage("user", "usr_shared_scope")
+	if err != nil || !supported || usage.Daily.TotalTokens != 3 {
+		t.Fatalf("unscoped usage = %+v supported=%v err=%v, want only 3 unscoped tokens", usage, supported, err)
+	}
+}
+
+func TestUnscopedUserQuotaDoesNotApplyToTenantScopedKey(t *testing.T) {
+	store := NewMemoryStore()
+	userID := "usr_unscoped_quota"
+	project := store.CreateProject(Project{ID: "prj_unscoped_quota", Name: "Tenant project", OwnerUserID: userID, Status: StatusActive})
+	key, _, err := store.CreateAPIKey(project.ID, APIKey{ID: "key_unscoped_quota", Name: "tenant key", OwnerUserID: userID, TenantExternalID: "tenant-scoped", Status: StatusActive}, "thk_unscoped_quota")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.CreateResource("quota-policies", AdminResource{ID: "quota_unscoped_user", Name: "Legacy unscoped user quota", Status: StatusActive, Fields: map[string]any{
+		"scope": "user", "scope_id": userID, "daily_tokens": int64(1),
+	}})
+	store.AddModel(Model{Name: "unscoped-user-quota-model", Modality: "chat", Status: StatusActive})
+
+	call, err := store.StartCall(context.Background(), project, key, "unscoped-user-quota-model", 2)
+	if err != nil {
+		t.Fatalf("unscoped user policy leaked into tenant-scoped admission: %v", err)
+	}
+	store.FinishCall(call, RouteSelection{}, Usage{}, http.StatusOK, "", "127.0.0.1", "unscoped-user-quota-test")
+}
+
+func TestTenantUserQuotaHistorySurvivesAPIKeyDeletion(t *testing.T) {
+	store := NewMemoryStore()
+	userID := "usr_deleted_tenant_quota"
+	project := store.CreateProject(Project{ID: "prj_deleted_tenant_quota", Name: "Deleted key history", OwnerUserID: userID, Status: StatusActive})
+	key, _, err := store.CreateAPIKey(project.ID, APIKey{ID: "key_deleted_tenant_quota", Name: "deleted", OwnerUserID: userID, TenantExternalID: "tenant-delete", Status: StatusActive}, "thk_deleted_tenant_quota")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.AddModel(Model{Name: "deleted-tenant-quota-model", Modality: "chat", Status: StatusActive})
+	call, err := store.StartCall(context.Background(), project, key, "deleted-tenant-quota-model", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.FinishCall(call, RouteSelection{}, Usage{TotalTokens: 10}, http.StatusOK, "", "127.0.0.1", "tenant-quota-test")
+	if err := store.DeleteAPIKey(key.ID); err != nil {
+		t.Fatal(err)
+	}
+	store.CreateResource("quota-policies", AdminResource{
+		ID: "quota_deleted_tenant_history", Name: "Deleted tenant key history", Status: StatusActive,
+		Fields: map[string]any{"scope": "user", "scope_id": userID, "tenant_external_id": "tenant-delete", "daily_tokens": int64(10)},
+	})
+	usage, supported, err := store.GetQuotaPolicyUsage("user", userID, "tenant-delete")
+	if err != nil || !supported || usage.Daily.TotalTokens != 10 {
+		t.Fatalf("deleted tenant key history = %+v supported=%v err=%v, want 10 tokens", usage, supported, err)
+	}
+}
+
 func TestUserQuotaReservationIsAtomicAcrossAPIKeys(t *testing.T) {
 	store, project, keyA, keyB := setupUserQuotaTest(t, map[string]any{"daily_tokens": 5})
 	results := make(chan error, 2)
@@ -474,6 +601,52 @@ func TestUserQuotaUsesUsageAttributionFallbacks(t *testing.T) {
 				t.Fatalf("fallback-attributed keys should share the user quota, got %v", err)
 			}
 		})
+	}
+}
+
+func TestUserQuotaAppliesToHistoricalGatewayKeyWithoutOwnerUserID(t *testing.T) {
+	store := NewMemoryStore()
+	managedUser, err := store.CreateAdminUser(AdminUser{ID: "usr_gateway_legacy", Username: "gateway-legacy", Email: "gateway-legacy@example.test", Role: "user", Status: StatusActive}, "GatewayLegacy123!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Create(&GatewayManagedUser{ExternalPrincipalID: "principal-legacy", AdminUserID: managedUser.ID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	project := store.CreateProject(Project{ID: "prj_gateway_legacy", Name: "Gateway legacy", OwnerUserID: "usr_project_owner", Status: StatusActive})
+	key, _, err := store.CreateAPIKey(project.ID, APIKey{
+		ID: "key_gateway_legacy", Name: "legacy gateway key", Status: StatusActive,
+		ManagedBy: gatewayModelAccessKeyManagedBy, PrincipalType: "user", PrincipalExternalID: "principal-legacy",
+		Metadata: map[string]string{"requested_by": "usr_project_owner"},
+	}, "thk_gateway_legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key.OwnerUserID != "" {
+		t.Fatalf("test key unexpectedly had an owner before backfill: %q", key.OwnerUserID)
+	}
+	if err := backfillGatewayModelAccessKeyOwnership(store.db); err != nil {
+		t.Fatal(err)
+	}
+	var repairedKey APIKey
+	if err := store.db.First(&repairedKey, "id = ?", key.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if repairedKey.OwnerUserID != managedUser.ID {
+		t.Fatalf("historical gateway key owner = %q, want %q", repairedKey.OwnerUserID, managedUser.ID)
+	}
+	store.CreateResource("quota-policies", AdminResource{ID: "quota_gateway_legacy", Name: "gateway legacy quota", Status: StatusActive, Fields: map[string]any{
+		"scope": "user", "scope_id": managedUser.ID, "daily_requests": int64(1),
+	}})
+	store.AddModel(Model{Name: "gateway-legacy-model", Modality: "chat", Status: StatusActive})
+
+	call, err := store.StartCall(context.Background(), project, key, "gateway-legacy-model", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.FinishCall(call, RouteSelection{}, Usage{}, http.StatusOK, "", "127.0.0.1", "legacy-quota-test")
+	if _, err := store.StartCall(context.Background(), project, key, "gateway-legacy-model", 0); err == nil || AsHTTPError(err).Code != "quota_exceeded" {
+		t.Fatalf("historical gateway key bypassed managed-user quota: %v", err)
 	}
 }
 
