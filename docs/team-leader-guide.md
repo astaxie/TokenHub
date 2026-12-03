@@ -90,7 +90,7 @@ curl --request POST \
 | Status | Team leader action |
 | --- | --- |
 | 401 | Confirm the application uses the active project key |
-| 403 | Check project membership and allowed model scope |
+| 403 | Check project membership, allowed model scope, and whether the key's owner user was disabled or deleted |
 | 429 | Review quota, concurrency, and key/project limits |
 | 503 | Ask an administrator to check route and provider health |
 | 500 | Use `request_id` in Request Logs to inspect the upstream error |
