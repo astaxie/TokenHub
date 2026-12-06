@@ -69,6 +69,7 @@ func TestAdminLoginSuccessClearsAccountBudget(t *testing.T) {
 func TestAdminLoginSuccessClearsBudgetWhileAnotherAttemptIsInFlight(t *testing.T) {
 	now := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
 	var limiter adminLoginLimiter
+	limiter.now = func() time.Time { return now }
 	source := "203.0.113.10"
 	identity := "admin@tokenhub.local"
 
@@ -107,6 +108,83 @@ func TestAdminLoginSuccessClearsBudgetWhileAnotherAttemptIsInFlight(t *testing.T
 	}
 }
 
+func TestAdminLoginSlowAttemptExtendsWindowFromSettleTime(t *testing.T) {
+	start := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	now := start
+	var limiter adminLoginLimiter
+	limiter.now = func() time.Time { return now }
+	source := "203.0.113.11"
+	identity := "admin@tokenhub.local"
+
+	slow, wait := limiter.reserve(source, identity, now)
+	if wait != 0 {
+		t.Fatalf("slow attempt unexpectedly rejected: %s", wait)
+	}
+
+	// A newer attempt refreshes the bucket while the first is still running.
+	now = start.Add(30 * time.Second)
+	if _, wait := limiter.reserve(source, identity, now); wait != 0 {
+		t.Fatalf("overlapping attempt unexpectedly rejected: %s", wait)
+	}
+
+	// The slow attempt settles after the original window would have closed.
+	now = start.Add(70 * time.Second)
+	slow.fail()
+
+	bucket, ok := limiter.live(adminLoginKeys(source, identity)[1], now)
+	if !ok {
+		t.Fatal("expected the account bucket to remain live")
+	}
+	if want := now.Add(adminLoginWindow); !bucket.expires.Equal(want) {
+		t.Fatalf("expected the failure to extend the window to %s, got %s", want, bucket.expires)
+	}
+	if bucket.failures != 1 {
+		t.Fatalf("expected one recorded failure, got %d", bucket.failures)
+	}
+	if bucket.inflight != 1 {
+		t.Fatalf("expected the overlapping attempt to keep its slot, got %d", bucket.inflight)
+	}
+}
+
+func TestAdminLoginStaleReservationLeavesReplacementBucketAlone(t *testing.T) {
+	start := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	now := start
+	var limiter adminLoginLimiter
+	limiter.now = func() time.Time { return now }
+	source := "203.0.113.12"
+	identity := "admin@tokenhub.local"
+
+	stale, wait := limiter.reserve(source, identity, now)
+	if wait != 0 {
+		t.Fatalf("first attempt unexpectedly rejected: %s", wait)
+	}
+
+	// Let the first window lapse so the next attempt creates a new bucket.
+	now = start.Add(adminLoginWindow + time.Second)
+	fresh, wait := limiter.reserve(source, identity, now)
+	if wait != 0 {
+		t.Fatalf("replacement attempt unexpectedly rejected: %s", wait)
+	}
+	freshExpires := now.Add(adminLoginWindow)
+
+	now = now.Add(time.Second)
+	stale.release()
+
+	bucket, ok := limiter.live(adminLoginKeys(source, identity)[1], now)
+	if !ok {
+		t.Fatal("expected the replacement bucket to remain live")
+	}
+	if bucket.gen != fresh.gens[1] {
+		t.Fatalf("expected the replacement bucket generation %d, got %d", fresh.gens[1], bucket.gen)
+	}
+	if bucket.inflight != 1 {
+		t.Fatalf("expected the replacement bucket to keep its in-flight slot, got %d", bucket.inflight)
+	}
+	if !bucket.expires.Equal(freshExpires) {
+		t.Fatalf("expected the replacement expiry %s to survive, got %s", freshExpires, bucket.expires)
+	}
+}
+
 func TestAdminLoginLimitsFailuresPerSourceAcrossAccounts(t *testing.T) {
 	config := ConfigFromEnv()
 	config.BootstrapAdminPassword = "configured-login-guard-password"
@@ -139,6 +217,7 @@ func TestAdminLoginLimitsFailuresPerSourceAcrossAccounts(t *testing.T) {
 func TestAdminLoginLimiterExpiresAndStaysBounded(t *testing.T) {
 	now := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
 	var limiter adminLoginLimiter
+	limiter.now = func() time.Time { return now }
 
 	for attempt := 1; attempt <= adminLoginAccountLimit; attempt++ {
 		if reservation, wait := limiter.reserve("192.0.2.10", "user@example.test", now); wait != 0 {
@@ -155,6 +234,7 @@ func TestAdminLoginLimiterExpiresAndStaysBounded(t *testing.T) {
 	}
 
 	bounded := adminLoginLimiter{}
+	bounded.now = func() time.Time { return now }
 	// Every reservation adds a source and an account bucket, so this exactly
 	// fills the map without sweeping anything out.
 	for index := 0; index < adminLoginMaxBuckets/2; index++ {

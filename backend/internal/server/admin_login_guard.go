@@ -25,6 +25,7 @@ type adminLoginBucket struct {
 	failures int
 	inflight int
 	expires  time.Time
+	gen      uint64
 }
 
 func (b adminLoginBucket) used() int {
@@ -37,6 +38,17 @@ type adminLoginLimiter struct {
 	mu        sync.Mutex
 	buckets   map[string]adminLoginBucket
 	nextSweep time.Time
+	nextGen   uint64
+	// now is overridden by tests so reservations can settle against a
+	// controlled clock. Production leaves it nil.
+	now func() time.Time
+}
+
+func (l *adminLoginLimiter) clock() time.Time {
+	if l.now != nil {
+		return l.now()
+	}
+	return time.Now()
 }
 
 func adminLoginKeys(source, identity string) [2]string {
@@ -71,7 +83,7 @@ func (l *adminLoginLimiter) sweep(now time.Time) {
 type adminLoginReservation struct {
 	limiter   *adminLoginLimiter
 	keys      [2]string
-	at        time.Time
+	gens      [2]uint64
 	accounted bool
 }
 
@@ -86,25 +98,28 @@ func (l *adminLoginLimiter) reserve(source, identity string, now time.Time) (adm
 	}
 	l.sweep(now)
 	keys := adminLoginKeys(source, identity)
+	var gens [2]uint64
 	limits := [2]int{adminLoginSourceLimit, adminLoginAccountLimit}
 	for index, key := range keys {
 		if bucket, _ := l.live(key, now); bucket.used() >= limits[index] {
 			return adminLoginReservation{}, bucket.expires.Sub(now)
 		}
 	}
-	for _, key := range keys {
+	for index, key := range keys {
 		bucket, ok := l.live(key, now)
 		if !ok {
 			if len(l.buckets) >= adminLoginMaxBuckets {
 				return adminLoginReservation{}, adminLoginWindow
 			}
-			bucket = adminLoginBucket{}
+			l.nextGen++
+			bucket = adminLoginBucket{gen: l.nextGen}
 		}
 		bucket.inflight++
 		bucket.expires = now.Add(adminLoginWindow)
 		l.buckets[key] = bucket
+		gens[index] = bucket.gen
 	}
-	return adminLoginReservation{limiter: l, keys: keys, at: now, accounted: true}, 0
+	return adminLoginReservation{limiter: l, keys: keys, gens: gens, accounted: true}, 0
 }
 
 func (r *adminLoginReservation) release() {
@@ -114,9 +129,13 @@ func (r *adminLoginReservation) release() {
 	r.accounted = false
 	r.limiter.mu.Lock()
 	defer r.limiter.mu.Unlock()
-	now := r.at
-	for _, key := range r.keys {
-		if bucket, ok := r.limiter.live(key, now); ok && bucket.inflight > 0 {
+	now := r.limiter.clock()
+	for index, key := range r.keys {
+		// A reservation settles against the clock, not its start time: a slow
+		// attempt must not rewind a bucket that a newer attempt has already
+		// extended. Only the generation that admitted the attempt owns a slot,
+		// so a replaced bucket keeps its own in-flight count.
+		if bucket, ok := r.limiter.live(key, now); ok && bucket.gen == r.gens[index] && bucket.inflight > 0 {
 			bucket.inflight--
 			r.limiter.buckets[key] = bucket
 		}
@@ -132,15 +151,19 @@ func (r *adminLoginReservation) fail() {
 	r.limiter.mu.Lock()
 	defer r.limiter.mu.Unlock()
 	r.accounted = false
-	now := r.at
-	for _, key := range r.keys {
+	now := r.limiter.clock()
+	for index, key := range r.keys {
 		bucket, ok := r.limiter.live(key, now)
 		if !ok {
 			if len(r.limiter.buckets) >= adminLoginMaxBuckets {
 				continue
 			}
-			bucket = adminLoginBucket{}
-		} else if bucket.inflight > 0 {
+			r.limiter.nextGen++
+			bucket = adminLoginBucket{gen: r.limiter.nextGen}
+		} else if bucket.gen == r.gens[index] && bucket.inflight > 0 {
+			// Release our own slot before recording the failure. A newer
+			// generation keeps its slot; the failure still counts against the
+			// live window, otherwise a slow attempt would buy free guesses.
 			bucket.inflight--
 		}
 		bucket.failures++
@@ -160,8 +183,8 @@ func (r *adminLoginReservation) succeed() {
 	r.limiter.mu.Lock()
 	defer r.limiter.mu.Unlock()
 	r.accounted = false
-	now := r.at
-	if bucket, ok := r.limiter.live(r.keys[1], now); ok {
+	now := r.limiter.clock()
+	if bucket, ok := r.limiter.live(r.keys[1], now); ok && bucket.gen == r.gens[1] {
 		if bucket.inflight > 0 {
 			bucket.inflight--
 		}
@@ -172,7 +195,7 @@ func (r *adminLoginReservation) succeed() {
 			r.limiter.buckets[r.keys[1]] = bucket
 		}
 	}
-	if bucket, ok := r.limiter.live(r.keys[0], now); ok && bucket.inflight > 0 {
+	if bucket, ok := r.limiter.live(r.keys[0], now); ok && bucket.gen == r.gens[0] && bucket.inflight > 0 {
 		bucket.inflight--
 		r.limiter.buckets[r.keys[0]] = bucket
 	}
