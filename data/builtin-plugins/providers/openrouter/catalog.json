@@ -5,6 +5,171 @@
   "updated_at": "2026-06-13T05:38:00.659Z",
   "models": [
     {
+      "id": "amazon/ergo-1.0",
+      "name": "Amazon Ergo 1.0",
+      "display_name": "Amazon Ergo 1.0",
+      "family": "amazon",
+      "category": "amazon",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-01",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-01",
+        "max_output_tokens": "131072",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://openrouter.ai/amazon/ergo-1.0",
+        "pricing_source": "https://openrouter.ai/amazon/ergo-1.0",
+        "pricing_note": "OpenRouter per-endpoint rates and route conditions apply."
+      }
+    },
+    {
+      "id": "stepfun/step-5",
+      "name": "Step 5",
+      "display_name": "Step 5",
+      "family": "step",
+      "category": "stepfun",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-11-30",
+      "limit": {
+        "context": 1048576
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-11-30",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://openrouter.ai/stepfun/step-5",
+        "pricing_source": "https://openrouter.ai/stepfun/step-5",
+        "pricing_note": "USD per million tokens at the public endpoints reviewed. Confirm the price and limits of the selected endpoint.",
+        "reference_token_prices": "{\"input\":1,\"cache_read\":0.1,\"output\":2.7}"
+      }
+    },
+    {
+      "id": "z-ai/glm-5.4",
+      "name": "GLM-5.4",
+      "display_name": "GLM-5.4",
+      "family": "glm",
+      "category": "glm",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-02",
+      "limit": {
+        "context": 1048576
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-02",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://openrouter.ai/z-ai/glm-5.4",
+        "pricing_source": "https://openrouter.ai/z-ai/glm-5.4",
+        "pricing_note": "OpenRouter publishes separate input, output, and cache token prices for each eligible hosting endpoint."
+      }
+    },
+    {
+      "id": "minimax/minimax-m4",
+      "name": "MiniMax M4",
+      "display_name": "MiniMax M4",
+      "family": "minimax",
+      "category": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-03",
+      "limit": {
+        "context": 1000000,
+        "output": 524288
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "restricted",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-03",
+        "max_output_tokens": "524288",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://openrouter.ai/minimax/minimax-m4",
+        "reference_token_prices": "{\"input\":0.8,\"cache_read\":0.05,\"output\":3.1}",
+        "pricing_source": "https://openrouter.ai/minimax/minimax-m4",
+        "pricing_note": "Published upstream endpoint USD per million tokens.",
+        "access_requirement": "The listed endpoint requires provisional providers to be allowed in OpenRouter privacy settings."
+      }
+    },
+    {
       "id": "openai/gpt-6.2-sol",
       "name": "GPT-6.2 Sol (OpenRouter)",
       "display_name": "GPT-6.2 Sol (OpenRouter)",

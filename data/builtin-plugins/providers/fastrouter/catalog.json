@@ -6,6 +6,45 @@
   "display_name": "FastRouter",
   "models": [
     {
+      "id": "z-ai/glm-5.4",
+      "name": "GLM-5.4",
+      "display_name": "GLM-5.4",
+      "family": "glm",
+      "category": "glm",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-02",
+      "limit": {
+        "context": 1048576
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-02",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://fastrouter.ai/models/z-ai/glm-5.4",
+        "pricing_source": "https://fastrouter.ai/models/z-ai/glm-5.4"
+      }
+    },
+    {
       "id": "wanx/wan-v2-6",
       "name": "Wan 2.6",
       "attachment": true,

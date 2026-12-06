@@ -6,6 +6,47 @@
   "display_name": "StepFun (Global)",
   "models": [
     {
+      "id": "step-5",
+      "name": "Step 5",
+      "display_name": "Step 5",
+      "family": "step",
+      "category": "stepfun",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "limit": {
+        "context": 1000000,
+        "output": 64000
+      },
+      "endpoints": "chat/completions,anthropic,responses",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "max_output_tokens": "64000",
+        "endpoints": "chat/completions,anthropic,responses",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://platform.stepfun.ai/docs/en/guides/models/step-5",
+        "reference_token_prices": "{\"input\":1,\"cache_read\":0.1,\"output\":2.7}",
+        "pricing_source": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+        "pricing_note": "USD per million tokens. Cache-miss input includes cache writing."
+      }
+    },
+    {
       "id": "stepaudio-3-music-preview",
       "name": "StepAudio 3 Music Preview",
       "display_name": "StepAudio 3 Music Preview",

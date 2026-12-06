@@ -6,6 +6,50 @@
   "display_name": "Tencent TokenHub",
   "models": [
     {
+      "id": "minimax-m4",
+      "name": "MiniMax M4",
+      "display_name": "MiniMax M4",
+      "family": "minimax",
+      "category": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-03",
+      "limit": {
+        "context": 1000000,
+        "output": 256000
+      },
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-03",
+        "max_output_tokens": "256000",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "parameter_note": "The Tencent model table reports a 256k output ceiling.",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"guangzhou\":{\"input\":5,\"cache_read\":0.3,\"output\":20},\"singapore\":{\"input\":5.7572,\"cache_read\":0.3598,\"output\":22.3093}}",
+        "pricing_note": "Tencent Cloud quotes separate Guangzhou and Singapore rates in CNY."
+      }
+    },
+    {
       "id": "hy3-preview",
       "name": "Hy3 preview",
       "family": "Hy",
@@ -43,6 +87,255 @@
         "reasoning": {
           "supported": true
         }
+      }
+    },
+    {
+      "id": "hy4",
+      "name": "Hy4",
+      "display_name": "Hy4",
+      "family": "hunyuan",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing."
+      }
+    },
+    {
+      "id": "deepseek/deepseek-flash",
+      "name": "DeepSeek V4.1 Flash 1017 (Direct Supply)",
+      "display_name": "DeepSeek V4.1 Flash 1017 (Direct Supply)",
+      "family": "deepseek",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing."
+      }
+    },
+    {
+      "id": "hy4-preview",
+      "name": "hy4-preview",
+      "display_name": "hy4-preview",
+      "family": "hunyuan",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "retired",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing.",
+        "lifecycle_source": "https://cloud.tencent.com/announce/detail/2559",
+        "shutdown_at": "2026-12-07T00:00:00+08:00",
+        "redirect_at": "2026-12-07T00:00:00+08:00",
+        "replacement_model": "hy4",
+        "lifecycle_note": "Tencent Cloud can redirect eligible postpaid accounts with pay-as-you-go enabled on the replacement model. Other calls to the old ID may fail."
+      }
+    },
+    {
+      "id": "deepseek-v4-flash-202605",
+      "name": "DeepSeek-V4-Flash 原厂直供",
+      "display_name": "DeepSeek-V4-Flash 原厂直供",
+      "family": "deepseek",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing.",
+        "lifecycle_source": "https://cloud.tencent.com/announce/detail/2568",
+        "shutdown_at": "2026-12-10T00:00:00+08:00",
+        "redirect_at": "2026-12-10T00:00:00+08:00",
+        "replacement_model": "deepseek/deepseek-flash",
+        "lifecycle_note": "Tencent Cloud can redirect eligible postpaid accounts with pay-as-you-go enabled on the replacement model. Other calls to the old ID may fail."
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash-0731",
+      "name": "deepseek/deepseek-v4-flash-0731",
+      "display_name": "deepseek/deepseek-v4-flash-0731",
+      "family": "deepseek",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing.",
+        "lifecycle_source": "https://cloud.tencent.com/announce/detail/2568",
+        "shutdown_at": "2026-12-10T00:00:00+08:00",
+        "redirect_at": "2026-12-10T00:00:00+08:00",
+        "replacement_model": "deepseek/deepseek-flash",
+        "lifecycle_note": "Tencent Cloud can redirect eligible postpaid accounts with pay-as-you-go enabled on the replacement model. Other calls to the old ID may fail."
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash",
+      "name": "deepseek/deepseek-v4-flash",
+      "display_name": "deepseek/deepseek-v4-flash",
+      "family": "deepseek",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing.",
+        "lifecycle_source": "https://cloud.tencent.com/announce/detail/2568",
+        "shutdown_at": "2026-12-10T00:00:00+08:00",
+        "redirect_at": "2026-12-10T00:00:00+08:00",
+        "replacement_model": "deepseek/deepseek-flash",
+        "lifecycle_note": "Tencent Cloud can redirect eligible postpaid accounts with pay-as-you-go enabled on the replacement model. Other calls to the old ID may fail."
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash-vision-exp",
+      "name": "deepseek/deepseek-v4-flash-vision-exp",
+      "display_name": "deepseek/deepseek-v4-flash-vision-exp",
+      "family": "deepseek",
+      "category": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "endpoints": "chat/completions",
+      "last_updated": "2026-12-07",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
+        "pricing_status": "unverified",
+        "availability": "active",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "billing_mode": "payg",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing.",
+        "lifecycle_source": "https://cloud.tencent.com/announce/detail/2568",
+        "shutdown_at": "2026-12-10T00:00:00+08:00",
+        "redirect_at": "2026-12-10T00:00:00+08:00",
+        "replacement_model": "deepseek/deepseek-flash",
+        "lifecycle_note": "Tencent Cloud can redirect eligible postpaid accounts with pay-as-you-go enabled on the replacement model. Other calls to the old ID may fail."
       }
     }
   ]

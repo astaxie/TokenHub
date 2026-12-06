@@ -6,6 +6,45 @@
   "display_name": "MiniMax Token Plan (minimax.io)",
   "models": [
     {
+      "id": "MiniMax-M4",
+      "name": "MiniMax M4",
+      "display_name": "MiniMax M4",
+      "family": "minimax",
+      "category": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "limit": {
+        "context": 1000000
+      },
+      "endpoints": "anthropic",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "endpoints": "anthropic",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://platform.minimax.io/docs/m-plan/intro",
+        "access_requirement": "Requires a Go, Explore, Build or Scale M Plan key. M4 usage draws from the weekly tier quota.",
+        "pricing_note": "Subscription usage is drawn from the applicable tier quota.",
+        "billing_unit": "plan_quota"
+      }
+    },
+    {
       "id": "MiniMax-M3.1-Flash-Preview",
       "name": "MiniMax M3.1 Flash Preview",
       "display_name": "MiniMax M3.1 Flash Preview",

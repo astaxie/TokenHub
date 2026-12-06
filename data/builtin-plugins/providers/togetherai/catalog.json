@@ -5,6 +5,46 @@
   "display_name": "Together AI",
   "models": [
     {
+      "id": "stepfun-ai/Step-5",
+      "name": "Step 5",
+      "display_name": "Step 5",
+      "family": "step",
+      "category": "stepfun",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-02",
+      "limit": {
+        "context": 1048576
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-02",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://docs.together.ai/docs/changelog",
+        "reference_token_prices": "{\"input\":1,\"cache_read\":0.1,\"output\":2.7}",
+        "pricing_source": "https://docs.together.ai/docs/changelog",
+        "pricing_note": "Together Serverless standard USD per million tokens."
+      }
+    },
+    {
       "id": "LiquidAI/LFM2-24B-A2B",
       "name": "LFM2-24B-A2B",
       "family": "liquid",

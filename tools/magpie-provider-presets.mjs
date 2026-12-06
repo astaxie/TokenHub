@@ -6,6 +6,12 @@ export const magpiePresetSource = `https://github.com/yetone/magpie/blob/${magpi
 const qianfan = ["qianfan-code-latest", "deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4-flash", "deepseek-v4-flash-0731", "deepseek-v3.2", "glm-5.3", "glm-5.3-flash", "glm-5.2", "glm-5.1", "glm-5"];
 const ark = ["ark-code-latest", "doubao-seed-evolving", "doubao-seed-2.1-pro", "doubao-seed-2.1-lite", "doubao-seed-2.1-turbo", "doubao-seed-2.0-mini", "minimax-m3", "glm-5.3", "glm-5.3-flash", "deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-pro", "kimi-k2.7-code", "kimi-k2.8-preview", "kimi-k3"];
 
+// Ark's published offer updates are applied to the pinned subscription seeds.
+const arkKimiRetirementSources = new Map([
+  ["volcengine-coding-plan", "https://docs.volcengine.com/docs/ark/coding-plan-personal-model-deprecation?lang=zh"],
+  ["volcengine-agent-plan", "https://docs.volcengine.com/docs/ark/agent-plan-personal-model-deprecation-announcement?lang=zh"],
+]);
+
 // These are seed identities and protocol endpoints, not a promise of account
 // entitlement, context limits, reasoning support, or zero-cost inference.
 export const magpieProviderPresets = [
@@ -92,13 +98,38 @@ export function magpieCatalogEntry(preset) {
     catalog_reviewed_at: "2026-10-24", pricing_status: "unverified", billing_mode: preset.billing,
     pricing_note: "Account plan terms and current prices must be configured before publishing; omitted prices do not mean free inference.",
   };
+  const models = preset.models.map(id => ({
+    id, name: id, display_name: id, type: "chat", endpoints, billing_mode: preset.billing,
+    modalities: { input: ["text"], output: ["text"] },
+    metadata: { ...provenance, limits_status: "unverified", entitlement_status: "seed: verify against the connected account" },
+  }));
+  const retirementSource = arkKimiRetirementSources.get(preset.id);
+  if (retirementSource) {
+    const reviewed = { verified_at: "2026-12-07", catalog_reviewed_at: "2026-12-07" };
+    const retired = models.find(model => model.id === "kimi-k3");
+    Object.assign(retired.metadata, reviewed, {
+      lifecycle_status: "retired",
+      lifecycle_source: retirementSource,
+      shutdown_at: "2026-11-25T14:00:00+08:00",
+      replacement_model: "kimi-k3.1-pro",
+    });
+    models.push({
+      id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", display_name: "Kimi K3.1 Pro", family: "kimi",
+      type: "chat", endpoints: "chat/completions", billing_mode: preset.billing,
+      modalities: { input: ["text"], output: ["text"] },
+      supported_parameters: [],
+      metadata: {
+        ...reviewed, upstream_source: retirementSource,
+        availability: "active", lifecycle_status: "active", pricing_status: "unverified",
+        billing_mode: "subscription", billing_unit: "plan_credits",
+        access_requirement: "Requires the applicable personal Volcengine plan and permitted account.",
+        call_support: "unsupported", call_support_scope: "catalog-only",
+        support_note: "Verify the endpoint, request contract, and account billing before enabling calls.",
+      },
+    });
+  }
   return {
     id: preset.id, type: "openai_compatible", api: preset.api, name: preset.name, display_name: preset.name, doc: preset.doc,
-    metadata: { ...provenance, model_discovery: preset.discovery },
-    models: preset.models.map(id => ({
-      id, name: id, display_name: id, type: "chat", endpoints, billing_mode: preset.billing,
-      modalities: { input: ["text"], output: ["text"] },
-      metadata: { ...provenance, limits_status: "unverified", entitlement_status: "seed: verify against the connected account" },
-    })),
+    metadata: { ...provenance, model_discovery: preset.discovery }, models,
   };
 }

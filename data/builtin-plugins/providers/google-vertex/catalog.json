@@ -127,8 +127,8 @@
         "availability": "restricted",
         "lifecycle_status": "active",
         "pricing_status": "unverified",
-        "verified_at": "2026-11-19",
-        "catalog_reviewed_at": "2026-11-19",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
         "upstream_source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon",
         "release_date": "2026-11-10",
         "max_output_tokens": "65536",
@@ -136,13 +136,12 @@
         "regions": "global,us,eu",
         "protocols": "generateContent,interactions,chat/completions",
         "pricing_source": "https://cloud.google.com/model-garden/pricing?hl=en_GB",
-        "regional_reference_prices": "{\"global\":{\"input\":2,\"output\":10,\"cache_read\":0.1},\"non_global\":{\"input\":2.2,\"output\":11,\"cache_read\":0.11}}",
-        "pricing_note": "Standard PayGo USD per million tokens. Introductory rates reflect 50% credits on eligible net spend through 2026-11-30. Tier availability varies by region.",
-        "pricing_effective_until": "2026-11-30",
-        "future_pricing": "{\"effective_from\":\"2026-12-01\",\"global\":{\"input\":4,\"output\":20,\"cache_read\":0.2},\"non_global\":{\"input\":4.4,\"output\":22,\"cache_read\":0.22}}",
+        "regional_reference_prices": "{\"global\":{\"input\":4,\"output\":20,\"cache_read\":0.2},\"non_global\":{\"input\":4.4,\"output\":22,\"cache_read\":0.22}}",
+        "pricing_note": "Standard USD per million tokens from 2026-12-01, scoped to the Vertex deployment location.",
         "call_support": "unsupported",
         "call_support_scope": "catalog-only",
-        "support_note": "Catalog only: verify the Vertex endpoint, regional entitlement, and model request contract before enabling calls."
+        "support_note": "Catalog only: verify the Vertex endpoint, regional entitlement, and model request contract before enabling calls.",
+        "pricing_effective_from": "2026-12-01"
       }
     },
     {
@@ -175,21 +174,20 @@
         "availability": "active",
         "lifecycle_status": "active",
         "pricing_status": "unverified",
-        "verified_at": "2026-11-19",
-        "catalog_reviewed_at": "2026-11-19",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
         "upstream_source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon",
         "release_date": "2026-10-13",
         "max_output_tokens": "65536",
         "regions": "global,us,eu,europe-west2,asia-southeast1",
         "protocols": "generateContent,interactions,chat/completions",
         "pricing_source": "https://cloud.google.com/model-garden/pricing?hl=en_GB",
-        "regional_reference_prices": "{\"global\":{\"input\":2,\"output\":10,\"cache_read\":0.1},\"non_global\":{\"input\":2.2,\"output\":11,\"cache_read\":0.11}}",
-        "pricing_note": "Standard PayGo USD per million tokens. Introductory rates reflect 50% credits on eligible net spend through 2026-11-30. Tier availability varies by region.",
-        "pricing_effective_until": "2026-11-30",
-        "future_pricing": "{\"effective_from\":\"2026-12-01\",\"global\":{\"input\":4,\"output\":20,\"cache_read\":0.2},\"non_global\":{\"input\":4.4,\"output\":22,\"cache_read\":0.22}}",
+        "regional_reference_prices": "{\"global\":{\"input\":4,\"output\":20,\"cache_read\":0.2},\"non_global\":{\"input\":4.4,\"output\":22,\"cache_read\":0.22}}",
+        "pricing_note": "Standard USD per million tokens from 2026-12-01, scoped to the Vertex deployment location.",
         "call_support": "unsupported",
         "call_support_scope": "catalog-only",
-        "support_note": "Catalog only: verify the Vertex endpoint, regional entitlement, and model request contract before enabling calls."
+        "support_note": "Catalog only: verify the Vertex endpoint, regional entitlement, and model request contract before enabling calls.",
+        "pricing_effective_from": "2026-12-01"
       }
     },
     {
@@ -449,6 +447,14 @@
             "thought_signatures"
           ]
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions",
+        "shutdown_date": "2026-10-20",
+        "replacement_model": "gemini-3.8-flash"
       }
     },
     {
@@ -552,6 +558,14 @@
             "thought_signatures"
           ]
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions",
+        "shutdown_date": "2026-10-20",
+        "replacement_model": "gemini-3.8-flash"
       }
     },
     {
@@ -1188,6 +1202,14 @@
             "thought_signatures"
           ]
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions",
+        "shutdown_date": "2026-10-20",
+        "replacement_model": "gemini-3.5-flash-lite"
       }
     },
     {

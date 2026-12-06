@@ -368,6 +368,14 @@
             "Interleaved thinking requires the interleaved-thinking-2025-05-14 beta header."
           ]
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "deprecated",
+        "lifecycle_source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+        "shutdown_date": "2027-01-22",
+        "replacement_model": "claude-opus-5-5"
       }
     },
     {
@@ -742,13 +750,12 @@
         }
       },
       "metadata": {
-        "lifecycle_status": "deprecated",
+        "lifecycle_status": "retired",
         "lifecycle_source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-        "catalog_reviewed_at": "2026-10-10",
-        "verified_at": "2026-10-10",
+        "catalog_reviewed_at": "2026-12-07",
+        "verified_at": "2026-12-07",
         "replacement_model": "claude-sonnet-5-5",
-        "shutdown_time_note": "The vendor publishes a calendar date; the date boundary is used for new-route eligibility.",
-        "shutdown_at": "2026-11-30T00:00:00Z"
+        "shutdown_date": "2026-11-30"
       }
     },
     {
@@ -924,6 +931,14 @@
             "Interleaved thinking requires the interleaved-thinking-2025-05-14 beta header."
           ]
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "deprecated",
+        "lifecycle_source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+        "shutdown_date": "2027-01-22",
+        "replacement_model": "claude-opus-5-5"
       }
     },
     {
@@ -1838,13 +1853,12 @@
         }
       },
       "metadata": {
-        "lifecycle_status": "deprecated",
+        "lifecycle_status": "retired",
         "lifecycle_source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
-        "catalog_reviewed_at": "2026-10-10",
-        "verified_at": "2026-10-10",
+        "catalog_reviewed_at": "2026-12-07",
+        "verified_at": "2026-12-07",
         "replacement_model": "claude-sonnet-5-5",
-        "shutdown_time_note": "The vendor publishes a calendar date; the date boundary is used for new-route eligibility.",
-        "shutdown_at": "2026-11-30T00:00:00Z"
+        "shutdown_date": "2026-11-30"
       }
     },
     {

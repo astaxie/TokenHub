@@ -413,12 +413,49 @@
         "upstream_source": "https://www.volcengine.com/docs/82379/1925114",
         "inventory_source": "https://github.com/yetone/magpie/blob/d7ad3f2a3eea4fadc6f7131bf8b0957024892ba1/internal/provider/presets.go",
         "upstream_commit": "d7ad3f2a3eea4fadc6f7131bf8b0957024892ba1",
-        "catalog_reviewed_at": "2026-10-24",
+        "catalog_reviewed_at": "2026-12-07",
         "pricing_status": "unverified",
         "billing_mode": "subscription",
         "pricing_note": "Account plan terms and current prices must be configured before publishing; omitted prices do not mean free inference.",
         "limits_status": "unverified",
-        "entitlement_status": "seed: verify against the connected account"
+        "entitlement_status": "seed: verify against the connected account",
+        "verified_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://docs.volcengine.com/docs/ark/coding-plan-personal-model-deprecation?lang=zh",
+        "shutdown_at": "2026-11-25T14:00:00+08:00",
+        "replacement_model": "kimi-k3.1-pro"
+      }
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "display_name": "Kimi K3.1 Pro",
+      "family": "kimi",
+      "type": "chat",
+      "endpoints": "chat/completions",
+      "billing_mode": "subscription",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "upstream_source": "https://docs.volcengine.com/docs/ark/coding-plan-personal-model-deprecation?lang=zh",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_credits",
+        "access_requirement": "Requires the applicable personal Volcengine plan and permitted account.",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the endpoint, request contract, and account billing before enabling calls."
       }
     }
   ]

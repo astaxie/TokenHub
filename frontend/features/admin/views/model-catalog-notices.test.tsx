@@ -15,6 +15,23 @@ describe("ModelCatalogNotices", () => {
     expect(screen.getByText("Replacement: next-model")).toBeVisible();
   });
 
+  it("shows the exact redirect time and vendor conditions after retirement", () => {
+    setActiveLanguage("en");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const transition = "2026-12-10T00:00:00+08:00";
+    const note = "Existing calls using an eligible plan key may redirect.";
+    render(<ModelCatalogNotices metadata={{
+      lifecycle_status: "deprecated", shutdown_at: transition, redirect_at: transition,
+      lifecycle_note: note, replacement_model: "next-model",
+    }} />);
+    const time = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(transition));
+    expect(screen.getByText("The original model has retired. Check the provider’s redirect rules.")).toBeVisible();
+    expect(screen.getByText(`Redirect time: ${time}`)).toBeVisible();
+    expect(screen.getByText(note)).toBeVisible();
+    expect(screen.getByText("Replacement: next-model")).toBeVisible();
+  });
+
   it("keeps redirected aliases distinct from retired endpoints", () => {
     setActiveLanguage("en");
     render(<ModelCatalogNotices metadata={{ lifecycle_status: "redirected", replacement_model: "actual-model", pricing_status: "unverified" }} />);
