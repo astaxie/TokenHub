@@ -22,6 +22,9 @@ func (s *Server) handleAdminRequestLogs(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, err)
 		return
 	}
+	// The page response keeps carrying the range-wide summary (independent of the
+	// status filter) because the API key detail view reads these counters from this
+	// endpoint instead of calling /api/admin/audit/requests/summary.
 	page, err := s.store.QueryRequestLogs(query)
 	if err != nil {
 		writeError(w, r, err)
@@ -33,6 +36,24 @@ func (s *Server) handleAdminRequestLogs(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleAdminRequestLogSummary(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireAdmin(w, r, "audit", r.Method)
+	if !ok {
+		return
+	}
+	query, err := s.requestLogQueryForUser(user, r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	summary, err := s.store.QueryRequestLogSummary(query)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
 }
 
 func (s *Server) requestLogQueryForUser(user AdminUser, r *http.Request) (RequestLogQuery, error) {
@@ -61,6 +82,10 @@ func (s *Server) requestLogQueryForUser(user AdminUser, r *http.Request) (Reques
 	if !since.IsZero() && !until.IsZero() && since.After(until) {
 		return RequestLogQuery{}, NewHTTPError(http.StatusBadRequest, "invalid_request", "since must be before or equal to until")
 	}
+	timeRange := strings.TrimSpace(r.URL.Query().Get("time_range"))
+	if timeRange != "" && timeRange != "all" {
+		return RequestLogQuery{}, NewHTTPError(http.StatusBadRequest, "invalid_request", "time_range must be all when provided")
+	}
 	query := RequestLogQuery{
 		Page:      page,
 		PageSize:  pageSize,
@@ -76,6 +101,10 @@ func (s *Server) requestLogQueryForUser(user AdminUser, r *http.Request) (Reques
 	}
 	if query.Status != "all" && query.Status != "ok" && query.Status != "error" {
 		return RequestLogQuery{}, NewHTTPError(http.StatusBadRequest, "invalid_request", "status must be all, ok, or error")
+	}
+	if query.Since.IsZero() && query.Until.IsZero() && timeRange != "all" {
+		query.Until = time.Now().UTC()
+		query.Since = query.Until.Add(-24 * time.Hour)
 	}
 	apiKeyID := strings.TrimSpace(r.URL.Query().Get("api_key_id"))
 	if apiKeyID != "" {

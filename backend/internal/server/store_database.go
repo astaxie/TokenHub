@@ -309,6 +309,9 @@ func newStoreWithDialect(databaseURL string, config Config, publishHeartbeat boo
 	if schemaErr != nil {
 		return nil, schemaErr
 	}
+	if err := registerRequestRollupInvalidation(db); err != nil {
+		return nil, err
+	}
 	if postgresMaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(postgresMaxOpenConns)
 	}
@@ -363,6 +366,7 @@ func newStoreWithDialect(databaseURL string, config Config, publishHeartbeat boo
 		inFlightLeaseTTL:             time.Duration(defaultInt(config.InFlightLeaseTTLSeconds, 300)) * time.Second,
 		clusterLockTTL:               time.Duration(defaultInt(config.ClusterLockTTLSeconds, 180)) * time.Second,
 		imageCapabilityRetry:         time.Duration(defaultInt(config.ImageCapabilityRetrySecs, 86400)) * time.Second,
+		usageRollupEnabled:           config.UsageRollupEnabled,
 		providerCredentialIdentities: map[string]providerResourceCredentialIdentityRegistration{},
 		providerCredentialRefreshers: map[string]providerResourceCredentialRefreshRegistration{},
 		billingRedis:                 billingRedis,
@@ -702,6 +706,7 @@ const (
 type usageAttributionNormalizationRecord struct {
 	ID               string
 	AttributedUserID string
+	CreatedAt        time.Time
 }
 
 func backfillUsageRecordAttributionNormalization(db *gorm.DB) error {
@@ -717,7 +722,7 @@ func backfillUsageRecordAttributionNormalization(db *gorm.DB) error {
 	cursor := ""
 	for {
 		var records []usageAttributionNormalizationRecord
-		query := db.Table("usage_records").Select("id", "attributed_user_id").Order("id ASC").Limit(usageAttributionNormalizationBatch)
+		query := db.Table("usage_records").Select("id", "attributed_user_id", "created_at").Order("id ASC").Limit(usageAttributionNormalizationBatch)
 		if cursor != "" {
 			query = query.Where("id > ?", cursor)
 		}
@@ -751,6 +756,7 @@ func normalizeUsageRecordAttributionBatch(db *gorm.DB, records []usageAttributio
 	caseParts := make([]string, 0, len(records))
 	caseArgs := make([]any, 0, len(records)*2)
 	ids := make([]string, 0, len(records))
+	var dirtyFrom, dirtyBefore time.Time
 	for _, record := range records {
 		normalized := strings.TrimSpace(record.AttributedUserID)
 		if normalized == record.AttributedUserID {
@@ -759,6 +765,12 @@ func normalizeUsageRecordAttributionBatch(db *gorm.DB, records []usageAttributio
 		caseParts = append(caseParts, "WHEN ? THEN ?")
 		caseArgs = append(caseArgs, record.ID, normalized)
 		ids = append(ids, record.ID)
+		if dirtyFrom.IsZero() || record.CreatedAt.Before(dirtyFrom) {
+			dirtyFrom = record.CreatedAt
+		}
+		if record.CreatedAt.After(dirtyBefore) {
+			dirtyBefore = record.CreatedAt
+		}
 	}
 	if len(ids) == 0 {
 		return nil
@@ -768,7 +780,9 @@ func normalizeUsageRecordAttributionBatch(db *gorm.DB, records []usageAttributio
 		UpdateColumn("attributed_user_id", gorm.Expr(expression, caseArgs...)).Error; err != nil {
 		return fmt.Errorf("normalize usage attribution batch: %w", err)
 	}
-	return nil
+	// Attribution changes membership, not totals: the affected closed days must
+	// be republished before reads may trust their buckets again.
+	return markUsageRollupDaysDirty(db, dirtyFrom, dirtyBefore)
 }
 
 func backfillRequestLogAttribution(db *gorm.DB, driver string) error {

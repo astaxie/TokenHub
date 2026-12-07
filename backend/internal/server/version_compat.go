@@ -20,14 +20,15 @@ type CompatibilityManifest struct {
 
 // CurrentCompatibilityManifest is this release's declaration. This release
 // requires all registered expansions, including version 12's overview totals
-// and writer triggers and version 21's audit payload chunk store. Startup
-// installs this compatible structure before admitting requests. The overview
-// projection's historical fill is an online backfill.
+// and writer triggers, version 21's audit payload chunk store, and version 22's
+// usage rollup tables. Startup installs this compatible structure before
+// admitting requests. The overview projection's historical fill is an online
+// backfill.
 func CurrentCompatibilityManifest() CompatibilityManifest {
 	return CompatibilityManifest{
-		TargetVersion: 21,
-		MinCompatible: 21,
-		MaxCompatible: 21,
+		TargetVersion: usageRollupMigrationVersion,
+		MinCompatible: usageRollupMigrationVersion,
+		MaxCompatible: usageRollupMigrationVersion,
 	}
 }
 

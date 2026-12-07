@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -53,6 +54,14 @@ type Config struct {
 	// default: the endpoint discloses internal topology and spend, so exposing it is
 	// an explicit operator decision rather than something a deployment inherits.
 	MetricsEnabled bool
+	// UsageRollupEnabled serves valid published closed days of global usage
+	// analytics from daily rollups. Unpublished/invalid days and partial-day
+	// intervals use detail rows without overlapping published buckets. With no
+	// usable buckets or with this switch off, the whole scope uses detail rows.
+	// The switch changes the read strategy, not the statistical boundaries.
+	UsageRollupEnabled bool
+	// UsageRollupRunTime is the dashboard-local time to close and verify the previous day.
+	UsageRollupRunTime string
 	// MetricsToken authenticates scrapes. When empty the admin token is accepted so a
 	// default deployment is scrapeable, but a dedicated token is recommended: it keeps
 	// the highest-privilege credential out of the scrape config.
@@ -178,6 +187,8 @@ func ConfigFromEnv() Config {
 		ResourceCooldownSeconds:            getenvInt("TOKENHUB_RESOURCE_COOLDOWN_SECONDS", 300),
 		ResourceCooldownMaxSeconds:         getenvInt("TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS", 3600),
 		MetricsEnabled:                     getenvBool("TOKENHUB_METRICS_ENABLED", false),
+		UsageRollupEnabled:                 getenvBool("TOKENHUB_USAGE_ROLLUP", true),
+		UsageRollupRunTime:                 getenv("TOKENHUB_USAGE_ROLLUP_RUN_TIME", "04:00"),
 		MetricsToken:                       getenv("TOKENHUB_METRICS_TOKEN", ""),
 		MetricsProjectLabel:                getenvBool("TOKENHUB_METRICS_PROJECT_LABEL", false),
 		TracingEnabled:                     getenvBool("TOKENHUB_TRACING_ENABLED", false),
@@ -224,6 +235,12 @@ func ConfigFromEnv() Config {
 }
 
 func (c Config) ValidateForStartup() error {
+	if c.UsageRollupRunTime != "" {
+		parsed, err := time.Parse("15:04", c.UsageRollupRunTime)
+		if err != nil || parsed.Format("15:04") != c.UsageRollupRunTime {
+			return fmt.Errorf("invalid TOKENHUB_USAGE_ROLLUP_RUN_TIME: expected HH:MM (00:00-23:59)")
+		}
+	}
 	if err := c.validateSemanticRouting(); err != nil {
 		return err
 	}

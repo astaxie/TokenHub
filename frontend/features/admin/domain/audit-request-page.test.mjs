@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { importTypeScript } from "./typescript-test-loader.mjs";
 
-const { auditRequestPagePath, auditRequestTimeRangeParameters } = await importTypeScript(new URL("./audit-request-page.ts", import.meta.url));
+const { auditRequestPagePath, auditRequestSummaryPath, auditRequestTimeRangeParameters } = await importTypeScript(new URL("./audit-request-page.ts", import.meta.url));
 
 test("audit request page path carries server-side filters and pagination", () => {
   assert.equal(
@@ -17,7 +17,7 @@ test("audit request page path carries server-side filters and pagination", () =>
 	  since: "2026-08-16T00:00:00.000Z",
 	  until: "2026-08-16T01:00:00.000Z",
     }),
-    "/api/admin/audit/requests?page=3&page_size=50&status=error&q=Alpha+Finance+%2F+429&model=gpt-4.1&api_key_id=key_123&since=2026-08-16T00%3A00%3A00.000Z&until=2026-08-16T01%3A00%3A00.000Z",
+    "/api/admin/audit/requests?status=error&q=Alpha+Finance+%2F+429&model=gpt-4.1&api_key_id=key_123&since=2026-08-16T00%3A00%3A00.000Z&until=2026-08-16T01%3A00%3A00.000Z&page=3&page_size=50",
   );
 });
 
@@ -32,8 +32,14 @@ test("audit request page path normalizes empty search terms", () => {
 	  since: "",
 	  until: "",
     }),
-    "/api/admin/audit/requests?page=1&page_size=20&status=all&q=",
+    "/api/admin/audit/requests?status=all&q=&page=1&page_size=20",
   );
+});
+
+test("audit summary preserves explicit all-time filters without pagination", () => {
+  const filters = { status: "error", query: " Alpha ", apiKeyID: "key_123", ...auditRequestTimeRangeParameters("all", new Date("2026-08-16T01:00:00Z")) };
+  assert.equal(auditRequestSummaryPath(filters), "/api/admin/audit/requests/summary?status=error&q=Alpha&api_key_id=key_123&time_range=all");
+  assert.equal(auditRequestPagePath({ ...filters, page: 2, pageSize: 20 }), "/api/admin/audit/requests?status=error&q=Alpha&api_key_id=key_123&time_range=all&page=2&page_size=20");
 });
 
 test("audit request time ranges use an inclusive UTC window", () => {
@@ -50,5 +56,5 @@ test("audit request time ranges use an inclusive UTC window", () => {
     since: "2026-08-15T01:00:00.000Z",
     until: "2026-08-16T01:00:00.000Z",
   });
-  assert.deepEqual(auditRequestTimeRangeParameters("all", now), { since: "", until: "" });
+  assert.deepEqual(auditRequestTimeRangeParameters("all", now), { since: "", until: "", timeRange: "all" });
 });

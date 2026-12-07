@@ -184,6 +184,15 @@
       "checksum": "tokenhub-schema-payload-chunk-dedup-v1",
       "lock_timeout_seconds": 30,
       "statement_budget": 12
+    },
+    {
+      "version": 22,
+      "name": "add-usage-rollup-tables",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-usage-rollup-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 12
     }
   ]
 }

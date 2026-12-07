@@ -106,16 +106,31 @@ func assertUsageReportBreakdownMatchesLegacy(t *testing.T, server *Server, user 
 	if len(actual) != len(expected) {
 		t.Fatalf("breakdown dimensions = %d, want %d", len(actual), len(expected))
 	}
-	for dimension, expectedRows := range expected {
-		byID := func(rows []map[string]any) map[string]map[string]any {
-			result := map[string]map[string]any{}
-			for _, row := range rows {
-				result[row["id"].(string)] = row
-			}
-			return result
+	byID := func(rows []map[string]any) map[string]map[string]any {
+		result := map[string]map[string]any{}
+		for _, row := range rows {
+			result[row["id"].(string)] = row
 		}
-		if !reflect.DeepEqual(byID(actual[dimension].([]map[string]any)), byID(expectedRows.([]map[string]any))) {
-			t.Fatalf("%s streaming breakdown = %#v, want legacy %#v", dimension, actual[dimension], expectedRows)
+		return result
+	}
+	for dimension, expectedRows := range expected {
+		actualByID := byID(actual[dimension].([]map[string]any))
+		expectedByID := byID(expectedRows.([]map[string]any))
+		if len(actualByID) != len(expectedByID) {
+			t.Fatalf("%s streaming breakdown rows = %d, want %d", dimension, len(actualByID), len(expectedByID))
+		}
+		for id, expectedRow := range expectedByID {
+			actualRow, ok := actualByID[id]
+			if !ok {
+				t.Fatalf("%s streaming breakdown is missing row %q", dimension, id)
+			}
+			// Additional metrics are additive fields; legacy rows define the
+			// comparable contract for this equality test.
+			for key, expectedValue := range expectedRow {
+				if !reflect.DeepEqual(actualRow[key], expectedValue) {
+					t.Fatalf("%s streaming breakdown row %q field %q = %#v, want %#v", dimension, id, key, actualRow[key], expectedValue)
+				}
+			}
 		}
 	}
 }

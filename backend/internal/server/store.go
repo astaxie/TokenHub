@@ -220,9 +220,13 @@ type Store interface {
 	GetImageAsset(id string) (ImageAsset, bool)
 	ListUsageRecords() []UsageRecord
 	QueryUsageSummary(ctx context.Context, query UsageSummaryQuery) (UsageSummary, error)
+	QueryUsageSummaryWithRollup(ctx context.Context, query UsageSummaryQuery, timezone string) (UsageSummary, error)
 	StreamUsageGroups(ctx context.Context, scope UsageSummaryScope, dimensions []string, visit func(string, UsageGroup)) error
+	StreamUsageGroupsWithRollup(ctx context.Context, scope UsageSummaryScope, timezone string, dimensions []string, visit func(string, UsageGroup)) error
 	QueryUsageTimeseries(ctx context.Context, scope UsageSummaryScope) ([]UsageDay, error)
+	QueryUsageTimeseriesWithRollup(ctx context.Context, scope UsageSummaryScope, timezone string) ([]UsageDay, error)
 	StreamUsageReportRecords(ctx context.Context, query UsageSummaryQuery, usage func(UsageRecord), request func(UsageReportRequest)) error
+	StreamUsageReportWithRollup(ctx context.Context, query UsageSummaryQuery, timezone, granularity string, rollup func(usageDailyRollup), requestRollup func(requestDailyRollup), usage func(UsageRecord), request func(UsageReportRequest)) error
 	QueryAPIKeyUsage(ctx context.Context, query APIKeyUsageQuery) (APIKeyUsage, error)
 	CreateAnalyticsCredential(credential AnalyticsCredential, rawSecret string) (AnalyticsCredential, string, error)
 	ListAnalyticsCredentials() []AnalyticsCredential
@@ -232,6 +236,8 @@ type Store interface {
 	GenerateBillingPeriod(period string) (map[string]any, error)
 	ListRequestLogs() []RequestLog
 	QueryRequestLogs(query RequestLogQuery) (RequestLogPage, error)
+	QueryRequestLogSummary(query RequestLogQuery) (RequestLogSummary, error)
+	QueryRequestLogPage(query RequestLogQuery) (RequestLogPage, error)
 	ListProviderObservations(since time.Time) []ProviderObservation
 	ProviderMonitoringObservations(context.Context, time.Time, []string) (map[string]ProviderObservationSummary, error)
 	RecordProviderObservation(observation ProviderObservation)
@@ -337,6 +343,7 @@ type GormStore struct {
 	inFlightLeaseTTL             time.Duration
 	clusterLockTTL               time.Duration
 	imageCapabilityRetry         time.Duration
+	usageRollupEnabled           bool
 	imageCapabilityProfiles      []providerImageCapabilityRouteProfile
 	providerDefaultBaseURLs      map[string]string
 	providerResourceDefaults     map[string]map[string]string

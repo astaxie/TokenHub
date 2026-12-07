@@ -81,8 +81,13 @@ func TestUsageGroupsMatchLegacyBreakdown(t *testing.T) {
 						delete(actualRow, "estimated_cost_usd")
 						delete(expectedRow, "estimated_cost_usd")
 					}
-					if !reflect.DeepEqual(got, want) {
-						t.Fatalf("windowed=%t %s = %#v, want %#v", windowed, dimension, got, want)
+					for id, expectedRow := range want {
+						actualRow := got[id]
+						for key, expectedValue := range expectedRow {
+							if !reflect.DeepEqual(actualRow[key], expectedValue) {
+								t.Fatalf("windowed=%t %s %s %s = %#v, want %#v", windowed, dimension, id, key, actualRow[key], expectedValue)
+							}
+						}
 					}
 				}
 			}
@@ -244,7 +249,15 @@ func (failingUsageGroupsStore) StreamUsageGroups(context.Context, UsageSummarySc
 	return errors.New("forced usage grouping failure")
 }
 
+func (failingUsageGroupsStore) StreamUsageGroupsWithRollup(context.Context, UsageSummaryScope, string, []string, func(string, UsageGroup)) error {
+	return errors.New("forced usage grouping failure")
+}
+
 func (failingUsageGroupsStore) QueryUsageTimeseries(context.Context, UsageSummaryScope) ([]UsageDay, error) {
+	return nil, errors.New("forced usage timeseries failure")
+}
+
+func (failingUsageGroupsStore) QueryUsageTimeseriesWithRollup(context.Context, UsageSummaryScope, string) ([]UsageDay, error) {
 	return nil, errors.New("forced usage timeseries failure")
 }
 

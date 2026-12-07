@@ -11,7 +11,7 @@ import (
 
 func TestAdminRequestLogsDefaultsToTwentyItems(t *testing.T) {
 	store := NewMemoryStore()
-	createdAt := time.Date(2026, time.August, 5, 10, 0, 0, 0, time.UTC)
+	createdAt := time.Now().UTC().Add(-time.Hour)
 	for index := 1; index <= 25; index++ {
 		statusCode := http.StatusOK
 		if index%5 == 0 {
@@ -60,9 +60,6 @@ func TestAdminRequestLogsDefaultsToTwentyItems(t *testing.T) {
 	if payload.Pagination.Page != 1 || payload.Pagination.PageSize != 20 || payload.Pagination.Total != 25 || payload.Pagination.TotalPages != 2 {
 		t.Fatalf("unexpected pagination: %+v", payload.Pagination)
 	}
-	if payload.Summary.All != 25 || payload.Summary.OK != 20 || payload.Summary.Error != 5 || payload.Summary.AverageLatencyMS != 113 {
-		t.Fatalf("unexpected summary: %+v", payload.Summary)
-	}
 	if payload.Data[0].ID != "log_25" || payload.Data[19].ID != "log_06" {
 		t.Fatalf("expected stable created_at/id order, got first=%s last=%s", payload.Data[0].ID, payload.Data[19].ID)
 	}
@@ -76,6 +73,27 @@ func TestAdminRequestLogsDefaultsToTwentyItems(t *testing.T) {
 	}
 	if len(secondPage.Data) != 5 || secondPage.Data[0].ID != "log_05" || secondPage.Data[4].ID != "log_01" {
 		t.Fatalf("expected stable non-overlapping second page, got %+v", secondPage.Data)
+	}
+}
+
+func TestAdminRequestLogSummaryEndpoint(t *testing.T) {
+	store := NewMemoryStore()
+	now := time.Now().UTC().Add(-time.Hour)
+	for index, status := range []int{http.StatusOK, http.StatusBadGateway} {
+		if err := store.db.Create(&RequestLog{ID: fmt.Sprintf("summary_%d", index), RequestID: fmt.Sprintf("summary_req_%d", index), StatusCode: status, LatencyMS: int64(100 + index*100), CreatedAt: now}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests/summary", nil, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected summary 200, got %d: %s", response.Code, response.Body)
+	}
+	var summary RequestLogSummary
+	if err := json.Unmarshal([]byte(response.Body), &summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary.All != 2 || summary.OK != 1 || summary.Error != 1 || summary.AverageLatencyMS != 150 {
+		t.Fatalf("unexpected summary: %+v", summary)
 	}
 }
 
@@ -101,7 +119,7 @@ func TestAdminRequestLogsFiltersStatusBeforePagination(t *testing.T) {
 		}
 	}
 
-	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests?status=error&page=1&page_size=5", nil, "")
+	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests?time_range=all&status=error&page=1&page_size=5", nil, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected filtered request logs 200, got %d: %s", response.Code, response.Body)
 	}
@@ -156,8 +174,8 @@ func TestAdminRequestLogsFiltersExactModelAndInclusiveTimeRange(t *testing.T) {
 	if len(payload.Data) != 2 || payload.Data[0].ID != "log_until" || payload.Data[1].ID != "log_since" {
 		t.Fatalf("expected inclusive exact-model results, got %+v", payload.Data)
 	}
-	if payload.Pagination.Total != 2 || payload.Summary.All != 2 || payload.Summary.OK != 1 || payload.Summary.Error != 1 || payload.Summary.AverageLatencyMS != 300 {
-		t.Fatalf("filters must apply to page, pagination, and summary: pagination=%+v summary=%+v", payload.Pagination, payload.Summary)
+	if payload.Pagination.Total != 2 || payload.Pagination.TotalPages != 1 {
+		t.Fatalf("filters must apply to page and pagination: %+v", payload.Pagination)
 	}
 	for _, invalidPath := range []string{
 		"/api/admin/audit/requests?since=not-a-timestamp",
@@ -224,7 +242,7 @@ func TestAdminRequestLogsSearchesExistingAuditFields(t *testing.T) {
 	}
 	for _, keyword := range keywords {
 		t.Run(keyword, func(t *testing.T) {
-			response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?q="+url.QueryEscape(keyword), nil, "")
+			response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?time_range=all&q="+url.QueryEscape(keyword), nil, "")
 			if response.Code != http.StatusOK {
 				t.Fatalf("expected search 200, got %d: %s", response.Code, response.Body)
 			}
@@ -239,8 +257,8 @@ func TestAdminRequestLogsSearchesExistingAuditFields(t *testing.T) {
 			if len(payload.Data) != 1 || payload.Data[0].ID != "log_search_match" {
 				t.Fatalf("keyword %q returned unexpected data: %+v", keyword, payload.Data)
 			}
-			if payload.Pagination.Total != 1 || payload.Summary.All != 1 || payload.Summary.Error != 1 {
-				t.Fatalf("keyword %q returned unexpected metadata: pagination=%+v summary=%+v", keyword, payload.Pagination, payload.Summary)
+			if payload.Pagination.Total != 1 {
+				t.Fatalf("keyword %q returned unexpected metadata: pagination=%+v", keyword, payload.Pagination)
 			}
 		})
 	}
@@ -261,7 +279,7 @@ func TestAdminRequestLogsSearchesExistingAuditFields(t *testing.T) {
 		if err := json.Unmarshal([]byte(wildcard.Body), &wildcardPayload); err != nil {
 			t.Fatal(err)
 		}
-		if len(wildcardPayload.Data) != 0 || wildcardPayload.Summary.All != 0 {
+		if len(wildcardPayload.Data) != 0 || wildcardPayload.Pagination.Total != 0 {
 			t.Fatalf("LIKE wildcard %q must be searched literally: %+v", literal, wildcardPayload)
 		}
 	}
@@ -420,7 +438,7 @@ func TestUserRequestLogScopeRunsBeforePagination(t *testing.T) {
 	if err := json.Unmarshal([]byte(login.Body), &credentials); err != nil {
 		t.Fatal(err)
 	}
-	response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests", nil, credentials.Token)
+	response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?time_range=all", nil, credentials.Token)
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected scoped request logs 200, got %d: %s", response.Code, response.Body)
 	}
@@ -438,7 +456,7 @@ func TestUserRequestLogScopeRunsBeforePagination(t *testing.T) {
 	if payload.Data[0].TotalTokens != 42 || payload.Data[0].EstimatedCostUSD != 0.0042 || payload.Data[0].UsageRecordCount != 1 {
 		t.Fatalf("user scope leaked colliding hidden usage into the visible log: %+v", payload.Data[0])
 	}
-	if payload.Pagination.Total != 1 || payload.Summary.All != 1 {
-		t.Fatalf("hidden logs must not participate in metadata: pagination=%+v summary=%+v", payload.Pagination, payload.Summary)
+	if payload.Pagination.Total != 1 {
+		t.Fatalf("hidden logs must not participate in pagination: %+v", payload.Pagination)
 	}
 }

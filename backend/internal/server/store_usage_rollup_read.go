@@ -1,0 +1,479 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type usageRollupDay struct {
+	BucketDay string `gorm:"column:bucket_day"`
+	Timezone  string `gorm:"column:timezone"`
+	Status    string `gorm:"column:status"`
+}
+
+// bucketDayLayout is the canonical in-Go form of a bucket_day value.
+const bucketDayLayout = "2006-01-02"
+
+// normalizeBucketDay reduces a bucket_day scanned into Go text to
+// bucketDayLayout. SQLite stores the column as TEXT and returns it verbatim,
+// while PostgreSQL stores it as DATE and lib/pq hands back a time.Time that
+// database/sql renders as RFC3339 ("2026-11-26T00:00:00Z"). Normalizing on the
+// Go side keeps both dialects producing the same map keys and date labels
+// instead of branching the SQL on the dialect — SQLite has neither to_char nor
+// a ::text cast.
+func normalizeBucketDay(value string) string {
+	value = strings.TrimSpace(value)
+	if len(value) >= len(bucketDayLayout) {
+		return value[:len(bucketDayLayout)]
+	}
+	return value
+}
+
+func (usageRollupDay) TableName() string { return "usage_rollup_days" }
+
+// usageRollupReadWindow is the set of published local days a rollup can answer,
+// plus the detail segments that fill in everything else in the requested scope.
+type usageRollupReadWindow struct {
+	timezone string
+	// rollupDays are the published local days ("2006-01-02"), ascending. A day
+	// that is unpublished or pending stays out, so a stale bucket is never read
+	// in place of detail rows.
+	rollupDays []string
+	// segments hold the parts of the requested scope the rollup does not cover.
+	segments []usageDetailSegment
+}
+
+type usageDetailSegment struct {
+	from   time.Time
+	before time.Time
+}
+
+// StreamUsageGroupsWithRollup serves fully published closed days from the daily
+// rollups and everything else from usage detail rows.
+//
+// Rollup rows carry no attribution, so this never answers a restricted user:
+// only the global scope may read them. Days that are not published are stitched
+// from detail rows, so a half-backfilled history answers one unpublished day at a
+// time instead of dropping the whole window back to a full detail scan.
+func (s *GormStore) StreamUsageGroupsWithRollup(ctx context.Context, scope UsageSummaryScope, timezone string, dimensions []string, visit func(string, UsageGroup)) error {
+	if !s.usageRollupEnabled {
+		return s.StreamUsageGroups(ctx, scope, dimensions, visit)
+	}
+	return s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
+		window, ok, err := resolveUsageRollupReadWindow(ctx, tx, scope, timezone, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return s.streamUsageGroupsOnDB(ctx, tx, scope, dimensions, visit)
+		}
+		for _, dimension := range dimensions {
+			groups, err := s.usageGroupsAcrossRollupWindow(ctx, tx, scope, window, dimension)
+			if err != nil {
+				return err
+			}
+			keys := make([]string, 0, len(groups))
+			for key := range groups {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				visit(dimension, groups[key])
+			}
+		}
+		return ctx.Err()
+	})
+}
+
+func resolveUsageRollupReadWindow(ctx context.Context, db *gorm.DB, scope UsageSummaryScope, timezone string, now time.Time) (usageRollupReadWindow, bool, error) {
+	if !scope.Global {
+		return usageRollupReadWindow{}, false, nil
+	}
+	timezone = strings.TrimSpace(timezone)
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	loc, err := time.LoadLocation(timezone)
+	if err != nil {
+		return usageRollupReadWindow{}, false, fmt.Errorf("load dashboard timezone %q: %w", timezone, err)
+	}
+	// Only days that have finished in the dashboard timezone can have a closed
+	// rollup; today is always served from detail rows.
+	local := now.In(loc)
+	cutoff := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+	end := cutoff
+	if !scope.CreatedAtBefore.IsZero() && scope.CreatedAtBefore.Before(cutoff) {
+		end = scope.CreatedAtBefore.In(loc)
+		end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, loc)
+	}
+	var first time.Time
+	if scope.CreatedAtFrom.IsZero() {
+		// An all-time scope starts at whichever is older: the earliest detail row
+		// or the earliest published bucket. Pruning detail rows must not push the
+		// window start past the surviving rollups, or the oldest published days
+		// would silently drop out of the answer.
+		var oldest UsageRecord
+		err := db.WithContext(ctx).Model(&UsageRecord{}).Select("created_at").Order("created_at").Limit(1).Take(&oldest).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return usageRollupReadWindow{}, false, err
+		}
+		var earliestBucket sql.NullString
+		// MIN() over an empty set is NULL on both dialects, so the empty case is
+		// read as NULL instead of coalescing to '': PostgreSQL rejects '' for a
+		// DATE column (SQLSTATE 22007) while SQLite accepts it.
+		if err := db.WithContext(ctx).Model(&usageRollupDay{}).Where("timezone = ? AND status = ?", timezone, "ready").
+			Select("MIN(bucket_day)").Scan(&earliestBucket).Error; err != nil {
+			return usageRollupReadWindow{}, false, err
+		}
+		bucket := normalizeBucketDay(earliestBucket.String)
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound) && bucket == "":
+			return usageRollupReadWindow{}, false, nil
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			parsed, parseErr := time.ParseInLocation(bucketDayLayout, bucket, loc)
+			if parseErr != nil {
+				return usageRollupReadWindow{}, false, nil
+			}
+			first = parsed
+		default:
+			earliest := oldest.CreatedAt.In(loc)
+			first = time.Date(earliest.Year(), earliest.Month(), earliest.Day(), 0, 0, 0, 0, loc)
+			if bucket != "" {
+				parsed, parseErr := time.ParseInLocation(bucketDayLayout, bucket, loc)
+				if parseErr == nil && parsed.Before(first) {
+					first = parsed
+				}
+			}
+		}
+	} else {
+		first = scope.CreatedAtFrom.In(loc)
+		first = time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, loc)
+		if first.Before(scope.CreatedAtFrom.In(loc)) {
+			first = first.AddDate(0, 0, 1)
+		}
+	}
+	if !first.Before(end) {
+		return usageRollupReadWindow{}, false, nil
+	}
+	var published []string
+	if err := db.WithContext(ctx).Model(&usageRollupDay{}).
+		Where("timezone = ? AND status = ? AND bucket_day >= ? AND bucket_day < ?", timezone, "ready", first.Format("2006-01-02"), end.Format("2006-01-02")).
+		Pluck("bucket_day", &published).Error; err != nil {
+		return usageRollupReadWindow{}, false, err
+	}
+	if len(published) == 0 {
+		// Nothing is published in range: the detail path answers the whole scope in
+		// one query, which is cheaper than one segment per day.
+		return usageRollupReadWindow{}, false, nil
+	}
+	ready := make(map[string]bool, len(published))
+	for _, day := range published {
+		ready[normalizeBucketDay(day)] = true
+	}
+	window := usageRollupReadWindow{timezone: timezone}
+	// Days that are unpublished or pending stay out of the rollup and become
+	// detail segments, so one stale bucket costs that day only instead of the
+	// whole requested window.
+	var gapStart time.Time
+	flush := func(before time.Time) {
+		if gapStart.IsZero() {
+			return
+		}
+		window.segments = append(window.segments, usageDetailSegment{from: gapStart.UTC(), before: before.UTC()})
+		gapStart = time.Time{}
+	}
+	for day := first; day.Before(end); day = day.AddDate(0, 0, 1) {
+		label := day.Format("2006-01-02")
+		if ready[label] {
+			flush(day)
+			window.rollupDays = append(window.rollupDays, label)
+			continue
+		}
+		if gapStart.IsZero() {
+			gapStart = day
+		}
+	}
+	flush(end)
+	if !scope.CreatedAtFrom.IsZero() && scope.CreatedAtFrom.Before(first.UTC()) {
+		window.segments = append(window.segments, usageDetailSegment{from: scope.CreatedAtFrom, before: first.UTC()})
+	}
+	if scope.CreatedAtBefore.IsZero() || scope.CreatedAtBefore.After(end.UTC()) {
+		// The tail segment must stay bounded even when the caller asks for all
+		// time: dropping the upper bound makes SQLite abandon the created_at
+		// range scan for a covering-index scan of the whole table, which costs
+		// seconds per dimension on a million-row history.
+		before := scope.CreatedAtBefore
+		if before.IsZero() || before.After(now) {
+			before = now
+		}
+		window.segments = append(window.segments, usageDetailSegment{from: end.UTC(), before: before})
+	}
+	window.segments = mergeAdjacentSegments(window.segments)
+	return window, true, nil
+}
+
+// mergeAdjacentSegments joins touching detail ranges so the read path issues one
+// query per contiguous gap instead of one per day.
+func mergeAdjacentSegments(segments []usageDetailSegment) []usageDetailSegment {
+	if len(segments) < 2 {
+		return segments
+	}
+	sort.Slice(segments, func(i, j int) bool { return segments[i].from.Before(segments[j].from) })
+	merged := make([]usageDetailSegment, 0, len(segments))
+	for _, segment := range segments {
+		last := len(merged) - 1
+		if last >= 0 && !segment.from.After(merged[last].before) {
+			if segment.before.After(merged[last].before) {
+				merged[last].before = segment.before
+			}
+			continue
+		}
+		merged = append(merged, segment)
+	}
+	return merged
+}
+
+// usageGroupsAcrossRollupWindow merges the published rollups for one dimension
+// with the detail segments that fill the rest of the requested scope, so the
+// caller sees one answer.
+func (s *GormStore) usageGroupsAcrossRollupWindow(ctx context.Context, db *gorm.DB, scope UsageSummaryScope, window usageRollupReadWindow, dimension string) (map[string]UsageGroup, error) {
+	groups := map[string]UsageGroup{}
+	if len(window.rollupDays) > 0 {
+		// Fold the days in SQL. A member-dimension rollup stores one row per
+		// member per day, so reading every row into Go collapsed tens of
+		// thousands of rows into a few hundred keys; grouping here returns the
+		// keys directly and matches the detail path, which also sums in SQL.
+		var rows []usageDailyRollup
+		if err := db.WithContext(ctx).Model(&usageDailyRollup{}).
+			Select(usageRollupGroupColumns+", "+usageRollupMetrics).
+			Where("dimension = ? AND timezone = ? AND bucket_day IN ?", dimension, window.timezone, window.rollupDays).
+			Group(usageRollupGroupColumns).
+			Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			mergeUsageGroup(groups, usageGroupFromRollup(row))
+		}
+	}
+	for _, segment := range window.segments {
+		segmentScope := scope
+		segmentScope.CreatedAtFrom = segment.from
+		segmentScope.CreatedAtBefore = segment.before
+		if err := s.streamUsageGroupsOnDB(ctx, db, segmentScope, []string{dimension}, func(_ string, group UsageGroup) {
+			mergeUsageGroup(groups, group)
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return groups, nil
+}
+
+// usageRollupGroupColumns is the rollup key without bucket_day: the columns
+// usageGroupKey distinguishes, in the order the rollup primary key stores them.
+// Summing over the remaining days of the window must not merge two of them.
+const usageRollupGroupColumns = "dimension, project_id, model_name, attributed_user_id, " +
+	"provider_id, provider_resource_id, api_key_id"
+
+// usageRollupMetrics mirrors usageGroupMetrics against the rollup columns, which
+// store the estimated cost as estimated_cost_usd rather than cost_usd.
+const usageRollupMetrics = "COALESCE(SUM(usage_record_count), 0) AS usage_record_count, " +
+	"COALESCE(SUM(input_tokens), 0) AS input_tokens, " +
+	"COALESCE(SUM(cached_input_tokens), 0) AS cached_input_tokens, " +
+	"COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens, " +
+	"COALESCE(SUM(cache_write5m_tokens), 0) AS cache_write5m_tokens, " +
+	"COALESCE(SUM(cache_write1h_tokens), 0) AS cache_write1h_tokens, " +
+	"COALESCE(SUM(input_audio_tokens), 0) AS input_audio_tokens, " +
+	"COALESCE(SUM(output_tokens), 0) AS output_tokens, " +
+	"COALESCE(SUM(reasoning_tokens), 0) AS reasoning_tokens, " +
+	"COALESCE(SUM(output_audio_tokens), 0) AS output_audio_tokens, " +
+	"COALESCE(SUM(accepted_prediction_tokens), 0) AS accepted_prediction_tokens, " +
+	"COALESCE(SUM(rejected_prediction_tokens), 0) AS rejected_prediction_tokens, " +
+	"COALESCE(SUM(total_tokens), 0) AS total_tokens, " +
+	"COALESCE(SUM(input_cost_usd), 0) AS input_cost_usd, " +
+	"COALESCE(SUM(cache_read_cost_usd), 0) AS cache_read_cost_usd, " +
+	"COALESCE(SUM(cache_write_cost_usd), 0) AS cache_write_cost_usd, " +
+	"COALESCE(SUM(output_cost_usd), 0) AS output_cost_usd, " +
+	"COALESCE(SUM(estimated_cost_usd), 0) AS estimated_cost_usd, " +
+	"COALESCE(SUM(provider_cost_usd), 0) AS provider_cost_usd"
+
+// QueryUsageTimeseriesWithRollup returns one row per local day, labelled in the
+// dashboard timezone. Published closed days come from the rollups, whose day
+// boundaries already follow that timezone including DST; the detail segments
+// around the window are single local days by construction.
+func (s *GormStore) QueryUsageTimeseriesWithRollup(ctx context.Context, scope UsageSummaryScope, timezone string) ([]UsageDay, error) {
+	if !scope.Global {
+		return s.QueryUsageTimeseries(ctx, scope)
+	}
+	timezone = strings.TrimSpace(timezone)
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	loc, err := time.LoadLocation(timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load dashboard timezone %q: %w", timezone, err)
+	}
+	var days []UsageDay
+	err = s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
+		var window usageRollupReadWindow
+		var ok bool
+		if s.usageRollupEnabled {
+			var err error
+			window, ok, err = resolveUsageRollupReadWindow(ctx, tx, scope, timezone, time.Now().UTC())
+			if err != nil {
+				return err
+			}
+		}
+		if !ok {
+			from := scope.CreatedAtFrom
+			if from.IsZero() {
+				query, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, scope)
+				if err != nil {
+					return err
+				}
+				var oldest UsageRecord
+				if err := query.Select("created_at").Order("created_at").Limit(1).Take(&oldest).Error; err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						return nil
+					}
+					return err
+				}
+				from = oldest.CreatedAt
+			}
+			window.segments = []usageDetailSegment{{from: from, before: scope.CreatedAtBefore}}
+		}
+		// A zero CreatedAtBefore means "up to now"; bound the trailing detail
+		// segment so its days can be split.
+		limit := scope.CreatedAtBefore
+		if limit.IsZero() {
+			limit = time.Now().UTC()
+		}
+		var rows []UsageDay
+		// One dimension already covers every record, so its per-day totals are
+		// the global per-day totals.
+		if len(window.rollupDays) > 0 {
+			if err := tx.WithContext(ctx).Model(&usageDailyRollup{}).
+				Select("bucket_day AS date, "+usageRollupMetrics).
+				Where("dimension = ? AND timezone = ? AND bucket_day IN ?", "projects", window.timezone, window.rollupDays).
+				Group("bucket_day").Order("date").Scan(&rows).Error; err != nil {
+				return err
+			}
+			for i := range rows {
+				rows[i].Date = normalizeBucketDay(rows[i].Date)
+			}
+		}
+		for _, segment := range window.segments {
+			end := segment.before
+			if end.IsZero() {
+				end = limit
+			}
+			// Split the segment at local midnights so every detail day gets its own
+			// label, even if a caller asks for a range wider than the published
+			// window on both sides.
+			for dayStart := segment.from; dayStart.Before(end); {
+				dayEnd := nextLocalMidnight(dayStart, loc)
+				if dayEnd.After(end) {
+					dayEnd = end
+				}
+				label := dayStart.In(loc).Format("2006-01-02")
+				segmentScope := scope
+				segmentScope.CreatedAtFrom = dayStart.UTC()
+				segmentScope.CreatedAtBefore = dayEnd.UTC()
+				query, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, segmentScope)
+				if err != nil {
+					return err
+				}
+				var total UsageDay
+				if err := query.Select("? AS date, "+usageGroupMetrics, label).Scan(&total).Error; err != nil {
+					return err
+				}
+				total.Date = label
+				rows = append(rows, total)
+				dayStart = dayEnd
+			}
+		}
+		sort.Slice(rows, func(i, j int) bool { return rows[i].Date < rows[j].Date })
+		days = rows
+		return ctx.Err()
+	})
+	return days, err
+}
+
+// nextLocalMidnight returns the following local midnight, which is where a
+// dashboard-local day ends.
+func nextLocalMidnight(t time.Time, loc *time.Location) time.Time {
+	local := t.In(loc)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, 1)
+}
+
+func usageGroupFromRollup(row usageDailyRollup) UsageGroup {
+	group := UsageGroup{
+		ProjectID:          row.ProjectID,
+		APIKeyID:           row.APIKeyID,
+		AttributedUserID:   row.AttributedUserID,
+		ModelName:          row.ModelName,
+		ProviderID:         row.ProviderID,
+		ProviderResourceID: row.ProviderResourceID,
+		UsageSummary: UsageSummary{
+			UsageRecordCount:         row.UsageRecordCount,
+			InputTokens:              row.InputTokens,
+			CachedInputTokens:        row.CachedInputTokens,
+			CacheWriteTokens:         row.CacheWriteTokens,
+			CacheWrite5mTokens:       row.CacheWrite5mTokens,
+			CacheWrite1hTokens:       row.CacheWrite1hTokens,
+			InputAudioTokens:         row.InputAudioTokens,
+			OutputTokens:             row.OutputTokens,
+			ReasoningTokens:          row.ReasoningTokens,
+			OutputAudioTokens:        row.OutputAudioTokens,
+			AcceptedPredictionTokens: row.AcceptedPredictionTokens,
+			RejectedPredictionTokens: row.RejectedPredictionTokens,
+			TotalTokens:              row.TotalTokens,
+			InputCostUSD:             row.InputCostUSD,
+			CacheReadCostUSD:         row.CacheReadCostUSD,
+			CacheWriteCostUSD:        row.CacheWriteCostUSD,
+			OutputCostUSD:            row.OutputCostUSD,
+			EstimatedCostUSD:         row.EstimatedCostUSD,
+			ProviderCostUSD:          row.ProviderCostUSD,
+		},
+	}
+	switch row.Dimension {
+	case "projects":
+		group.ID = row.ProjectID
+	case "models":
+		group.ID = row.ModelName
+	case "providers":
+		group.ID = row.ProviderID
+	case "provider_resources":
+		group.ID = row.ProviderResourceID
+	case "api_keys":
+		group.ID = row.APIKeyID
+	}
+	return group
+}
+
+func usageGroupKey(group UsageGroup) string {
+	return strings.Join([]string{
+		group.ProjectID, group.ModelName, group.AttributedUserID,
+		group.ProviderID, group.ProviderResourceID, group.APIKeyID,
+	}, "\x1f")
+}
+
+func mergeUsageGroup(groups map[string]UsageGroup, group UsageGroup) {
+	key := usageGroupKey(group)
+	existing, ok := groups[key]
+	if !ok {
+		groups[key] = group
+		return
+	}
+	mergeUsageReportSummary(&existing.UsageSummary, group.UsageSummary)
+	if existing.ID == "" {
+		existing.ID = group.ID
+	}
+	groups[key] = existing
+}

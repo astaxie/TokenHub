@@ -41,59 +41,39 @@ type RequestLogPage struct {
 	Summary    RequestLogSummary    `json:"summary"`
 }
 
-func (s *GormStore) QueryRequestLogs(query RequestLogQuery) (RequestLogPage, error) {
+func (s *GormStore) QueryRequestLogSummary(query RequestLogQuery) (RequestLogSummary, error) {
 	summaryQuery := requestLogBaseQuery(s.db, query)
-	var summaryRow struct {
-		AllCount       int64
-		OKCount        int64
-		ErrorCount     int64
-		AverageLatency float64
+	var row struct {
+		All     int64 `gorm:"column:total"`
+		OK      int64
+		Errors  int64
+		Average float64 `gorm:"column:average_latency_ms"`
 	}
-	if err := summaryQuery.Select(
-		"COUNT(*) AS all_count, " +
-			"COALESCE(SUM(CASE WHEN status_code < 400 THEN 1 ELSE 0 END), 0) AS ok_count, " +
-			"COALESCE(SUM(CASE WHEN " + operationalErrorSQL("") + " THEN 1 ELSE 0 END), 0) AS error_count, " +
-			"COALESCE(AVG(latency_ms), 0) AS average_latency",
-	).Scan(&summaryRow).Error; err != nil {
-		return RequestLogPage{}, err
+	if err := summaryQuery.Select("COUNT(*) AS total, COALESCE(SUM(CASE WHEN status_code < 400 THEN 1 ELSE 0 END), 0) AS ok, COALESCE(SUM(CASE WHEN " + operationalErrorSQL("") + " THEN 1 ELSE 0 END), 0) AS errors, COALESCE(AVG(latency_ms), 0) AS average_latency_ms").Scan(&row).Error; err != nil {
+		return RequestLogSummary{}, err
 	}
+	return RequestLogSummary{All: row.All, OK: row.OK, Error: row.Errors, AverageLatencyMS: int64(math.Round(row.Average))}, nil
+}
 
-	total := summaryRow.AllCount
-	if query.Status != "" && query.Status != "all" {
-		countQuery := applyRequestLogStatus(requestLogBaseQuery(s.db, query), query.Status)
-		if err := countQuery.Count(&total).Error; err != nil {
-			return RequestLogPage{}, err
-		}
+func (s *GormStore) QueryRequestLogPage(query RequestLogQuery) (RequestLogPage, error) {
+	countQuery := applyRequestLogStatus(requestLogBaseQuery(s.db, query), query.Status)
+	var total int64
+	if err := countQuery.Count(&total).Error; err != nil {
+		return RequestLogPage{}, err
 	}
 	logs := make([]RequestLog, 0, query.PageSize)
 	offset := (query.Page - 1) * query.PageSize
-	pageQuery := applyRequestLogStatus(requestLogBaseQuery(s.db, query), query.Status)
-	if err := pageQuery.Order("created_at DESC, id DESC").Limit(query.PageSize).Offset(offset).Find(&logs).Error; err != nil {
+	if err := applyRequestLogStatus(requestLogBaseQuery(s.db, query), query.Status).Order("created_at DESC, id DESC").Limit(query.PageSize).Offset(offset).Find(&logs).Error; err != nil {
 		return RequestLogPage{}, err
 	}
 	if err := s.enrichRequestLogPageWithUsage(logs); err != nil {
 		return RequestLogPage{}, err
 	}
-
-	totalPages := 0
+	pages := 0
 	if total > 0 {
-		totalPages = int((total + int64(query.PageSize) - 1) / int64(query.PageSize))
+		pages = int((total + int64(query.PageSize) - 1) / int64(query.PageSize))
 	}
-	return RequestLogPage{
-		Data: logs,
-		Pagination: RequestLogPagination{
-			Page:       query.Page,
-			PageSize:   query.PageSize,
-			Total:      total,
-			TotalPages: totalPages,
-		},
-		Summary: RequestLogSummary{
-			All:              summaryRow.AllCount,
-			OK:               summaryRow.OKCount,
-			Error:            summaryRow.ErrorCount,
-			AverageLatencyMS: int64(math.Round(summaryRow.AverageLatency)),
-		},
-	}, nil
+	return RequestLogPage{Data: logs, Pagination: RequestLogPagination{Page: query.Page, PageSize: query.PageSize, Total: total, TotalPages: pages}}, nil
 }
 
 func requestLogBaseQuery(db *gorm.DB, query RequestLogQuery) *gorm.DB {

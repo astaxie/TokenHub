@@ -3,7 +3,7 @@ import { Activity, AlertCircle, Check, Copy, Gauge, Search, ShieldCheck } from "
 import { useEffect, useMemo, useState } from "react";
 import { canViewAdminAudit } from "../core/navigation";
 import { type AdminUser, type ApiContext, type AppData, type RequestDetail, type RequestLogPage, type RequestLogPagination, type RequestLogSummary, type RequestPayloadLog } from "../core/types";
-import { auditRequestPagePath, auditRequestTimeRangeParameters, type AuditRequestStatus, type AuditRequestTimeRange } from "../domain/audit-request-page";
+import { auditRequestPagePath, auditRequestSummaryPath, auditRequestTimeRangeParameters, type AuditRequestStatus, type AuditRequestTimeRange } from "../domain/audit-request-page";
 import { copyText } from "../domain/clipboard";
 import { apiKeyAuditLabel, projectName, providerAttemptLabel, providerAuditLabel, providerResourceAuditLabel } from "../domain/entities";
 import { compactNumber, formatMoney, formatNumber, formatTime } from "../domain/formatting";
@@ -17,7 +17,7 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
   const [activeAuditTab, setActiveAuditTab] = useState<"requests" | "admin">("requests");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<AuditRequestStatus>("all");
-  const [timeRange, setTimeRange] = useState<AuditRequestTimeRange>("all");
+  const [timeRange, setTimeRange] = useState<AuditRequestTimeRange>("24h");
   const [modelFilter, setModelFilter] = useState("");
   const [requestLogs, setRequestLogs] = useState<RequestLogPage["data"]>([]);
   const [requestPage, setRequestPage] = useState(1);
@@ -50,7 +50,6 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
     setRequestListError("");
     setRequestLogs([]);
     setRequestPagination(emptyRequestLogPagination(requestPage, requestPageSize));
-    setRequestSummary(emptyRequestLogSummary());
     const timeout = window.setTimeout(() => {
 	  const requestTimeRange = auditRequestTimeRangeParameters(timeRange, new Date());
       adminFetch(api, auditRequestPagePath({
@@ -68,7 +67,11 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
         .then((payload) => {
           setRequestLogs(payload.data ?? []);
           setRequestPagination(payload.pagination);
-          setRequestSummary(payload.summary);
+          // Kept from the previous implementation for reference only: totals now
+          // come from /api/admin/audit/requests/summary so paging stops
+          // recomputing the whole range, and this response reports an always
+          // empty summary. Do not restore this line.
+          // setRequestSummary(payload.summary);
           const lastPage = Math.max(1, payload.pagination.total_pages);
           if (requestPage > lastPage) setRequestPage(lastPage);
         })
@@ -85,6 +88,29 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
       controller.abort();
     };
   }, [activeAuditTab, api, modelFilter, query, requestPage, requestPageSize, statusFilter, timeRange]);
+
+  useEffect(() => {
+    if (activeAuditTab !== "requests") return;
+    setRequestSummary(emptyRequestLogSummary());
+    const controller = new AbortController();
+    const requestTimeRange = auditRequestTimeRangeParameters(timeRange, new Date());
+    adminFetch(api, auditRequestSummaryPath({
+      status: statusFilter,
+      query,
+      model: modelFilter,
+      ...requestTimeRange,
+    }), { signal: controller.signal })
+      .then(async (resp) => {
+        if (!resp.ok) throw new Error(`request log summary ${resp.status}`);
+        return (await resp.json()) as RequestLogSummary;
+      })
+      .then((summary) => setRequestSummary(summary))
+      .catch((err) => {
+        if (controller.signal.aborted || isAuthExpiredError(err)) return;
+        setRequestSummary(emptyRequestLogSummary());
+      });
+    return () => controller.abort();
+  }, [activeAuditTab, api, modelFilter, query, statusFilter, timeRange]);
 
   const requestLogPagination = useMemo<PaginationState>(() => {
     const pageCount = Math.max(1, requestPagination.total_pages);

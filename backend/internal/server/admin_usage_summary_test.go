@@ -364,6 +364,10 @@ func (failingUsageSummaryStore) QueryUsageSummary(context.Context, UsageSummaryQ
 	return UsageSummary{}, errors.New("forced usage summary failure")
 }
 
+func (failingUsageSummaryStore) QueryUsageSummaryWithRollup(context.Context, UsageSummaryQuery, string) (UsageSummary, error) {
+	return UsageSummary{}, errors.New("forced usage summary failure")
+}
+
 func createUsageSummaryUser(t *testing.T, store *GormStore, user AdminUser) AdminUser {
 	t.Helper()
 	user.Username = user.ID

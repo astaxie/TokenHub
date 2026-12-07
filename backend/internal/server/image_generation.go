@@ -654,6 +654,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			return err
 		}
 	}
+	if s.usageRollup != nil {
+		if err := s.usageRollup.Shutdown(ctx); err != nil {
+			return err
+		}
+	}
 	if s.pluginBackgroundRunner != nil {
 		if err := s.pluginBackgroundRunner.Shutdown(ctx); err != nil {
 			return err

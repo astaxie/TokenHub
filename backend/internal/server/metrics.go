@@ -94,6 +94,12 @@ type GatewayMetrics struct {
 	// interruptions counts streams that failed after the first byte was written.
 	// The error_code label distinguishes upstream failures from client disconnects.
 	interruptions *prometheus.CounterVec
+	// usageRollupBacklog is the number of local days whose usage rollup is not
+	// published yet; reads fall back to detail rows while it is non-zero.
+	usageRollupBacklog prometheus.Gauge
+	// usageRollupDrift counts published days whose buckets disagreed with their
+	// detail rows, which means the day was invalidated and republished.
+	usageRollupDrift prometheus.Counter
 }
 
 const (
@@ -283,11 +289,38 @@ func NewGatewayMetrics(projectLabel bool) *GatewayMetrics {
 		Help:      "Streamed requests that failed after the first byte was written. error_code is the final classified error code: HTTP-level upstream failures keep their code, confirmed caller cancellations use request_cancelled, and other transport-level failures collapse to internal_error.",
 	}, withProject("model", "provider_type", "provider_id", "error_code"))
 
-	m.registry.MustRegister(m.requests, m.duration, m.inFlight, m.tokens, m.cost, m.rateLimitHits, m.traceCompletions, m.traceSpans, m.routeAttempts, m.attemptDuration, m.routedRequests, m.overhead, m.responseQueueDepth, m.responseQueueWait, m.responseExecution, m.responseJobs, m.responseRecoveries, m.timeToFirstByte, m.interruptions)
+	m.usageRollupBacklog = prometheus.NewGauge(prometheus.GaugeOpts{
+		Namespace: metricsNamespace,
+		Subsystem: metricsSubsystem,
+		Name:      "usage_rollup_backlog_days",
+		Help:      "Local days whose usage rollup is not published yet. Reads fall back to detail rows while this is non-zero.",
+	})
+	m.usageRollupDrift = prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: metricsNamespace,
+		Subsystem: metricsSubsystem,
+		Name:      "usage_rollup_drift_total",
+		Help:      "Published usage rollup days whose buckets disagreed with their detail rows and had to be republished.",
+	})
+
+	m.registry.MustRegister(m.requests, m.duration, m.inFlight, m.tokens, m.cost, m.rateLimitHits, m.traceCompletions, m.traceSpans, m.routeAttempts, m.attemptDuration, m.routedRequests, m.overhead, m.responseQueueDepth, m.responseQueueWait, m.responseExecution, m.responseJobs, m.responseRecoveries, m.timeToFirstByte, m.interruptions, m.usageRollupBacklog, m.usageRollupDrift)
 	// Process and Go runtime metrics are what an operator reaches for first when the
 	// gateway itself is the suspect, and they cost nothing to collect.
 	m.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
+}
+
+func (m *GatewayMetrics) SetUsageRollupBacklogDays(days int64) {
+	if m == nil {
+		return
+	}
+	m.usageRollupBacklog.Set(float64(maxInt64(days, 0)))
+}
+
+func (m *GatewayMetrics) ObserveUsageRollupDrift() {
+	if m == nil {
+		return
+	}
+	m.usageRollupDrift.Inc()
 }
 
 func (m *GatewayMetrics) SetResponseQueueDepth(depth int64) {

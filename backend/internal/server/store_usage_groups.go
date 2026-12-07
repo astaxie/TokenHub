@@ -12,10 +12,13 @@ import (
 // UsageGroup contains aggregate metrics and only the attribution fields needed
 // to resolve a dimension. It never carries request payloads or individual rows.
 type UsageGroup struct {
-	ID               string
-	ProjectID        string
-	APIKeyID         string
-	AttributedUserID string
+	ID                 string
+	ProjectID          string
+	APIKeyID           string
+	AttributedUserID   string
+	ModelName          string
+	ProviderID         string
+	ProviderResourceID string
 	UsageSummary
 }
 
@@ -28,40 +31,54 @@ const usageGroupMetrics = "COUNT(*) AS usage_record_count, " +
 	"COALESCE(SUM(input_tokens), 0) AS input_tokens, " +
 	"COALESCE(SUM(cached_input_tokens), 0) AS cached_input_tokens, " +
 	"COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens, " +
+	"COALESCE(SUM(cache_write5m_tokens), 0) AS cache_write5m_tokens, " +
+	"COALESCE(SUM(cache_write1h_tokens), 0) AS cache_write1h_tokens, " +
+	"COALESCE(SUM(input_audio_tokens), 0) AS input_audio_tokens, " +
 	"COALESCE(SUM(output_tokens), 0) AS output_tokens, " +
 	"COALESCE(SUM(reasoning_tokens), 0) AS reasoning_tokens, " +
+	"COALESCE(SUM(output_audio_tokens), 0) AS output_audio_tokens, " +
+	"COALESCE(SUM(accepted_prediction_tokens), 0) AS accepted_prediction_tokens, " +
+	"COALESCE(SUM(rejected_prediction_tokens), 0) AS rejected_prediction_tokens, " +
 	"COALESCE(SUM(total_tokens), 0) AS total_tokens, " +
-	"COALESCE(SUM(cost_usd), 0) AS estimated_cost_usd"
+	"COALESCE(SUM(input_cost_usd), 0) AS input_cost_usd, " +
+	"COALESCE(SUM(cache_read_cost_usd), 0) AS cache_read_cost_usd, " +
+	"COALESCE(SUM(cache_write_cost_usd), 0) AS cache_write_cost_usd, " +
+	"COALESCE(SUM(output_cost_usd), 0) AS output_cost_usd, " +
+	"COALESCE(SUM(cost_usd), 0) AS estimated_cost_usd, " +
+	"COALESCE(SUM(provider_cost_usd), 0) AS provider_cost_usd"
 
 // StreamUsageGroups aggregates each requested dimension in SQL. Streaming the
 // grouped rows also bounds temporary memory when attribution has many values.
 func (s *GormStore) StreamUsageGroups(ctx context.Context, scope UsageSummaryScope, dimensions []string, visit func(string, UsageGroup)) error {
-	read := func(tx *gorm.DB) error {
-		snapshot := *s
-		snapshot.analyticsDB = tx
-		if s.dbDriver == "sqlite" && scope.CreatedAtFrom.IsZero() && scope.CreatedAtBefore.IsZero() {
-			progress, err := snapshot.overviewProgress(ctx)
-			if err != nil {
-				return err
-			}
-			if progress.useRaw {
-				if _, err := snapshot.querySQLiteOverviewRawSummary(ctx, UsageSummaryQuery{UsageRecords: scope}); err != nil {
-					return err
-				}
-			}
+	return s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
+		return s.streamUsageGroupsOnDB(ctx, tx, scope, dimensions, visit)
+	})
+}
+
+func (s *GormStore) streamUsageGroupsOnDB(ctx context.Context, db *gorm.DB, scope UsageSummaryScope, dimensions []string, visit func(string, UsageGroup)) error {
+	snapshot := *s
+	snapshot.analyticsDB = db
+	if s.dbDriver == "sqlite" && scope.CreatedAtFrom.IsZero() && scope.CreatedAtBefore.IsZero() {
+		progress, err := snapshot.overviewProgress(ctx)
+		if err != nil {
+			return err
 		}
-		for _, dimension := range dimensions {
-			query, err := snapshot.usageGroupQuery(ctx, scope, dimension)
-			if err != nil {
-				return err
-			}
-			if err := snapshot.streamUsageGroupRows(ctx, query, func(group UsageGroup) { visit(dimension, group) }); err != nil {
+		if progress.useRaw {
+			if _, err := snapshot.querySQLiteOverviewRawSummary(ctx, UsageSummaryQuery{UsageRecords: scope}); err != nil {
 				return err
 			}
 		}
-		return ctx.Err()
 	}
-	return s.withAnalyticsReadSnapshot(ctx, read)
+	for _, dimension := range dimensions {
+		query, err := snapshot.usageGroupQuery(ctx, scope, dimension)
+		if err != nil {
+			return err
+		}
+		if err := snapshot.streamUsageGroupRows(ctx, query, func(group UsageGroup) { visit(dimension, group) }); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }
 
 func (s *GormStore) usageGroupQuery(ctx context.Context, scope UsageSummaryScope, dimension string) (*gorm.DB, error) {
@@ -75,8 +92,19 @@ func (s *GormStore) usageGroupQuery(ctx context.Context, scope UsageSummaryScope
 		return nil, fmt.Errorf("unsupported usage dimension %q", dimension)
 	}
 	selection := column + " AS id"
-	if dimension == "members" {
+	switch dimension {
+	case "projects":
+		selection += ", project_id"
+	case "models":
+		selection += ", model_name"
+	case "providers":
+		selection += ", provider_id"
+	case "provider_resources":
+		selection += ", provider_resource_id"
+	case "members":
 		selection = column
+	case "api_keys":
+		selection += ", api_key_id"
 	}
 	base := s.analyticsDB.WithContext(ctx).Model(&UsageRecord{})
 	metrics := usageGroupMetrics
@@ -127,7 +155,11 @@ func (s *GormStore) streamUsageGroupRows(ctx context.Context, query *gorm.DB, vi
 }
 
 func (s *GormStore) usageTimeseriesQuery(ctx context.Context, scope UsageSummaryScope) (*gorm.DB, error) {
-	query, err := applyUsageSummaryScope(s.analyticsDB.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, scope)
+	return s.usageTimeseriesQueryOnDB(ctx, s.analyticsDB, scope)
+}
+
+func (s *GormStore) usageTimeseriesQueryOnDB(ctx context.Context, db *gorm.DB, scope UsageSummaryScope) (*gorm.DB, error) {
+	query, err := applyUsageSummaryScope(db.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, scope)
 	if err != nil {
 		return nil, err
 	}

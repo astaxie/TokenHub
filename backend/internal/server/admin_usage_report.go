@@ -50,7 +50,7 @@ func (s *Server) usageReportForUser(ctx context.Context, user AdminUser, selecte
 	query.UsageRecords.CreatedAtFrom, query.RequestLogs.CreatedAtFrom = start.UTC(), start.UTC()
 	query.UsageRecords.CreatedAtBefore, query.RequestLogs.CreatedAtBefore = now.UTC(), now.UTC()
 	aggregate := s.newUsageReportAggregate(user, selectedRange, now, location)
-	if err := s.store.StreamUsageReportRecords(ctx, query, aggregate.addUsage, aggregate.addRequest); err != nil {
+	if err := s.store.StreamUsageReportWithRollup(ctx, query, timezone, aggregate.granularity, aggregate.addRollup, aggregate.addRequestRollup, aggregate.addUsage, aggregate.addRequest); err != nil {
 		return nil, err
 	}
 	if selectedRange == "all" {
