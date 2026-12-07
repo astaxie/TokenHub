@@ -432,8 +432,21 @@ func anthropicSystemText(value any) (string, error) {
 		parts := make([]string, 0, len(typed))
 		for _, item := range typed {
 			block, ok := item.(map[string]any)
-			if !ok || block["type"] != "text" {
-				return "", NewHTTPError(http.StatusBadRequest, "unsupported_content_block", "OpenAI-compatible routes support only text system blocks")
+			if !ok {
+				return "", NewHTTPError(http.StatusBadRequest, "invalid_content_block", "system content blocks must be objects")
+			}
+			blockType, _ := block["type"].(string)
+			if blockType != "text" {
+				// Same reasoning as anthropicToolResultContent: an OpenAI wire
+				// format has no representation for this block, and rejecting the
+				// whole request strands the conversation because the block stays in
+				// history. Claude Code's memory hooks inject non-text system blocks
+				// after context compaction, so degrade them to text instead.
+				//
+				// Rejected before degradation:
+				// return "", NewHTTPError(http.StatusBadRequest, "unsupported_content_block", "OpenAI-compatible routes support only text system blocks")
+				parts = append(parts, fmt.Sprintf("[%s block omitted: this route supports text system blocks only]", blockType))
+				continue
 			}
 			text, ok := block["text"].(string)
 			if !ok {

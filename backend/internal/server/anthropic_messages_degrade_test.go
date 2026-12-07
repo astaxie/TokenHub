@@ -97,3 +97,63 @@ func TestAnthropicMessagesDegradesUnrepresentableBlocksForOpenAI(t *testing.T) {
 		t.Fatalf("degraded payload must not forward the original document bytes: %s", encoded)
 	}
 }
+
+func TestAnthropicMessagesDegradesNonTextSystemBlocksForOpenAI(t *testing.T) {
+	// Claude Code's memory hooks inject non-text system blocks after context
+	// compaction. A 400 here rejects the whole turn and, because the block stays
+	// in the conversation, every later turn fails at the same place too.
+	var mu sync.Mutex
+	var upstreamRequests []map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		decoder := json.NewDecoder(r.Body)
+		decoder.UseNumber()
+		if err := decoder.Decode(&payload); err != nil {
+			t.Errorf("decode upstream request: %v", err)
+			return
+		}
+		mu.Lock()
+		upstreamRequests = append(upstreamRequests, payload)
+		mu.Unlock()
+		w.Header().Set("content-type", "application/json")
+		_, _ = io.WriteString(w, `{
+			"id":"chatcmpl_system",
+			"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],
+			"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}
+		}`)
+	}))
+	defer upstream.Close()
+
+	handler, _, secret := newAnthropicGateway(t, upstream.URL, ProviderOpenAICompatible)
+	resp := doAnthropicRequest(t, handler, "/v1/messages", map[string]any{
+		"model":      "claude-tokenhub-test",
+		"max_tokens": 1024,
+		"system": []any{
+			map[string]any{"type": "text", "text": "You are a helpful assistant."},
+			map[string]any{"type": "document", "source": map[string]any{"type": "text", "data": "JVBERi0xLjQKJcOkw7zDtsOfCg"}},
+		},
+		"messages": []any{
+			map[string]any{"role": "user", "content": "hello"},
+		},
+	}, "Bearer "+secret, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(upstreamRequests) != 1 {
+		t.Fatalf("expected one upstream request, got %d", len(upstreamRequests))
+	}
+	messages, _ := upstreamRequests[0]["messages"].([]any)
+	if len(messages) == 0 {
+		t.Fatalf("expected a system message upstream, got %#v", messages)
+	}
+	systemMessage, _ := messages[0].(map[string]any)
+	systemContent, _ := systemMessage["content"].(string)
+	if !strings.Contains(systemContent, "You are a helpful assistant.") {
+		t.Fatalf("expected the text system block to survive, got %q", systemContent)
+	}
+	if !strings.Contains(systemContent, "document block omitted") {
+		t.Fatalf("expected an omission marker for the non-text block, got %q", systemContent)
+	}
+}
