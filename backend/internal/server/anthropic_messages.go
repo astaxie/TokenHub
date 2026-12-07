@@ -580,11 +580,20 @@ func anthropicUserMessageToOpenAI(blocks []map[string]any) ([]ChatMessage, error
 				ToolCallID: toolUseID,
 			})
 		default:
-			return nil, NewHTTPError(
-				http.StatusBadRequest,
-				"unsupported_content_block",
-				fmt.Sprintf("OpenAI-compatible routes do not support user content block type %q", blockType),
-			)
+			// Same reasoning as anthropicToolResultContent: an unrepresentable
+			// block degrades to text so the conversation keeps working, because a
+			// rejected request would stay rejected for every later turn too.
+			//
+			// Rejected before degradation:
+			// return nil, NewHTTPError(
+			// 	http.StatusBadRequest,
+			// 	"unsupported_content_block",
+			// 	fmt.Sprintf("OpenAI-compatible routes do not support user content block type %q", blockType),
+			// )
+			contentBlocks = append(contentBlocks, map[string]any{
+				"type": "text",
+				"text": fmt.Sprintf("[%s block omitted: this route supports text and image content only]", blockType),
+			})
 		}
 	}
 	if content := openAIContentFromParts(contentBlocks); content != nil {
@@ -662,7 +671,19 @@ func anthropicToolResultContent(content any) (any, error) {
 	for _, block := range blocks {
 		blockType, _ := block["type"].(string)
 		if blockType != "text" && blockType != "image" {
-			return nil, NewHTTPError(http.StatusBadRequest, "unsupported_tool_result", "OpenAI-compatible routes support text and image tool results")
+			// An OpenAI-compatible upstream has no wire representation for this
+			// block. Claude Code returns a document block for a PDF read, and
+			// rejecting the request would strand the conversation: the block stays
+			// in history, so every later turn fails at the same place. Degrade it
+			// to text the model can reason about instead.
+			//
+			// Rejected before degradation:
+			// return nil, NewHTTPError(http.StatusBadRequest, "unsupported_tool_result", "OpenAI-compatible routes support text and image tool results")
+			parts = append(parts, map[string]any{
+				"type": "text",
+				"text": fmt.Sprintf("[%s block omitted: this route supports text and image tool results only]", blockType),
+			})
+			continue
 		}
 		part, err := anthropicBlockToOpenAIContentPart(block)
 		if err != nil {
