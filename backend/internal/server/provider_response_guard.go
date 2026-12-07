@@ -117,6 +117,7 @@ type providerSSEBody struct {
 	status      int
 	disposition ProviderErrorDisposition
 	started     bool
+	event       bool
 	pending     []byte
 	err         error
 }
@@ -161,16 +162,20 @@ func (r *providerSSEBody) Read(p []byte) (int, error) {
 			if r.started {
 				r.pending = line
 			}
-			continue
-		}
-		if !providerSSEField(field) {
+		} else if !providerSSEField(field) {
 			if !r.started && (err == nil || err == io.EOF) {
 				r.err = unexpectedProviderResponse(r.provider(), field, r.disposition, r.status)
 			}
-			continue
+		} else {
+			r.started = true
+			// A comment is not an event; a stream of only comments is still empty.
+			r.event = r.event || field[0] != ':'
+			r.pending = r.patterns.redact(line)
 		}
-		r.started = true
-		r.pending = r.patterns.redact(line)
+		// An empty, blank-only or comment-only 2xx body is not a completion.
+		if r.err == io.EOF && !r.event {
+			r.err = unexpectedProviderResponse(r.provider(), nil, r.disposition, r.status)
+		}
 	}
 	n := copy(p, r.pending)
 	r.pending = r.pending[n:]

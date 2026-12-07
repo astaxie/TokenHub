@@ -583,7 +583,7 @@ func TestCopyOpenAIStreamWithholdsBytesOfAnOversizedEvent(t *testing.T) {
 func TestSSEDecoderDoesNotAccumulateBlankLineHeartbeats(t *testing.T) {
 	// A stream of bare separators carries no fields. Holding them back would
 	// charge them all against one event budget and eventually fail the stream.
-	stream := ": heartbeat\n" + strings.Repeat("\n", 4*(maxSSEEventBytes/3))
+	stream := ": heartbeat\n" + strings.Repeat("\n", 4*(maxSSEEventBytes/3)) + "data: [DONE]\n\n"
 	var output strings.Builder
 
 	if _, err := copyOpenAIStreamAndUsage(&output, strings.NewReader(stream)); err != nil {
@@ -791,7 +791,7 @@ func (w *observingWriter) Write(data []byte) (int, error) {
 func TestCopyOpenAIStreamDoesNotChargeCommentHeartbeatsToOneEvent(t *testing.T) {
 	// A comment opens no frame, so a keepalive-only stream must never accumulate
 	// toward the per-event limit.
-	stream := heartbeatOnlyStream(3 * (maxSSEEventBytes / len(": ping\n")))
+	stream := heartbeatOnlyStream(3*(maxSSEEventBytes/len(": ping\n"))) + "data: [DONE]\n\n"
 	var output strings.Builder
 
 	if _, err := copyOpenAIStreamAndUsage(&output, strings.NewReader(stream)); err != nil {
@@ -950,21 +950,15 @@ func TestCopyNativeAnthropicStreamEOFBeforeMessageStopFails(t *testing.T) {
 	}
 }
 
-// An empty body is a confirmed empty success: the handler commits it and the
-// stream must not be reported as truncated.
-func TestCopyNativeAnthropicStreamEmptyBodyStaysEmptySuccess(t *testing.T) {
-	var output strings.Builder
-	if _, err := copyNativeAnthropicStream(&output, strings.NewReader(""), "gateway-model"); err != nil {
-		t.Fatalf("an empty body is a confirmed empty success, got %v", err)
-	}
-}
-
-// Heartbeats alone deliver no semantic event, so a keepalive-only stream that
-// closes cleanly is not a truncated stream.
-func TestCopyNativeAnthropicStreamHeartbeatOnlyStaysSuccess(t *testing.T) {
-	var output strings.Builder
-	if _, err := copyNativeAnthropicStream(&output, strings.NewReader(heartbeatOnlyStream(3)), "gateway-model"); err != nil {
-		t.Fatalf("heartbeats only are not a truncated stream: %v", err)
+// A 2xx stream that closes without a single event is not a completion, whether
+// it is empty or carries only keepalives.
+func TestCopyNativeAnthropicStreamRejectsStreamsWithoutEvents(t *testing.T) {
+	for _, stream := range []string{"", "\n\n", heartbeatOnlyStream(3)} {
+		var output strings.Builder
+		_, err := copyNativeAnthropicStream(&output, strings.NewReader(stream), "gateway-model")
+		if status, _ := statusAndCode(err); status != http.StatusBadGateway {
+			t.Fatalf("stream %q without events was accepted: %v", stream, err)
+		}
 	}
 }
 
