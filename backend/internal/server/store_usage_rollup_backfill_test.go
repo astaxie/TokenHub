@@ -61,7 +61,11 @@ func TestUsageRollupBacklogFillsNewestMissingDayFirst(t *testing.T) {
 
 func TestUsageRollupBacklogValidatesBeforePublishing(t *testing.T) {
 	store := NewMemoryStoreWithConfig(Config{})
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	}()
 	store.usageRollupEnabled = true
 	ctx := context.Background()
 	cutoff := time.Now().UTC().Truncate(24 * time.Hour)
