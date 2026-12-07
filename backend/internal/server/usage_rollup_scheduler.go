@@ -170,7 +170,7 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 	published := 0
 	stalled := ""
 	for {
-		done, err := store.runUsageRollupBacklog(budgetCtx, timezone, target, usageRollupStartupCatchUpBatch)
+		done, err := store.runUsageRollupBacklog(budgetCtx, timezone, target.AddDate(0, 0, 1), usageRollupStartupCatchUpBatch)
 		if err != nil {
 			if budgetCtx.Err() == nil {
 				log.Printf("[tokenhub] usage rollup startup catch-up failed timezone=%s: %v", timezone, err)
@@ -184,7 +184,7 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 		// Guard against a step that reports work but publishes nothing: without
 		// this the drain spins until the budget runs out, which is how a stale
 		// cluster task marker used to burn five minutes of writes on every boot.
-		remaining, probeErr := store.missingUsageRollupDays(budgetCtx, timezone, target, usageRollupStartupWarnLimit)
+		remaining, probeErr := store.missingUsageRollupDays(budgetCtx, timezone, target.AddDate(0, 0, 1), usageRollupStartupWarnLimit)
 		if probeErr != nil {
 			break
 		}
@@ -202,7 +202,7 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 		log.Printf("[tokenhub] usage rollup startup catch-up published %d day(s) in %s timezone=%s",
 			published, time.Since(started).Round(time.Millisecond), timezone)
 	}
-	missing, err := store.missingUsageRollupDays(context.WithoutCancel(ctx), timezone, target, usageRollupStartupWarnLimit)
+	missing, err := store.missingUsageRollupDays(context.WithoutCancel(ctx), timezone, target.AddDate(0, 0, 1), usageRollupStartupWarnLimit)
 	if err != nil {
 		log.Printf("[tokenhub] usage rollup startup check failed timezone=%s: %v", timezone, err)
 		return
@@ -250,9 +250,8 @@ func (s *Server) runUsageRollup(ctx context.Context, now time.Time) error {
 		log.Printf("[tokenhub] usage rollup validation mismatch day=%s timezone=%s mismatches=%d first=%+v",
 			target.Format("2006-01-02"), timezone, len(mismatches), mismatches[0])
 		s.metrics.ObserveUsageRollupDrift()
-		// Late commits into a closed day are the known V1 gap. Invalidate the
-		// bucket so reads fall back to detail rows instead of serving stale
-		// numbers, and let the next tick republish it.
+		// Invalidate unexpected drift so reads fall back to detail rows until
+		// the backlog below republishes the affected day.
 		from, before, boundsErr := rollupDayBounds(target, timezone)
 		if boundsErr != nil {
 			return boundsErr
@@ -261,7 +260,7 @@ func (s *Server) runUsageRollup(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	backfilled, err := store.runUsageRollupBacklog(ctx, timezone, target, usageRollupBackfillBatchPerTick)
+	backfilled, err := store.runUsageRollupBacklog(ctx, timezone, target.AddDate(0, 0, 1), usageRollupBackfillBatchPerTick)
 	if err != nil {
 		return err
 	}
@@ -270,7 +269,7 @@ func (s *Server) runUsageRollup(ctx context.Context, now time.Time) error {
 	}
 	// Report the remaining backlog so an operator can see the backfill progressing
 	// instead of inferring it from log lines.
-	if remaining, probeErr := store.missingUsageRollupDays(ctx, timezone, target, usageRollupBacklogProbeLimit); probeErr == nil {
+	if remaining, probeErr := store.missingUsageRollupDays(ctx, timezone, target.AddDate(0, 0, 1), usageRollupBacklogProbeLimit); probeErr == nil {
 		s.metrics.SetUsageRollupBacklogDays(int64(len(remaining)))
 	}
 	return nil

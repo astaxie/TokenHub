@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 )
 
-func registerRequestRollupInvalidation(db *gorm.DB) error {
-	return db.Callback().Create().After("gorm:create").Before("gorm:commit_or_rollback_transaction").Register("tokenhub:invalidate_request_rollups", func(tx *gorm.DB) {
-		if tx.Error != nil || tx.Statement.Schema == nil || tx.Statement.Schema.Table != "request_logs" {
+func registerRollupInvalidation(db *gorm.DB) error {
+	return db.Callback().Create().After("gorm:create").Before("gorm:commit_or_rollback_transaction").Register("tokenhub:invalidate_rollups", func(tx *gorm.DB) {
+		if tx.Error != nil || tx.Statement.Schema == nil || (tx.Statement.Schema.Table != "request_logs" && tx.Statement.Schema.Table != "usage_records") {
 			return
 		}
 		field := tx.Statement.Schema.LookUpField("CreatedAt")
@@ -30,7 +30,7 @@ func registerRequestRollupInvalidation(db *gorm.DB) error {
 			if !ok || at.IsZero() {
 				continue
 			}
-			if err := invalidateRequestRollupAt(tx.Session(&gorm.Session{NewDB: true}), at); err != nil {
+			if err := invalidateRollupAt(tx.Session(&gorm.Session{NewDB: true}), at); err != nil {
 				_ = tx.AddError(err)
 				return
 			}
@@ -38,11 +38,11 @@ func registerRequestRollupInvalidation(db *gorm.DB) error {
 	})
 }
 
-func invalidateRequestRollupAt(tx *gorm.DB, at time.Time) error {
+func invalidateRollupAt(tx *gorm.DB, at time.Time) error {
 	var candidates []usageRollupDay
 	if err := tx.Model(&usageRollupDay{}).
-		Where("status = ? AND bucket_day >= ? AND bucket_day <= ? AND updated_at >= ?", "ready",
-			at.UTC().AddDate(0, 0, -1).Format(bucketDayLayout), at.UTC().AddDate(0, 0, 1).Format(bucketDayLayout), at).
+		Where("status = ? AND bucket_day >= ? AND bucket_day <= ?", "ready",
+			at.UTC().AddDate(0, 0, -1).Format(bucketDayLayout), at.UTC().AddDate(0, 0, 1).Format(bucketDayLayout)).
 		Find(&candidates).Error; err != nil {
 		return err
 	}

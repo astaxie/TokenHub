@@ -139,8 +139,8 @@ func TestValidateUsageRollupDayReportsDrift(t *testing.T) {
 	if len(mismatches) != 0 {
 		t.Fatalf("mismatches after recompute = %+v, want none", mismatches)
 	}
-	// A late write to a closed day is exactly the drift the validation must catch.
-	if err := store.db.Create(&UsageRecord{ID: "late", ProjectID: "project-a", InputTokens: 5, TotalTokens: 5, CreatedAt: day.Add(10 * time.Hour)}).Error; err != nil {
+	// Simulate an out-of-band write that bypasses the transactional invalidation hook.
+	if err := store.db.Exec("INSERT INTO usage_records (id, project_id, input_tokens, total_tokens, created_at) VALUES (?, ?, ?, ?, ?)", "late", "project-a", 5, 5, day.Add(10*time.Hour)).Error; err != nil {
 		t.Fatal(err)
 	}
 	mismatches, err = store.ValidateUsageRollupDay(ctx, day, timezone)
@@ -185,9 +185,8 @@ func TestValidateUsageRollupDayReportsRequestDrift(t *testing.T) {
 	if len(mismatches) != 0 {
 		t.Fatalf("mismatches after recompute = %+v, want none", mismatches)
 	}
-	// A late request log moves the day's request totals without touching the
-	// usage metrics, so only the request rollup may drift.
-	if err := store.db.Create(&RequestLog{ID: "late", RequestID: "late", CommitSequence: 4, ProjectID: "project-a", StatusCode: 200, LatencyMS: 5, CreatedAt: day.Add(12 * time.Hour)}).Error; err != nil {
+	// Simulate an out-of-band request write, bypassing the transactional hook.
+	if err := store.db.Exec("INSERT INTO request_logs (id, request_id, commit_sequence, project_id, status_code, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", "late", "late", 4, "project-a", 200, 5, day.Add(12*time.Hour)).Error; err != nil {
 		t.Fatal(err)
 	}
 	mismatches, err = store.ValidateUsageRollupDay(ctx, day, timezone)
@@ -333,8 +332,8 @@ func TestUsageRollupStartupCatchUpPublishesHistoryInOneBoot(t *testing.T) {
 	if err := store.db.Model(&usageRollupDay{}).Where("timezone = ? AND status = ?", "UTC", "ready").Count(&published).Error; err != nil {
 		t.Fatal(err)
 	}
-	if published != int64(len(days)) {
-		t.Fatalf("published days = %d, want %d", published, len(days))
+	if published != int64(len(days)+1) {
+		t.Fatalf("published days = %d, want %d including yesterday", published, len(days)+1)
 	}
 }
 
@@ -441,8 +440,8 @@ func TestUsageRollupStartupCatchUpIgnoresStaleTaskMarkers(t *testing.T) {
 	if err := store.db.Model(&usageRollupDay{}).Where("timezone = ? AND status = ?", timezone, "ready").Count(&published).Error; err != nil {
 		t.Fatal(err)
 	}
-	if published != int64(len(days)) {
-		t.Fatalf("published days = %d, want %d", published, len(days))
+	if published != int64(len(days)+1) {
+		t.Fatalf("published days = %d, want %d including yesterday", published, len(days)+1)
 	}
 }
 

@@ -8,6 +8,83 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestUsageRollupLateInsertFallsBackAndBackfills(t *testing.T) {
+	store := NewMemoryStoreWithConfig(Config{})
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	}()
+	store.usageRollupEnabled = true
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	if err := store.db.Create(&UsageRecord{ID: "first", ProjectID: "project-a", InputTokens: 12, TotalTokens: 12, CreatedAt: day.Add(time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecomputeUsageRollupDay(t.Context(), day, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Create(&UsageRecord{ID: "late", ProjectID: "project-a", InputTokens: 5, TotalTokens: 5, CreatedAt: day.Add(2 * time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := store.db.Model(&usageRollupDay{}).Where("bucket_day = ?", day.Format(bucketDayLayout)).Pluck("status", &status).Error; err != nil || status != "pending" {
+		t.Fatalf("late usage status = %q, error = %v", status, err)
+	}
+	check := func() {
+		t.Helper()
+		groups := collectUsageGroups(t, func(visit func(string, UsageGroup)) error {
+			return store.StreamUsageGroupsWithRollup(t.Context(), UsageSummaryScope{Global: true}, "UTC", []string{"projects"}, visit)
+		})
+		if got := groups["projects"][usageGroupLookupKey(UsageGroup{ID: "project-a", ProjectID: "project-a"})].InputTokens; got != 17 {
+			t.Fatalf("usage after late write = %d, want 17", got)
+		}
+	}
+	check() // Pending day must not serve the stale published 12 tokens.
+	if n, err := store.runUsageRollupBacklog(t.Context(), "UTC", day.AddDate(0, 0, 1), 1); err != nil || n != 1 {
+		t.Fatalf("repair = (%d, %v), want (1, nil)", n, err)
+	}
+	check()
+	if mismatches, err := store.ValidateUsageRollupDay(t.Context(), day, "UTC"); err != nil || len(mismatches) != 0 {
+		t.Fatalf("repaired rollup mismatch = (%v, %v)", mismatches, err)
+	}
+}
+
+func TestUsageRollupRepairsYesterdayOnSameDay(t *testing.T) {
+	store := NewMemoryStoreWithConfig(Config{})
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	}()
+	store.usageRollupEnabled = true
+	now := time.Now().UTC()
+	today := now.Truncate(24 * time.Hour)
+	yesterday := today.AddDate(0, 0, -1)
+	if err := store.db.Create(&UsageRecord{ID: "first", ProjectID: "project-a", InputTokens: 12, TotalTokens: 12, CreatedAt: yesterday.Add(time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	server := NewWithConfig(store, Config{})
+	if err := server.runUsageRollup(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Create(&UsageRecord{ID: "late", ProjectID: "project-a", InputTokens: 5, TotalTokens: 5, CreatedAt: yesterday.Add(2 * time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := store.db.Model(&usageRollupDay{}).Where("bucket_day = ?", yesterday.Format(bucketDayLayout)).Pluck("status", &status).Error; err != nil || status != "pending" {
+		t.Fatalf("late write status = %q, error = %v", status, err)
+	}
+	if err := server.runUsageRollup(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Model(&usageRollupDay{}).Where("bucket_day = ?", yesterday.Format(bucketDayLayout)).Pluck("status", &status).Error; err != nil || status != "ready" {
+		t.Fatalf("same-day repair status = %q, error = %v", status, err)
+	}
+	if mismatches, err := store.ValidateUsageRollupDay(t.Context(), yesterday, "UTC"); err != nil || len(mismatches) != 0 {
+		t.Fatalf("repaired yesterday mismatch = (%v, %v)", mismatches, err)
+	}
+}
+
 func TestRequestRollupInvalidationUsesExactDayAndTransaction(t *testing.T) {
 	store := NewMemoryStoreWithConfig(Config{})
 	defer func() {
