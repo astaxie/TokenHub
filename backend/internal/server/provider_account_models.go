@@ -265,7 +265,8 @@ func (s *Server) filterProviderAccountRoutesByModel(modelName string, routes []R
 			continue
 		}
 		upstreamModel := firstNonEmpty(route.ProviderModel, modelName)
-		if providerResourceModelInList(upstreamModel, cachedModels) {
+		if providerResourceModelInList(upstreamModel, cachedModels) ||
+			route.Provider.Type == ProviderChatGPTSubscription && chatGPTAccountHasManualModel(route.Resource, upstreamModel) {
 			filtered = append(filtered, route)
 		}
 	}
