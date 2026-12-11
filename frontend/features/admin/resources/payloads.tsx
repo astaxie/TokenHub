@@ -15,7 +15,6 @@ import { defaultProviderTypeValue, legacyProviderAuthModeField, providerAuthMode
 import { initialModelRoutes } from "../domain/provider-model-selection";
 import { providerPluginOptionValues } from "../domain/provider-plugin-options";
 import { modelMetadataPayload } from "../domain/model-display-name";
-import { modelReasoningMetadataPayload } from "../domain/model-reasoning-metadata";
 import { defaultDisplayName } from "../domain/form-defaults";
 import { configuredPriceEntered } from "../domain/configured-pricing";
 import { providerReasoningOptions, providerReasoningOverrideFormValues } from "../domain/provider-reasoning";
@@ -282,14 +281,7 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     throw err;
   }
   Object.assign(payload, modelMetadataPayload(existingMetadata, values.display_name ?? ""));
-  const reasoningMetadata = modelReasoningMetadataPayload(payload.metadata as Record<string, string> | undefined, {
-    reasoning_supported: values.reasoning_supported,
-    reasoning_default: values.reasoning_default,
-    reasoning_effort_options: values.reasoning_effort_options,
-    reasoning_effort_default: values.reasoning_effort_default,
-    reasoning_effort_aliases: values.reasoning_effort_aliases,
-  });
-  const pricingMetadata = { ...reasoningMetadata };
+  const pricingMetadata = { ...(payload.metadata as Record<string, string> | undefined) };
   pricingMetadata.pricing_mode = values.modality === "chat" ? values.pricing_mode || existingMetadata?.pricing_mode || "custom" : "custom";
   pricingMetadata.pricing_provider_model_id = values.pricing_provider_model_id ?? existingMetadata?.pricing_provider_model_id ?? "";
   if (pricingMetadata.pricing_mode === "provider" && !pricingMetadata.pricing_provider_model_id) throw new Error(tx("请选择已确认成本的上游模型"));
@@ -300,6 +292,28 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
   }
   if (values.retrieval_pricing_confirmed !== undefined) pricingMetadata.retrieval_pricing_confirmed = values.retrieval_pricing_confirmed === "true" ? "true" : "false";
   if (values.search_unit_price_usd !== undefined) pricingMetadata.search_unit_price_usd = values.search_unit_price_usd.trim();
+  // undefined means the form never offered the field (provider import): keep the
+  // existing metadata. A blank string is an explicit clear: drop the key so
+  // modelDescription() still falls back to the family template.
+  if (values.description !== undefined) {
+    const description = values.description.trim();
+    if (description) pricingMetadata.description = description;
+    else delete pricingMetadata.description;
+  }
+  if (values.reasoning_effort_options !== undefined) {
+    const effortOptions = values.reasoning_effort_options.trim();
+    const effortDefault = (values.reasoning_effort_default ?? "").trim();
+    if (effortOptions.includes(" ")) throw new Error(tx("思考强度档位不允许空格，用逗号分隔，如 none,low,high,max"));
+    if (effortDefault && effortOptions && !effortOptions.split(",").map((item) => item.trim()).includes(effortDefault)) {
+      throw new Error(tx("默认思考强度必须是档位列表中的一项"));
+    }
+    if (effortOptions) pricingMetadata.reasoning_effort_options = effortOptions;
+    else delete pricingMetadata.reasoning_effort_options;
+    if (values.reasoning_effort_default !== undefined) {
+      if (effortDefault) pricingMetadata.reasoning_effort_default = effortDefault;
+      else delete pricingMetadata.reasoning_effort_default;
+    }
+  }
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);
   if (routes.length > 0) payload.routes = routes;
