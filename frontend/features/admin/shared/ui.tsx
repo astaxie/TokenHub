@@ -163,6 +163,33 @@ export function FieldInput({
     );
   }
   if (field.type === "select" || field.type === "multi-select") {
+    if (field.searchable) {
+      const translatedOptions = options.map((option) => ({ ...option, label: tx(option.label) }));
+      const selected = translatedOptions.find((option) => option.value === value) ?? (value ? { value, label: value } : null);
+      return (
+        <div className="field tag-select-field" data-field-key={field.key}>
+          <label htmlFor={inputName}>{tx(field.label)}</label>
+          <Select
+            className="tag-select"
+            classNamePrefix="tag-select"
+            components={{ IndicatorSeparator: HiddenSelectIndicator }}
+            filterOption={(option, input) => !input || `${option.label} ${option.value}`.toLowerCase().includes(input.toLowerCase())}
+            inputId={inputName}
+            instanceId={inputName}
+            isClearable={!field.required}
+            isDisabled={readOnly}
+            isSearchable
+            noOptionsMessage={() => tx("没有匹配的选项")}
+            onChange={(next) => { onChange(next?.value ?? ""); }}
+            openMenuOnFocus
+            options={translatedOptions}
+            placeholder={tx(field.placeholder ?? "请选择")}
+            value={selected}
+          />
+          {field.help ? <small>{tx(field.help)}</small> : null}
+        </div>
+      );
+    }
     return (
       <label className="field" data-field-key={field.key}>
         <span>{tx(field.label)}</span>
