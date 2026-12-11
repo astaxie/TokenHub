@@ -142,7 +142,6 @@ export function ProviderModelInventory({
           <strong>{tx("已引入模型与渠道成本")}</strong>
           <span>{tx("渠道成本价用于真实成本核算；选择跟随此上游模型的对外价格也会随之更新。")}</span>
           <span>{tx("保存成本会确认当前填写的价格，包括 0；未确认的零值不代表免费。")}</span>
-          <span>{tx("导入时的能力按模型名推断，语音合成、embedding 或 rerank 模型若被识别为 chat，可在此改为正确能力后再发布线路。")}</span>
         </div>
         <em>{models.length}</em>
       </div>
