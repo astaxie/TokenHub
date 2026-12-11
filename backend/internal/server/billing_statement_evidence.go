@@ -211,6 +211,9 @@ func appendTenantStatement(out *statementResult, item *statementEvidence, model 
 			if price.Modality == "audio" && t.AudioEvidence != nil && t.AudioEvidence.BillingUnit == "audio_second" {
 				charge, err = priceAudioEvidence(t.AudioEvidence, price.AudioPricePerSecond)
 			}
+			if t.TextEvidence != nil && t.TextEvidence.Unit == "character" {
+				charge, err = priceTextEvidence(t.TextEvidence, price.TextPrice, price.TextPriceQuantum, price.Currency, price.ExchangeRate)
+			}
 			if err == nil && equalStatementMoney(charge.Amount, t.LegacyUSD) && t.Status == "estimated" {
 				row.Status = "estimated"
 				row.Reason = "recorded_tenant_charge"

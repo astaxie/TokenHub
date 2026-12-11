@@ -292,6 +292,11 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
   }
   if (values.retrieval_pricing_confirmed !== undefined) pricingMetadata.retrieval_pricing_confirmed = values.retrieval_pricing_confirmed === "true" ? "true" : "false";
   if (values.search_unit_price_usd !== undefined) pricingMetadata.search_unit_price_usd = values.search_unit_price_usd.trim();
+  if (values.text_price_usd !== undefined) pricingMetadata.text_price_unit = "character";
+  if (values.text_price_usd !== undefined) pricingMetadata.text_price_usd = values.text_price_usd.trim();
+  if (values.text_price_quantum !== undefined && values.text_price_quantum.trim()) pricingMetadata.text_price_quantum = values.text_price_quantum.trim();
+  else delete pricingMetadata.text_price_quantum;
+  if (values.text_price_metric !== undefined) pricingMetadata.text_price_metric = values.text_price_metric;
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);
   if (routes.length > 0) payload.routes = routes;

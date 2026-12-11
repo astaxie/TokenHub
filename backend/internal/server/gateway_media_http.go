@@ -88,6 +88,10 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		return
 	}
 	call.RouteProtocol = strings.TrimPrefix(r.URL.Path, "/v1/")
+	textMetric, textBilled := textPriceMetric(call.Model.Metadata)
+	if call.RouteProtocol == "audio/speech" && textBilled {
+		call.TextUsageMetric = textMetric
+	}
 	if request.Task != nil {
 		call.RouteProtocol = "tasks"
 	}
@@ -133,6 +137,7 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		writeError(w, r, err)
 		return
 	}
+	var textEvidence *TextUsageEvidence
 	result, route, usage, attempts, err := executeRoutedWithStore(r.Context(), s.store, routed, false, func(ctx context.Context, route RouteSelection, _ bool, _ int) (result mediaResponse, usage Usage, err error) {
 		defer func() { err = sanitizeMediaError(call.RouteProtocol, err) }()
 		prepared, err := s.prepareRouteForUpstream(ctx, route)
@@ -147,6 +152,9 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		if err := s.runGatewayRequestTransformHooks(ctx, routed.Call, prepared, upstream.Fields, call.RouteProtocol, upstream.applyPatch); err != nil {
 			return mediaResponse{}, Usage{}, err
 		}
+		// Measure here rather than at admission: a transform or privacy hook may
+		// have rewritten the text that actually reaches the provider.
+		textEvidence = captureTextEvidence(upstream.Fields, call.TextUsageMetric)
 		endpoint := strings.TrimPrefix(r.URL.Path, "/v1")
 		if request.Task != nil {
 			endpoint = "/tasks"
@@ -193,6 +201,9 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 			err = redactMediaTaskResult(&result, bindingRoute.Provider)
 		}
 		usage = Usage{}
+	}
+	if err == nil && request.Task == nil {
+		usage = s.attributeTextUsage(routed.Call, textEvidence, usage)
 	}
 	attempts = attemptsWithAttributedUsage(routed.Call, attempts, route, usage)
 	if err != nil {

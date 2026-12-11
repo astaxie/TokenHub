@@ -23,7 +23,7 @@ func validateAudioPriceMetadata(metadata map[string]string) error {
 			return NewHTTPError(400, "invalid_audio_price", "audio_price_usd_per_second must be a non-negative decimal")
 		}
 	}
-	return nil
+	return validateTextPriceMetadata(metadata)
 }
 
 func priceAudioEvidence(e *AudioUsageEvidence, rate string) (metering.Charge, error) {
@@ -76,6 +76,9 @@ func shadowAudioPrice(result meteringShadowCharge, usage Usage) meteringShadowCh
 }
 
 func priceAudioUsage(model Model, usage Usage) (Usage, bool) {
+	if textUsageBillable(usage) {
+		return priceTextUsage(model, usage)
+	}
 	if model.Modality != "audio" || audioDurationEvidence(usage) == nil {
 		return usage, false
 	}

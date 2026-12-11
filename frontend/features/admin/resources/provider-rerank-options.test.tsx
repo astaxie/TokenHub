@@ -10,6 +10,13 @@ describe("Rerank configuration and publication", () => {
   const payload=modelPayload({name:"public-rerank",modality:"rerank",search_unit_price_usd:"0",retrieval_pricing_confirmed:"true"});
   expect(payload.metadata).toMatchObject({search_unit_price_usd:"0",retrieval_pricing_confirmed:"true"});
  });
+ it("stores character text prices with their quantum and counting rule", () => {
+  const payload=modelPayload({name:"public-speech",modality:"audio",text_price_usd:"3.5",text_price_quantum:"10000",text_price_metric:"cjk_double"});
+  expect(payload.metadata).toMatchObject({text_price_unit:"character",text_price_usd:"3.5",text_price_quantum:"10000",text_price_metric:"cjk_double"});
+  const withoutQuantum=modelPayload({name:"public-speech",modality:"audio",text_price_usd:"0",text_price_quantum:"",text_price_metric:"codepoint"});
+  expect(withoutQuantum.metadata).toMatchObject({text_price_unit:"character",text_price_usd:"0"});
+  expect(withoutQuantum.metadata).not.toHaveProperty("text_price_quantum");
+ });
  it("excludes uncallable models from new route selection", () => {
   const options=availableProviderModelSelectOptions({providers:[{id:"p",name:"P",status:"active",priority:1}],providerModels:[{provider_id:"p",upstream_model:"unsupported",status:"active",call_supported:false},{provider_id:"p",upstream_model:"supported",status:"active",call_supported:true}]});
   expect(options).toHaveLength(1);expect(options[0].label).toContain("supported");expect(options[0].label).not.toContain("unsupported");

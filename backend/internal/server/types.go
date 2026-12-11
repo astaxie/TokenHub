@@ -451,6 +451,7 @@ type Usage struct {
 	AudioDurationSeconds     *float64                `json:"audio_duration_seconds,omitempty"`
 	AudioDurationSource      string                  `json:"audio_duration_source,omitempty"`
 	AudioDurationRaw         string                  `json:"audio_duration_raw,omitempty"`
+	TextEvidence             *TextUsageEvidence      `json:"text_evidence,omitempty"`
 	RetrievalEvidence        *RetrievalUsageEvidence `json:"retrieval_evidence,omitempty"`
 	MeteringRaw              *metering.Units         `json:"-"`
 	MeteringInvalid          bool                    `json:"-"`
@@ -1312,13 +1313,16 @@ type CallContext struct {
 	responsesImageStoreBinding *responsesImageStoreBinding
 	RoutingStrategyOverride    string
 	RouteProtocol              string
-	RequestID                  string
-	Project                    Project
-	Key                        APIKey
-	Model                      Model
-	RoutingPolicyID            string
-	RoutingPolicyScope         string
-	RoutingPolicyPriority      int
+	// TextUsageMetric selects the character-counting rule for a request whose
+	// model is priced by input text. Empty means the request is not text-billed.
+	TextUsageMetric       string
+	RequestID             string
+	Project               Project
+	Key                   APIKey
+	Model                 Model
+	RoutingPolicyID       string
+	RoutingPolicyScope    string
+	RoutingPolicyPriority int
 	// StartedAt is the database clock reading taken when the call was admitted:
 	// StartCall derives the quota buckets and the lease expiry from that reading
 	// so every replica agrees on them, and reports it here for callers that want

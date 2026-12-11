@@ -99,6 +99,10 @@ func (s *GormStore) providerCostUSDAt(route RouteSelection, usage Usage, request
 		cost, _ := nativeAudioCost(providerModelCostModel(providerModel), usage)
 		return cost
 	}
+	if textUsageBillable(usage) {
+		cost, _ := nativeTextCost(providerModelCostModel(providerModel), usage)
+		return cost
+	}
 	if cost, known := nativeRetrievalCost(providerModelCostModel(providerModel), usage); known {
 		return cost
 	}

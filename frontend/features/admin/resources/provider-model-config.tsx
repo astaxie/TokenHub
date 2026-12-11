@@ -558,6 +558,9 @@ export function modelConfig(): ResourceConfig<Model> {
       },
       { key: "output_price_usd_per_1m", label: "对外输出价 USD/1M", type: "number" },
       { key: "search_unit_price_usd", label: "搜索单元价格 USD/次", type: "number", visible: (values) => values.modality === "rerank" },
+      { key: "text_price_usd", label: "文本价格（按计价单位）", type: "number", visible: (values) => values.modality === "audio" },
+      { key: "text_price_quantum", label: "文本计价单位（字符数）", type: "number", placeholder: "例如 10000", visible: (values) => values.modality === "audio" },
+      { key: "text_price_metric", label: "文本计数规则", type: "select", options: ["codepoint", "cjk_double", "utf8_bytes"], visible: (values) => values.modality === "audio" },
       { key: "retrieval_pricing_confirmed", label: "确认检索模型收费配置（包含免费价格）", type: "boolean", visible: (values) => values.modality === "rerank" || values.modality === "embedding" },
       { key: "embedding_price_usd_per_1m", label: "对外 Embedding 价 USD/1M", type: "number" },
       {
