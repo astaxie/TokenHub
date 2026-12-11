@@ -1064,11 +1064,37 @@ func normalizeModelModality(value string) string {
 		return "image"
 	case strings.Contains(value, "video"):
 		return "video"
-	case strings.Contains(value, "audio") || value == "music":
+	case strings.Contains(value, "audio") || value == "music" || isSpeechSynthesisModelName(value):
 		return "audio"
 	default:
 		return "chat"
 	}
+}
+
+// Speech synthesis models are commonly named by capability rather than by
+// modality: vendors publish "speech-2.8-hd", "tts-1", or "gpt-4o-mini-tts"
+// without the word "audio". Treat those prefixes and markers as audio so an
+// imported upstream model is not silently registered as chat, which would fail
+// audio route publication with model_operation_mismatch.
+func isSpeechSynthesisModelName(value string) bool {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(value, "speech-"),
+		strings.HasPrefix(value, "speech_"),
+		strings.HasPrefix(value, "tts-"),
+		strings.HasPrefix(value, "tts_"),
+		strings.HasPrefix(value, "tts."):
+		return true
+	}
+	for _, segment := range strings.FieldsFunc(value, func(r rune) bool { return r == '-' || r == '_' || r == '.' || r == '/' || r == ' ' }) {
+		if segment == "tts" {
+			return true
+		}
+	}
+	return false
 }
 
 func catalogCategorySummary(models []ProviderCatalogModel) ([]string, map[string]int) {

@@ -12,8 +12,11 @@ import { languageLocale, tx } from "../i18n/runtime";
 import { adminFetch, readAdminError } from "../resources/payloads";
 import { StatusPill } from "../shared/ui";
 
+const modelModalityOptions = ["chat", "embedding", "image", "video", "audio", "ocr", "rerank", "decision"];
+
 type CostDraft = {
   dirty: boolean;
+  modality: string;
   searchUnit: string;
   input: string;
   cache: string;
@@ -27,6 +30,7 @@ type CostDraft = {
 function costDraft(model: ProviderModel): CostDraft {
   return {
     dirty: false,
+    modality: model.modality || "chat",
     searchUnit: model.metadata?.search_unit_price_usd ?? "",
     input: String(model.input_price_usd_per_1m ?? 0),
     cache: String(model.cache_read_price_usd_per_1m ?? 0),
@@ -82,6 +86,7 @@ export function ProviderModelInventory({
     setError("");
     setNotice("");
     try {
+      const modality = draft.modality || model.modality || "chat";
       let periods;
       try {
         periods = serializePricingPeriodDrafts(draft.periods);
@@ -95,7 +100,8 @@ export function ProviderModelInventory({
       const resp = await adminFetch(api, `/api/admin/provider-models/${encodeURIComponent(model.id)}`, {
         method: "PATCH",
         body: JSON.stringify({
-          metadata: { ...model.metadata, pricing_status: "configured", ...(model.modality === "rerank" || model.modality === "embedding" ? { retrieval_pricing_confirmed: "true", search_unit_price_usd: draft.searchUnit.trim() } : {}) },
+          modality,
+          metadata: { ...model.metadata, pricing_status: "configured", ...(modality === "rerank" || modality === "embedding" ? { retrieval_pricing_confirmed: "true", search_unit_price_usd: draft.searchUnit.trim() } : {}) },
           input_price_usd_per_1m: costs.input,
           cache_read_price_usd_per_1m: costs.cache,
           cache_write_price_usd_per_1m: costs.cacheWrite,
@@ -136,6 +142,7 @@ export function ProviderModelInventory({
           <strong>{tx("已引入模型与渠道成本")}</strong>
           <span>{tx("渠道成本价用于真实成本核算；选择跟随此上游模型的对外价格也会随之更新。")}</span>
           <span>{tx("保存成本会确认当前填写的价格，包括 0；未确认的零值不代表免费。")}</span>
+          <span>{tx("导入时的能力按模型名推断，语音合成、embedding 或 rerank 模型若被识别为 chat，可在此改为正确能力后再发布线路。")}</span>
         </div>
         <em>{models.length}</em>
       </div>
@@ -152,6 +159,7 @@ export function ProviderModelInventory({
           return <div className="retrieval-cost-row" key={model.id}>
             <div className="retrieval-cost-identity"><strong>{model.display_name || model.upstream_model}</strong>{model.display_name && model.display_name !== model.upstream_model ? <span>{model.upstream_model}</span> : null}<span className="retrieval-cost-kind">{model.modality} <StatusPill status={model.status} /></span><ModelCatalogNotices metadata={model.metadata} />{model.call_supported === false ? <span>{tx("当前渠道暂不支持此模型调用")}</span> : null}{model.modality === "embedding" && (model.input_price_usd_per_1m ?? 0) === 0 ? <span>{tx(model.metadata?.retrieval_pricing_confirmed === "true" ? "输入成本已确认免费" : "输入成本尚未确认（不阻断已有线路）")}</span> : null}</div>
             <div className="retrieval-cost-fields">
+              <label><span>{tx("能力")}</span><select aria-label={`${tx("能力")}: ${model.upstream_model}`} value={draft.modality} onChange={(event) => update(model.id, "modality", event.target.value)}>{modelModalityOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
               <label><span>{tx("输入成本 USD/1M")}</span><input aria-label={`${tx("输入成本 USD/1M")}: ${model.upstream_model}`} min="0" step="0.000001" type="number" value={draft.input} onChange={(event) => update(model.id, "input", event.target.value)} /></label>
               {model.modality === "rerank" ? <label><span>{tx("搜索单元价格 USD/次")}</span><input aria-label={`${tx("搜索单元价格 USD/次")}: ${model.upstream_model}`} type="number" min="0" step="0.000001" value={draft.searchUnit} onChange={(event) => update(model.id, "searchUnit", event.target.value)} /></label> : null}
             </div>
@@ -165,6 +173,7 @@ export function ProviderModelInventory({
           <thead>
             <tr>
               <th>{tx("上游模型")}</th>
+              <th>{tx("能力")}</th>
               <th>{tx("输入成本 USD/1M")}</th>
               <th>{tx("缓存读成本 USD/1M")}</th>
               <th>{tx("缓存写成本 USD/1M")}</th>
@@ -182,6 +191,11 @@ export function ProviderModelInventory({
                 <tr key={model.id}>
                   <td><strong>{model.display_name || model.upstream_model}</strong><span>{model.upstream_model}</span><ModelCatalogNotices metadata={model.metadata} />{model.call_supported === false ? <span>{tx("当前渠道暂不支持此模型调用")}</span> : null}
                     <button className="text-button provider-pricing-schedule-toggle" type="button" aria-expanded={scheduleID === model.id} onClick={() => setScheduleID(scheduleID === model.id ? "" : model.id)}><Clock3 size={13} />{tx("分时价格")}<span>{new Intl.NumberFormat(languageLocale()).format(draft.periods.length)}</span></button>
+                  </td>
+                  <td>
+                    <select aria-label={`${tx("能力")}: ${model.upstream_model}`} value={draft.modality} onChange={(event) => update(model.id, "modality", event.target.value)}>
+                      {modelModalityOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
                   </td>
                   {(["input", "cache", "cacheWrite", "cacheWrite5m", "cacheWrite1h", "output"] as const).map((key) => (
                     <td key={key}>

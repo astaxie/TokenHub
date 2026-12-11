@@ -517,6 +517,7 @@ export const enTranslations: Record<string, string> = {
     "未配置线路": "No routes configured",
     "可访问": "Accessible",
     "能力": "Capability",
+    "导入时的能力按模型名推断，语音合成、embedding 或 rerank 模型若被识别为 chat，可在此改为正确能力后再发布线路。": "Capability is inferred from the model name at import time. Speech synthesis, embedding, or rerank models detected as chat can be corrected here before publishing a route.",
     "最近路由": "Last Route",
     "待请求": "Not requested",
     "请求与响应": "Request and Response",

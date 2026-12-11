@@ -32,4 +32,27 @@ describe("Provider inventory cost confirmation", () => {
       cache_write_1h_price_configured: false,
     });
   });
+
+  it("lets an imported chat model be reclassified as audio and saves the change", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onSaved = vi.fn();
+    render(<ProviderModelInventory
+      api={{ baseURL: "http://localhost:8080", adminToken: "synthetic-admin" }}
+      models={[{
+        id: "speech-model", provider_id: "synthetic-provider", upstream_model: "speech-2.8-hd", modality: "chat", status: "active",
+        metadata: { endpoints: "audio/speech" },
+      }]}
+      onSaved={onSaved}
+    />);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByRole("combobox", { name: "能力: speech-2.8-hd" }), "audio");
+    await user.click(screen.getByRole("button", { name: "保存成本" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      modality: "audio",
+      metadata: { endpoints: "audio/speech", pricing_status: "configured" },
+    });
+  });
 });
