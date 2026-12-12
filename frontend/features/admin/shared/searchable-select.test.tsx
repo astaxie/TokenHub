@@ -34,6 +34,21 @@ function Host({ onChange }: { onChange: (value: string) => void }) {
 beforeEach(() => setActiveLanguage("zh-CN"));
 
 describe("searchable select", () => {
+  it("leaves the owner empty when tabbing past the open menu", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<><Host onChange={onChange} /><button type="button">Next</button></>);
+
+    await user.tab();
+    expect(screen.getByLabelText("归属用户")).toHaveFocus();
+    expect(screen.getByText("张三 / zhangsan@example.test")).toBeInTheDocument();
+    await user.tab();
+
+    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("归属用户")).toHaveValue("");
+  });
+
   it("filters a long option list by typed text", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

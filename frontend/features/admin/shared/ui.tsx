@@ -58,6 +58,7 @@ export function SearchableSelect({
         openMenuOnFocus
         options={translatedOptions}
         placeholder={tx(placeholder ?? "请选择")}
+        tabSelectsValue={false}
         value={selected}
       />
       {help ? <small>{tx(help)}</small> : null}
