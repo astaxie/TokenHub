@@ -258,6 +258,8 @@ func TestCodexProbeRespectsAccountReasoningLevels(t *testing.T) {
 	resource := ProviderResource{Options: map[string]string{
 		providerResourceModelCatalogOption: `[
 			{"id":"limited","metadata":{"supported_reasoning_levels":"low,persistent"}},
+			{"id":"default-only","metadata":{"default_reasoning_level":"low"}},
+			{"id":"persistent-only","metadata":{"default_reasoning_level":"persistent"}},
 			{"id":"legacy","metadata":{"supported_reasoning_levels":""}}
 		]`,
 	}}
@@ -268,9 +270,12 @@ func TestCodexProbeRespectsAccountReasoningLevels(t *testing.T) {
 			t.Fatalf("expected %q to be refused before calling upstream, got %v", rejected, err)
 		}
 	}
-	if codexProbeEffort(resource, "limited", "low", "medium") != "low" ||
-		codexProbeEffort(resource, "limited", "", "medium") != "low" ||
-		codexProbeEffort(resource, "legacy", "", "medium") != "medium" {
+	if codexProbeEffort(resource, "limited", "low") != "low" ||
+		codexProbeEffort(resource, "limited", "") != "low" ||
+		codexProbeEffort(resource, "default-only", "") != "low" ||
+		codexProbeEffort(resource, "default-only", "max") != "" ||
+		codexProbeEffort(resource, "persistent-only", "") != "" ||
+		codexProbeEffort(resource, "legacy", "") != "medium" {
 		t.Fatal("probe rejected a listed effort or the legacy default")
 	}
 }
