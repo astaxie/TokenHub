@@ -5,14 +5,18 @@ import (
 	"strings"
 )
 
-// Reconcile only retrieval aliases and the historical reranker-as-chat inference.
-// Preserve routing, pricing, credentials and unrelated model configuration.
+// Reconcile only retrieval aliases and the historical inference that stored
+// speech-synthesis or reranker upstreams as chat. Preserve routing, pricing,
+// credentials and unrelated model configuration.
 func reconcileLegacyRetrievalInventory(store Store) {
 	for _, model := range store.ListProviderModels() {
 		modality := strings.ToLower(strings.TrimSpace(model.Modality))
 		next := modality
-		if modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && normalizeModelModality(model.UpstreamModel) == "rerank") {
+		inferred := normalizeModelModality(model.UpstreamModel)
+		if modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && inferred == "rerank") {
 			next = "rerank"
+		} else if (modality == "chat" || modality == "") && isSpeechSynthesisModelName(strings.ToLower(strings.TrimSpace(model.UpstreamModel))) && model.Metadata[providerModelModalityOverrideKey] != "true" {
+			next = "audio"
 		}
 		if next != modality {
 			model.Modality = next

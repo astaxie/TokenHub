@@ -269,6 +269,22 @@ func TestMediaCatalogPreservesVideoAndMusicModalities(t *testing.T) {
 	}
 }
 
+func TestNormalizeModelModalityInfersSpeechSynthesisAudio(t *testing.T) {
+	for _, name := range []string{"speech-2.8-hd", "speech-2.6-hd", "tts-1", "gpt-4o-mini-tts", "azure/tts-hd", "sami/tts"} {
+		if got := normalizeModelModality(name); got != "audio" {
+			t.Errorf("normalize %s = %s, want audio", name, got)
+		}
+	}
+	for _, name := range []string{"gpt-5.6-luna", "gpt-4o-audio-preview", "text-embedding-3-large"} {
+		if got := normalizeModelModality(name); got == "" {
+			t.Errorf("normalize %s returned an empty modality", name)
+		}
+	}
+	if got := normalizeModelModality("transcribe-stt-1"); got == "audio" {
+		t.Errorf("speech-to-text model %q must not be inferred as audio speech synthesis", "transcribe-stt-1")
+	}
+}
+
 func TestMediaRejectsCrossOriginProviderRedirects(t *testing.T) {
 	escaped := 0
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { escaped++; w.WriteHeader(200) }))

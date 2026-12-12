@@ -35,6 +35,36 @@ func TestPRRetrievalLegacyInventoryReconciliation(t *testing.T) {
 	}
 }
 
+func TestPRProviderModelSpeechSynthesisReconciliation(t *testing.T) {
+	store := NewMemoryStore()
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.8-hd", Modality: "chat"})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.6-hd", Modality: ""})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-4o-mini-tts", Modality: "audio"})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-5.6-luna", Modality: "chat"})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-4o-audio-preview", Modality: "chat"})
+	override := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "tts-1", Modality: "audio"})
+	app := New(store)
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+override.ID, map[string]string{"modality": "chat"}, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("save chat override: %d %s", response.Code, response.Body)
+	}
+	backfillProviderModelsFromRoutes(store)
+	want := map[string]string{
+		"speech-2.8-hd":        "audio",
+		"speech-2.6-hd":        "audio",
+		"gpt-4o-mini-tts":      "audio",
+		"gpt-5.6-luna":         "chat",
+		"gpt-4o-audio-preview": "chat",
+		"tts-1":                "chat",
+	}
+	for _, model := range store.ListProviderModels() {
+		if model.Modality != want[model.UpstreamModel] {
+			t.Errorf("%s reconciled to %q, want %q", model.UpstreamModel, model.Modality, want[model.UpstreamModel])
+		}
+	}
+}
+
 func TestPRRetrievalBuiltinAliases(t *testing.T) {
 	app := New(NewMemoryStore())
 	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
