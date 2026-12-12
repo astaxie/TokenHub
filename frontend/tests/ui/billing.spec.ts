@@ -35,6 +35,10 @@ for (const scenario of statements) {
       await expect(form.getByText(/\/ 1M =/)).toHaveCount(0);
       await expect(form.locator(".statement-amount").first()).toContainText("换算金额：US$0.25");
       await expect(form.locator(".statement-conversion .statement-summary")).toContainText("US$0.25");
+    } else if (scenario.state === "characters") {
+      await expect(form.getByRole("cell", { name: "字符数: 10,000", exact: true })).toBeVisible();
+      await form.locator("details summary").click();
+      await expect(form.getByText("字符数: 10,000 × US$3.50 / 10,000 = US$3.50", { exact: true })).toBeVisible();
     } else if (scenario.state === "pending") {
       await expect(form.getByRole("status")).toContainText("未知金额: 1");
       await expect(form.getByText("US$0.00", { exact: true })).toBeVisible();

@@ -46,6 +46,7 @@ type meteringAttemptSnapshot struct {
 type meteringShadowCharge struct {
 	DocumentCount int                     `json:"document_count,omitempty"`
 	AudioEvidence *AudioUsageEvidence     `json:"audio_usage_evidence,omitempty"`
+	TextEvidence  *TextUsageEvidence      `json:"text_usage_evidence,omitempty"`
 	Evidence      *RetrievalUsageEvidence `json:"usage_evidence,omitempty"`
 	Status        string                  `json:"status"`
 	Reason        string                  `json:"reason,omitempty"`
@@ -70,7 +71,7 @@ func legacyMeteringPrice(model Model, at time.Time, provider bool) meteringPrice
 			rates.Input = dec(resolved.InputPriceUSDPer1M)
 		}
 	}
-	snapshot := meteringPriceSnapshot{Modality: model.Modality, AudioPricePerSecond: model.Metadata[audioSecondPriceKey], SearchUnitPrice: model.Metadata[retrievalSearchUnitPriceKey], Currency: "USD", Source: "legacy_float_configuration", At: at, Rates: rates}
+	snapshot := meteringPriceSnapshot{Modality: model.Modality, AudioPricePerSecond: model.Metadata[audioSecondPriceKey], TextPrice: model.Metadata[textPriceKey], TextPriceQuantum: model.Metadata[textPriceQuantumKey], SearchUnitPrice: model.Metadata[retrievalSearchUnitPriceKey], Currency: "USD", Source: "legacy_float_configuration", At: at, Rates: rates}
 	snapshot.ProviderReference = model.pricingReference
 	for _, period := range model.PricingPeriods {
 		if pricingPeriodMatches(period, at) {
@@ -95,8 +96,7 @@ func (s *GormStore) captureMeteringRequest(tx *gorm.DB, call CallContext, period
 	}
 	if card != nil {
 		price = card.at(call.StartedAt)
-		price.AudioPricePerSecond = call.Model.Metadata[audioSecondPriceKey]
-		price.Modality = call.Model.Modality
+		applyNativePriceMetadata(&price, call.Model)
 	}
 	legacyPrice := legacyMeteringPrice(call.Model, call.StartedAt, false)
 	snapshot := meteringRequestSnapshot{QuotaPeriods: &periods, ModelName: call.Model.Name, LegacyPrice: &legacyPrice, RequestID: call.RequestID, ProjectID: call.Project.ID, ProjectName: call.Project.Name, APIKeyID: call.Key.ID, APIKeyName: call.Key.Name, UserID: call.AttributedUserID, TeamID: call.Project.TeamID, CostCenter: call.Project.CostCenter, BudgetDay: call.StartedAt.UTC().Format("2006-01-02"), BudgetMonth: call.StartedAt.UTC().Format("2006-01"), Price: price}
@@ -128,8 +128,7 @@ func (s *GormStore) PrepareMeteringAttempt(requestID string, number int, route R
 		}
 		if card != nil {
 			price := card.at(at)
-			price.AudioPricePerSecond = model.Metadata[audioSecondPriceKey]
-			price.Modality = model.Modality
+			applyNativePriceMetadata(&price, providerModelCostModel(model))
 			snapshot.Price = &price
 		}
 		if snapshot.Price != nil && snapshot.Price.Currency != "USD" {
@@ -158,6 +157,10 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 	result := meteringShadowCharge{Status: "pending", UsageSource: "legacy_adapter_unverified", Price: price, LegacyUSD: strconv.FormatFloat(legacy, 'f', -1, 64)}
 	result.DocumentCount = usage.DocumentCount
 	result.AudioEvidence = audioDurationEvidence(usage)
+	result.TextEvidence = usage.TextEvidence
+	if textUsageBillable(usage) {
+		return shadowTextPrice(result, usage, price)
+	}
 	if result.AudioEvidence != nil && price != nil && price.Modality == "audio" && invalidAudioDurationUsage(usage) {
 		result.UsageSource = result.AudioEvidence.Source
 		result.Reason = "inconsistent_usage"
@@ -262,11 +265,13 @@ func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Us
 			price = attempt.Selection.MeteringSnapshot.Price
 		}
 		legacy := 0.0
-		knownLegacy := providerLegacyMeteringKnown(attempt.Selection.MeteringSnapshot, attempt.Usage)
+		providerUsage := attempt.Usage
+		providerUsage.TextEvidence = providerUsage.providerTextEvidence
+		knownLegacy := providerLegacyMeteringKnown(attempt.Selection.MeteringSnapshot, providerUsage)
 		if knownLegacy {
 			legacy = s.providerCostUSDAt(attempt.Selection, attempt.Usage, attempt.StartedAt)
 		}
-		charge := shadowPrice(price, attempt.Usage, legacy)
+		charge := shadowPrice(price, providerUsage, legacy)
 		if !knownLegacy {
 			charge.LegacyUSD = ""
 		}

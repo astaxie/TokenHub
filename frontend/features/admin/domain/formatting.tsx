@@ -445,6 +445,9 @@ export function modelToForm(item: Model) {
   return {
     retrieval_pricing_confirmed: item.metadata?.retrieval_pricing_confirmed ?? "false",
     search_unit_price_usd: item.metadata?.search_unit_price_usd ?? "",
+    text_price_usd: item.metadata?.text_price_usd ?? "",
+    text_price_quantum: item.metadata?.text_price_quantum ?? "",
+    text_price_metric: item.metadata?.text_price_metric || "codepoint",
     ...stringifyForm(item),
     pricing_mode: item.metadata?.pricing_mode || "custom",
     pricing_provider_model_id: item.metadata?.pricing_provider_model_id || "",

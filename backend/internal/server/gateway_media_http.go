@@ -133,6 +133,7 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		writeError(w, r, err)
 		return
 	}
+	var textEvidence *TextUsageEvidence
 	result, route, usage, attempts, err := executeRoutedWithStore(r.Context(), s.store, routed, false, func(ctx context.Context, route RouteSelection, _ bool, _ int) (result mediaResponse, usage Usage, err error) {
 		defer func() { err = sanitizeMediaError(call.RouteProtocol, err) }()
 		prepared, err := s.prepareRouteForUpstream(ctx, route)
@@ -151,7 +152,19 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		if request.Task != nil {
 			endpoint = "/tasks"
 		}
+		var providerEvidence *TextUsageEvidence
+		if endpoint == "/audio/speech" {
+			// Both sides measure the input sent after request transforms, using
+			// their own counting rules.
+			metric, _ := textPriceMetric(routed.Call.Model.Metadata)
+			textEvidence = captureTextEvidence(upstream.Fields, metric)
+			if snapshot := route.MeteringSnapshot; snapshot != nil && snapshot.LegacyModel != nil {
+				metric, _ = textPriceMetric(snapshot.LegacyModel.Metadata)
+				providerEvidence = captureTextEvidence(upstream.Fields, metric)
+			}
+		}
 		result, usage, err = s.invokeMediaRoute(ctx, routed.Call, prepared, endpoint, upstream)
+		usage.providerTextEvidence = providerEvidence
 		result.BindingRoute = &prepared
 		if request.Task != nil {
 			usage = Usage{}
@@ -182,7 +195,9 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 			err = redactMediaTaskResult(&result, bindingRoute.Provider)
 		}
 		if err == nil {
+			providerEvidence := usage.providerTextEvidence
 			result, usage, err = s.finishMediaHooks(r.Context(), routed.Call, route, result, usage)
+			usage.providerTextEvidence = providerEvidence
 		}
 	}
 	if err == nil && protectTaskIdentity && identity != mediaTaskResponseIdentity(result, request.Task != nil) {
@@ -193,6 +208,9 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 			err = redactMediaTaskResult(&result, bindingRoute.Provider)
 		}
 		usage = Usage{}
+	}
+	if err == nil && request.Task == nil {
+		usage = s.attributeTextUsage(routed.Call, textEvidence, usage)
 	}
 	attempts = attemptsWithAttributedUsage(routed.Call, attempts, route, usage)
 	if err != nil {

@@ -6,7 +6,7 @@ export type StatementRow = {
   project_id?: string; team_id?: string; api_key_id?: string; model: string; provider_id?: string; resource_id?: string;
   currency: string; amount: string | null; usd: string | null; display_amount?: string | null; status: string; reason?: string;
   units: Record<string, number>; lines?: { kind: string; units: number; quantity?: string; rate: string; amount: string }[];
-  price?: { version?: string; source: string; currency: string; at: string; exchange_rate_version?: string; exchange_rate?: string; rates: Record<string, string> };
+  price?: { version?: string; source: string; currency: string; at: string; exchange_rate_version?: string; exchange_rate?: string; text_price_quantum?: string; rates: Record<string, string> };
 };
 export type StatementResult = { query: StatementQuery; generated_at: string; from: string; to: string; time_basis: string; rows: StatementRow[]; totals: Record<string, string>; unknown_count: number; incomplete_count: number; estimated_margin_usd: string | null; conversion?: { currency: string; usd_exchange_rate: string }; display_totals?: Record<string, string>; display_estimated_margin?: string | null };
 

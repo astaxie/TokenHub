@@ -92,6 +92,11 @@ func (s *GormStore) providerCostUSDAt(route RouteSelection, usage Usage, request
 	if e := retrievalPricingEvidence(providerModel.Modality, usage); e != nil && (e.Quantity == nil || e.Source == "invalid" || (e.Unit == "token" && usage.MeteringInvalid)) {
 		return 0
 	}
+	if usage.providerTextEvidence != nil {
+		usage.TextEvidence = usage.providerTextEvidence
+		cost, _ := nativeTextCost(providerModelCostModel(providerModel), usage)
+		return cost
+	}
 	if providerModel.Modality == "audio" && invalidAudioDurationUsage(usage) {
 		return 0
 	}

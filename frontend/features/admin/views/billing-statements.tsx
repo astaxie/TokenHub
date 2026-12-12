@@ -154,16 +154,21 @@ export function BillingStatements({ api, side = "tenant", model = "", providerID
         <span key="time">{date(row.at, row.timezone || "UTC")}<small>{row.timezone}</small>{row.end_at ? <small>{date(row.end_at, row.timezone || "UTC")}</small> : null}</span>,
         row.source === "provider_billed" ? `${number(row.usage_quantity ?? 0)} ${row.usage_unit ?? ""}` : [
           ...Object.entries(row.units).filter(([, value]) => value > 0).map(([kind, value]) => `${statementUnit(kind)}: ${number(value)}`),
-          ...(row.lines ?? []).filter(line => line.kind === "audio_second" && line.quantity !== undefined).map(line => `${statementUnit(line.kind)}: ${quantity(line.quantity!)}`),
+          ...(row.lines ?? []).filter(line => isNativeStatementUnit(line.kind)).map(line => `${statementUnit(line.kind)}: ${quantity(line.quantity ?? String(line.units))}`),
         ].join(" · "),
-        result.conversion ? <span key="amount" className="statement-amount"><span>{money(row.amount, row.currency)}</span><small>{formatTranslationTemplate(tx("换算金额：{amount}"), { amount: money(row.display_amount ?? null, result.conversion.currency) })}</small></span> : money(row.amount, row.currency), <details key="evidence"><summary>{statementStatus(row.status)}</summary><p>{statementReason(row.reason)}</p>{row.external_id ? <p>{row.external_id}</p> : null}{row.price ? <p>{row.price.version || row.price.source}</p> : null}{row.lines?.map(line => <p key={line.kind}>{statementUnit(line.kind)}: {line.kind === "audio_second" ? quantity(line.quantity ?? String(line.units)) : number(line.units)} × {money(line.rate, row.currency)}{line.kind === "audio_second" ? "" : " / 1M"} = {money(line.amount, row.currency)}</p>)}</details>,
+        result.conversion ? <span key="amount" className="statement-amount"><span>{money(row.amount, row.currency)}</span><small>{formatTranslationTemplate(tx("换算金额：{amount}"), { amount: money(row.display_amount ?? null, result.conversion.currency) })}</small></span> : money(row.amount, row.currency), <details key="evidence"><summary>{statementStatus(row.status)}</summary><p>{statementReason(row.reason)}</p>{row.external_id ? <p>{row.external_id}</p> : null}{row.price ? <p>{row.price.version || row.price.source}</p> : null}{row.lines?.map(line => {
+          const usage = isNativeStatementUnit(line.kind) ? quantity(line.quantity ?? String(line.units)) : number(line.units);
+          const divisor = line.kind === "character" ? ` / ${quantity(row.price?.text_price_quantum || "1")}` : line.kind === "audio_second" ? "" : " / 1M";
+          return <p key={line.kind}>{statementUnit(line.kind)}: {usage} × {money(line.rate, row.currency)}{divisor} = {money(line.amount, row.currency)}</p>;
+        })}</details>,
       ])} />
     </> : null}
   </DataSection>;
 }
 
 function statementSource(value: string) { return ({ tenant: tx("租户费用"), provider_estimate: tx("本地估算成本"), provider_billed: tx("供应商账单金额") })[value] ?? value; }
-function statementUnit(value: string) { return ({ input: tx("输入"), output: tx("输出"), cache_read: tx("缓存读"), cache_write: tx("缓存写"), cache_write_5m: tx("5 分钟缓存写"), cache_write_1h: tx("1 小时缓存写"), audio_second: tx("音频秒数") })[value] ?? value; }
+function isNativeStatementUnit(kind: string) { return kind === "audio_second" || kind === "character"; }
+function statementUnit(value: string) { return ({ input: tx("输入"), output: tx("输出"), cache_read: tx("缓存读"), cache_write: tx("缓存写"), cache_write_5m: tx("5 分钟缓存写"), cache_write_1h: tx("1 小时缓存写"), audio_second: tx("音频秒数"), character: tx("字符数") })[value] ?? value; }
 function statementStatus(value: string) { return ({ estimated: tx("估算"), provider_billed: tx("供应商账单金额"), pending: tx("待核实"), legacy_incomplete: tx("历史依据不足"), period_overlap: tx("跨期间金额") })[value] ?? value; }
 function statementReason(value?: string) {
   if (value === "recorded_tenant_charge") return tx("采用已记录费用和历史单价");

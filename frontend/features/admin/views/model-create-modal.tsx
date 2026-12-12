@@ -257,6 +257,9 @@ export function ModelCreateModal({
                 {renderField("output_price_usd_per_1m")}
                 {renderField("embedding_price_usd_per_1m")}
                 {renderField("search_unit_price_usd")}
+                {renderField("text_price_usd")}
+                {renderField("text_price_quantum")}
+                {renderField("text_price_metric")}
                 {renderField("retrieval_pricing_confirmed")}
               </div>
               <div className="model-create-pricing-note"><Info size={17} /><span>{tx(values.modality === "chat" && values.pricing_mode === "provider" ? "所选来源决定对外价格；各线路的真实成本仍按实际供应商核算。" : "Provider 模型价格继续用于真实成本审计，不会覆盖此处的对外统一价格。")}</span></div>
