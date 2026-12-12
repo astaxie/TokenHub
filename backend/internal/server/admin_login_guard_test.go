@@ -250,6 +250,42 @@ func TestAdminLoginLimiterExpiresAndStaysBounded(t *testing.T) {
 	}
 }
 
+func TestAdminLoginCapacityRejectionLeavesBucketsUnchanged(t *testing.T) {
+	now := time.Date(2026, time.December, 12, 12, 0, 0, 0, time.UTC)
+	const source = "203.0.113.10"
+	limiter := adminLoginLimiter{buckets: make(map[string]adminLoginBucket)}
+	for index := 0; index < adminLoginMaxBuckets-1; index++ {
+		limiter.buckets["filler:"+strconv.Itoa(index)] = adminLoginBucket{expires: now.Add(adminLoginWindow)}
+	}
+
+	t.Run("two new keys with one slot left", func(t *testing.T) {
+		const identity = "new@example.test"
+		if reservation, wait := limiter.reserve(source, identity, now); reservation.limiter != nil || wait <= 0 {
+			t.Fatalf("expected capacity rejection, got reservation %v and wait %s", reservation.limiter != nil, wait)
+		}
+		for _, key := range adminLoginKeys(source, identity) {
+			if _, exists := limiter.buckets[key]; exists {
+				t.Fatalf("rejected reservation created bucket %q", key)
+			}
+		}
+	})
+
+	t.Run("existing source with no slots left", func(t *testing.T) {
+		keys := adminLoginKeys(source, "overflow@example.test")
+		before := adminLoginBucket{failures: 1, inflight: 1, expires: now.Add(adminLoginWindow), gen: 1}
+		limiter.buckets[keys[0]] = before
+		if reservation, wait := limiter.reserve(source, "overflow@example.test", now.Add(time.Second)); reservation.limiter != nil || wait <= 0 {
+			t.Fatalf("expected capacity rejection, got reservation %v and wait %s", reservation.limiter != nil, wait)
+		}
+		if after := limiter.buckets[keys[0]]; after != before {
+			t.Fatalf("rejected reservation changed the source bucket from %+v to %+v", before, after)
+		}
+		if _, exists := limiter.buckets[keys[1]]; exists {
+			t.Fatal("rejected reservation created an account bucket")
+		}
+	})
+}
+
 func TestAdminLoginSpendsDummyVerificationForUnknownAccounts(t *testing.T) {
 	store := NewMemoryStore()
 	server := NewWithConfig(store, Config{AdminToken: "dev_admin_token", SecretKey: strings.Repeat("a", 64)})

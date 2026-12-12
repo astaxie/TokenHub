@@ -99,18 +99,26 @@ func (l *adminLoginLimiter) reserve(source, identity string, now time.Time) (adm
 	l.sweep(now)
 	keys := adminLoginKeys(source, identity)
 	var gens [2]uint64
+	var buckets [2]adminLoginBucket
+	var exists [2]bool
+	missing := 0
 	limits := [2]int{adminLoginSourceLimit, adminLoginAccountLimit}
 	for index, key := range keys {
-		if bucket, _ := l.live(key, now); bucket.used() >= limits[index] {
+		bucket, ok := l.live(key, now)
+		if bucket.used() >= limits[index] {
 			return adminLoginReservation{}, bucket.expires.Sub(now)
 		}
+		buckets[index], exists[index] = bucket, ok
+		if !ok {
+			missing++
+		}
+	}
+	if len(l.buckets)+missing > adminLoginMaxBuckets {
+		return adminLoginReservation{}, adminLoginWindow
 	}
 	for index, key := range keys {
-		bucket, ok := l.live(key, now)
-		if !ok {
-			if len(l.buckets) >= adminLoginMaxBuckets {
-				return adminLoginReservation{}, adminLoginWindow
-			}
+		bucket := buckets[index]
+		if !exists[index] {
 			l.nextGen++
 			bucket = adminLoginBucket{gen: l.nextGen}
 		}
