@@ -79,7 +79,8 @@ test("admin can issue an API Key and open its usage page", async ({ page }) => {
   await expect(page).toHaveURL(/\/api-keys$/);
   await page.getByRole("button", { name: /创建 API Key|发放 Key/ }).click();
   await page.getByRole("button", { name: /Default Project Space/ }).click();
-  await page.getByLabel("归属用户").selectOption({ index: 1 });
+  await page.getByLabel("归属用户").fill("admin@tokenhub.local");
+  await page.getByLabel("归属用户").press("Enter");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByLabel("Key 名称").fill("E2E Regression Key");
   await page.getByLabel("用途/环境").fill("browser-smoke");
