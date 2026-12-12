@@ -6,6 +6,52 @@
   "display_name": "Zhipu AI",
   "models": [
     {
+      "id": "glm-5.4",
+      "name": "GLM-5.4",
+      "display_name": "GLM-5.4",
+      "family": "glm",
+      "category": "glm",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "max_output_tokens": "128000",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://docs.bigmodel.cn/cn/guide/models/glm-5.4",
+        "thinking_can_disable": "false",
+        "parameter_note": "Thinking remains enabled. The official examples recommend max effort and tool_stream for streamed tools.",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":8,\"cache_read\":2,\"output\":28}",
+        "pricing_source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+        "pricing_note": "CNY per million tokens. Cache storage is a limited-time promotion."
+      }
+    },
+    {
       "id": "glm-5.3",
       "name": "GLM-5.3",
       "display_name": "GLM-5.3",

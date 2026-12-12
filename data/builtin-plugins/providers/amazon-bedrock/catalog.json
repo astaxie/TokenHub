@@ -5,6 +5,92 @@
   "display_name": "Amazon Bedrock",
   "models": [
     {
+      "id": "global.amazon.ergo-1.0",
+      "name": "Amazon Ergo 1.0 (Global)",
+      "display_name": "Amazon Ergo 1.0 (Global)",
+      "family": "amazon",
+      "category": "amazon",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-01",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "endpoints": "bedrock-converse,bedrock-invoke,responses,chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-01",
+        "max_output_tokens": "131072",
+        "endpoints": "bedrock-converse,bedrock-invoke,responses,chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html",
+        "access_region": "Global cross-region inference",
+        "pricing_source": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html",
+        "reference_token_prices": "{\"input\":1,\"output\":3,\"cache_read\":0.03,\"cache_write\":1.25}",
+        "pricing_note": "Bedrock Global cross-region Standard on-demand USD per million tokens. Cache writes shown are for 30 minutes. The model card publishes the same rates for Standard, Flex, and Batch on this profile.",
+        "native_endpoints": "bedrock-runtime"
+      }
+    },
+    {
+      "id": "us.amazon.ergo-1.0",
+      "name": "Amazon Ergo 1.0 (US)",
+      "display_name": "Amazon Ergo 1.0 (US)",
+      "family": "amazon",
+      "category": "amazon",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-01",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "endpoints": "bedrock-converse,bedrock-invoke,responses,chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-01",
+        "max_output_tokens": "131072",
+        "endpoints": "bedrock-converse,bedrock-invoke,responses,chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html",
+        "access_region": "US geographic cross-region inference",
+        "pricing_source": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html",
+        "reference_token_prices": "{\"input\":1.1,\"output\":3.3,\"cache_read\":0.033,\"cache_write\":1.375}",
+        "pricing_note": "Bedrock US cross-region Standard on-demand USD per million tokens. Cache writes shown are for 30 minutes. The model card publishes the same rates for Standard, Flex, and Batch on this profile.",
+        "native_endpoints": "bedrock-runtime"
+      }
+    },
+    {
       "id": "us.amazon.nova-2-lite-v1:0",
       "name": "Amazon Nova 2 Lite (us inference profile)",
       "display_name": "Amazon Nova 2 Lite (us inference profile)",

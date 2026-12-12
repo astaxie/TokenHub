@@ -5,6 +5,149 @@
   "display_name": "google",
   "models": [
     {
+      "id": "gemini-omni-1.1-flash",
+      "name": "Gemini Omni 1.1 Flash",
+      "display_name": "Gemini Omni 1.1 Flash",
+      "family": "gemini",
+      "category": "gemini",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "video",
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-08-27",
+      "limit": {
+        "output": 65536
+      },
+      "endpoints": "interactions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "redirected",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-12",
+        "release_date": "2026-08-27",
+        "max_input_tokens": "131072",
+        "max_output_tokens": "65536",
+        "endpoints": "interactions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://aistudio.google.com/docs/models/gemini-omni-flash#gemini-omni-1.1-flash",
+        "redirect_date": "2026-12-10",
+        "replacement_model": "gemini-omni-1.2-flash",
+        "lifecycle_source": "https://aistudio.google.com/docs/changelog#12-10-2026",
+        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash",
+        "pricing_note": "Redirected requests use the Omni 1.2 paid rates. Before the redirect, video output was USD 17.50 per million video tokens.",
+        "max_video_output_seconds": "15",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"text_image_video_input\":1.5,\"text_output\":9,\"video_output\":12}"
+      }
+    },
+    {
+      "id": "gemini-4-live-translate",
+      "name": "Gemini 4 Live Translate",
+      "display_name": "Gemini 4 Live Translate",
+      "family": "gemini",
+      "category": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "audio"
+        ],
+        "output": [
+          "audio",
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-02",
+      "limit": {
+        "output": 32768
+      },
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-02",
+        "max_input_tokens": "16384",
+        "max_output_tokens": "32768",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://aistudio.google.com/docs/models/gemini-4-live-translate",
+        "required_endpoint": "Gemini Live API v1beta WebSocket",
+        "native_endpoints": "BidiGenerateContent",
+        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-4-live-translate",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"audio_input\":3.5,\"audio_output\":21}",
+        "pricing_note": "Paid tier bills audio tokens at 25 tokens per second of audio. Approximate combined input/output rate: USD 0.0368 per minute. Free-tier eligibility and quotas are separate.",
+        "voice_note": "Speaker voice matching by default. speechConfig selects a supported preset voice."
+      }
+    },
+    {
+      "id": "gemini-4-live",
+      "name": "Gemini 4 Live",
+      "display_name": "Gemini 4 Live",
+      "family": "gemini",
+      "category": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-02",
+      "limit": {
+        "output": 65536
+      },
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-02",
+        "max_input_tokens": "131072",
+        "max_output_tokens": "65536",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://aistudio.google.com/docs/models/gemini-4-live",
+        "required_endpoint": "Gemini Live API v1beta WebSocket",
+        "native_endpoints": "BidiGenerateContent",
+        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-4-live",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"text_input\":0.75,\"text_output\":4.5,\"audio_input\":3,\"audio_output\":12,\"visual_input\":1}",
+        "pricing_note": "Published paid-tier mode-specific prices. Free-tier eligibility and quotas are separate.",
+        "upstream_reasoning_effort_options": "minimal,low,medium,high"
+      }
+    },
+    {
       "id": "gemini-3.5-transcribe-live",
       "name": "Gemini 3.5 Transcribe Live",
       "display_name": "Gemini 3.5 Transcribe Live",
@@ -101,7 +244,6 @@
         ]
       },
       "limit": {
-        "context": 131072,
         "output": 65536
       },
       "release_date": "2026-11-05",
@@ -228,7 +370,11 @@
         "reasoning_effort_parameter": "thinking_level",
         "reasoning_supported": "true",
         "reasoning_default": "true",
-        "endpoints": "gemini"
+        "endpoints": "gemini",
+        "interactions_api_version": "v1beta",
+        "interactions_system_input_status": "public-preview",
+        "interactions_system_input_source": "https://aistudio.google.com/docs/changelog#12-03-2026",
+        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
       },
       "reasoning": {
         "supported": true,
@@ -303,7 +449,11 @@
         "reasoning_effort_parameter": "thinking_level",
         "reasoning_supported": "true",
         "reasoning_default": "true",
-        "endpoints": "gemini"
+        "endpoints": "gemini",
+        "interactions_api_version": "v1beta",
+        "interactions_system_input_status": "public-preview",
+        "interactions_system_input_source": "https://aistudio.google.com/docs/changelog#12-03-2026",
+        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
       },
       "reasoning": {
         "supported": true,
@@ -355,16 +505,14 @@
         "availability": "active",
         "lifecycle_status": "active",
         "pricing_status": "unverified",
-        "verified_at": "2026-11-19",
-        "catalog_reviewed_at": "2026-11-19",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
         "upstream_source": "https://aistudio.google.com/docs/models/gemini-4-carbon",
         "release_date": "2026-11-10",
         "max_output_tokens": "65536",
-        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-4-carbon",
-        "reference_token_prices": "{\"input\":2,\"output\":10,\"cache_read\":0.1}",
-        "pricing_note": "Standard introductory USD per million tokens through 2026-11-30. Starting 2026-12-01 the rates double. No free tier.",
-        "pricing_effective_until": "2026-11-30",
-        "future_pricing": "{\"effective_from\":\"2026-12-01\",\"input\":4,\"output\":20,\"cache_read\":0.2}",
+        "pricing_source": "https://aistudio.google.com/docs/pricing",
+        "reference_token_prices": "{\"input\":4,\"cache_read\":0.2,\"output\":20}",
+        "pricing_note": "Standard USD per million tokens from 2026-12-01. Native thinking output is billed.",
         "sampling_note": "Upstream ignores custom temperature, top_p and top_k.",
         "protocols": "generateContent,interactions",
         "native_endpoints": "generateContent,streamGenerateContent",
@@ -380,7 +528,12 @@
         "reasoning_effort_parameter": "thinking_level",
         "reasoning_supported": "true",
         "reasoning_default": "true",
-        "endpoints": "gemini"
+        "endpoints": "gemini",
+        "pricing_effective_from": "2026-12-01",
+        "interactions_api_version": "v1beta",
+        "interactions_system_input_status": "public-preview",
+        "interactions_system_input_source": "https://aistudio.google.com/docs/changelog#12-03-2026",
+        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
       },
       "reasoning": {
         "supported": true,
@@ -907,47 +1060,32 @@
         "context": 8192,
         "output": 16384
       },
-      "cost": {
-        "input": 0.5,
-        "output": 10
-      },
       "display_name": "Gemini 2.5 Flash Preview TTS",
-      "type": "chat",
+      "type": "audio",
       "metadata": {
         "lifecycle_status": "deprecated",
-        "lifecycle_source": "https://ai.google.dev/gemini-api/docs/deprecations",
-        "catalog_reviewed_at": "2026-10-10",
-        "verified_at": "2026-10-10",
+        "lifecycle_source": "https://aistudio.google.com/docs/deprecations",
+        "catalog_reviewed_at": "2026-12-07",
+        "verified_at": "2026-12-07",
         "replacement_model": "gemini-3.8-flash-tts",
-        "shutdown_time_note": "The vendor publishes a calendar date; the date boundary is used for new-route eligibility.",
-        "shutdown_at": "2026-11-17T00:00:00Z"
-      }
+        "availability": "preview",
+        "shutdown_date": "2026-12-18",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. This offer requires the native Gemini speech generation contract and audio metering.",
+        "pricing_source": "https://aistudio.google.com/docs/pricing",
+        "pricing_note": "Text input and audio output are billed separately by modality. See the speech pricing table.",
+        "pricing_status": "unverified"
+      },
+      "supported_parameters": []
     },
     {
       "id": "gemini-2.5-pro",
       "name": "Gemini 2.5 Pro",
       "family": "gemini-pro",
       "attachment": true,
-      "reasoning": {
-        "supported": true,
-        "default": true,
-        "budget": {
-          "min": 128,
-          "max": 32768,
-          "default": -1
-        }
-      },
-      "reasoning_options": [
-        {
-          "type": "budget_tokens",
-          "min": 128,
-          "max": 32768
-        }
-      ],
       "tool_call": true,
-      "structured_output": true,
-      "temperature": true,
-      "knowledge": "2025-01",
+      "temperature": false,
       "release_date": "2025-03-20",
       "last_updated": "2025-06-05",
       "modalities": {
@@ -964,81 +1102,46 @@
         "context": 1048576,
         "output": 65536
       },
-      "cost": {
-        "input": 1.25,
-        "output": 10,
-        "cache_read": 0.125,
-        "tiers": [
-          {
-            "input": 2.5,
-            "output": 15,
-            "cache_read": 0.25,
-            "tier": {
-              "type": "context",
-              "size": 200000
-            }
-          }
-        ],
-        "context_over_200k": {
-          "input": 2.5,
-          "output": 15,
-          "cache_read": 0.25
-        }
-      },
       "display_name": "Gemini 2.5 Pro",
-      "extra_capabilities": {
-        "reasoning": {
-          "supported": true,
-          "default_enabled": true,
-          "mode": "budget",
-          "budget": {
-            "min": 128,
-            "max": 32768,
-            "default": -1,
-            "auto": -1,
-            "unit": "tokens"
-          },
-          "summaries": true,
-          "visibility": "summary",
-          "continuation": [
-            "thought_signatures"
-          ]
-        }
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "redirected",
+        "lifecycle_source": "https://aistudio.google.com/docs/changelog#12-01-2026",
+        "availability": "active",
+        "redirect_date": "2026-12-01",
+        "replacement_model": "gemini-3.8-flash",
+        "pricing_status": "unverified",
+        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
+        "pricing_note": "Requests use the replacement model's current Gemini Developer API rates and contract.",
+        "reference_token_prices": "{\"input\":0.75,\"output\":3.75,\"cache_read\":0.075}",
+        "endpoints": "gemini",
+        "native_endpoints": "generateContent,streamGenerateContent",
+        "max_output_tokens": "65536",
+        "pricing_effective_until": "2026-12-31",
+        "future_pricing": "{\"effective_from\":\"2027-01-01\",\"input\":1.5,\"output\":7.5,\"cache_read\":0.15}",
+        "upstream_source": "https://aistudio.google.com/docs/changelog#12-01-2026",
+        "upstream_reasoning_effort_parameter": "thinking_level",
+        "upstream_reasoning_effort_default": "medium",
+        "upstream_reasoning_effort_options": "low,medium,high",
+        "parameter_note": "Use the destination model ID to configure native thinking levels. Legacy numeric thinking budgets and sampling parameters do not describe the destination contract.",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Google redirects this alias. Publish new routes with the replacement ID to avoid the legacy thinking-budget request contract."
       },
-      "search": {
-        "supported": true,
-        "default": false
-      },
-      "type": "chat"
+      "endpoints": "gemini",
+      "supported_parameters": [
+        "max_tokens"
+      ]
     },
     {
       "id": "gemini-2.5-flash",
       "name": "Gemini 2.5 Flash",
       "family": "gemini-flash",
       "attachment": true,
-      "reasoning": {
-        "supported": true,
-        "default": true,
-        "budget": {
-          "min": 0,
-          "max": 24576,
-          "default": -1
-        }
-      },
-      "reasoning_options": [
-        {
-          "type": "toggle"
-        },
-        {
-          "type": "budget_tokens",
-          "min": 0,
-          "max": 24576
-        }
-      ],
       "tool_call": true,
-      "structured_output": true,
-      "temperature": true,
-      "knowledge": "2025-01",
+      "temperature": false,
       "release_date": "2025-03-20",
       "last_updated": "2025-06-05",
       "modalities": {
@@ -1055,38 +1158,35 @@
         "context": 1048576,
         "output": 65536
       },
-      "cost": {
-        "input": 0.3,
-        "output": 2.5,
-        "cache_read": 0.03,
-        "input_audio": 1
-      },
       "display_name": "Gemini 2.5 Flash",
-      "extra_capabilities": {
-        "reasoning": {
-          "supported": true,
-          "default_enabled": true,
-          "mode": "budget",
-          "budget": {
-            "min": 0,
-            "max": 24576,
-            "default": -1,
-            "auto": -1,
-            "off": 0,
-            "unit": "tokens"
-          },
-          "summaries": true,
-          "visibility": "summary",
-          "continuation": [
-            "thought_signatures"
-          ]
-        }
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "redirected",
+        "lifecycle_source": "https://aistudio.google.com/docs/changelog#12-01-2026",
+        "availability": "active",
+        "redirect_date": "2026-12-01",
+        "replacement_model": "gemini-3.5-flash-lite",
+        "pricing_status": "unverified",
+        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite",
+        "pricing_note": "Requests use the replacement model's current Gemini Developer API rates and contract.",
+        "reference_token_prices": "{\"input\":0.3,\"output\":2.5,\"cache_read\":0.03}",
+        "endpoints": "gemini",
+        "native_endpoints": "generateContent,streamGenerateContent",
+        "max_output_tokens": "65536",
+        "upstream_source": "https://aistudio.google.com/docs/changelog#12-01-2026",
+        "upstream_reasoning_effort_parameter": "thinking_level",
+        "upstream_reasoning_effort_default": "minimal",
+        "parameter_note": "Use the destination model ID to configure native thinking levels. Legacy numeric thinking budgets and sampling parameters do not describe the destination contract.",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Google redirects this alias. Publish new routes with the replacement ID to avoid the legacy thinking-budget request contract."
       },
-      "search": {
-        "supported": true,
-        "default": false
-      },
-      "type": "chat"
+      "endpoints": "gemini",
+      "supported_parameters": [
+        "max_tokens"
+      ]
     },
     {
       "id": "gemini-3.5-flash",
@@ -1957,10 +2057,6 @@
         "context": 8192,
         "output": 16384
       },
-      "cost": {
-        "input": 1,
-        "output": 20
-      },
       "display_name": "Gemini 2.5 Pro Preview TTS",
       "extra_capabilities": {
         "reasoning": {
@@ -1981,16 +2077,23 @@
           ]
         }
       },
-      "type": "chat",
+      "type": "audio",
       "metadata": {
         "lifecycle_status": "deprecated",
-        "lifecycle_source": "https://ai.google.dev/gemini-api/docs/deprecations",
-        "catalog_reviewed_at": "2026-10-10",
-        "verified_at": "2026-10-10",
+        "lifecycle_source": "https://aistudio.google.com/docs/deprecations",
+        "catalog_reviewed_at": "2026-12-07",
+        "verified_at": "2026-12-07",
         "replacement_model": "gemini-3.8-flash-tts",
-        "shutdown_time_note": "The vendor publishes a calendar date; the date boundary is used for new-route eligibility.",
-        "shutdown_at": "2026-11-17T00:00:00Z"
-      }
+        "availability": "preview",
+        "shutdown_date": "2026-12-18",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. This offer requires the native Gemini speech generation contract and audio metering.",
+        "pricing_source": "https://aistudio.google.com/docs/pricing",
+        "pricing_note": "Text input and audio output are billed separately by modality. See the speech pricing table.",
+        "pricing_status": "unverified"
+      },
+      "supported_parameters": []
     },
     {
       "id": "gemini-flash-latest",
@@ -2366,16 +2469,16 @@
       },
       "metadata": {
         "upstream_source": "https://ai.google.dev/gemini-api/docs/models/gemini-4-argon",
-        "verified_at": "2026-10-16",
+        "verified_at": "2026-12-07",
         "availability": "active",
-        "pricing_source": "https://ai.google.dev/gemini-api/docs/latest-model",
-        "pricing_note": "Introductory Standard USD/MTok through 2026-11-30; input/cache/output double on 2026-12-01. Thinking tokens count as output. No free tier; confirm account billing before publication.",
+        "pricing_source": "https://aistudio.google.com/docs/pricing",
+        "pricing_note": "Standard USD per million tokens from 2026-12-01. Native thinking output is billed.",
         "sampling_note": "temperature, top_p and top_k are accepted but ignored by the upstream model; use thinking level instead.",
         "protocols": "generateContent,interactions",
         "reasoning_effort_options": "low,medium,high",
         "reasoning_effort_parameter": "thinking_level",
-        "catalog_reviewed_at": "2026-10-16",
-        "lifecycle_status": "active",
+        "catalog_reviewed_at": "2026-12-12",
+        "lifecycle_status": "redirected",
         "reasoning_effort_default": "medium",
         "reasoning_supported": "true",
         "reasoning_default": "true",
@@ -2383,9 +2486,7 @@
         "max_output_tokens": "65536",
         "pricing_status": "unverified",
         "migration_source": "https://ai.google.dev/gemini-api/docs/latest-model",
-        "pricing_effective_until": "2026-11-30",
-        "reference_token_prices": "{\"input\":2,\"output\":10,\"cache_read\":0.1}",
-        "future_pricing": "{\"effective_from\":\"2026-12-01\",\"input\":4,\"output\":20,\"cache_read\":0.2}",
+        "reference_token_prices": "{\"input\":4,\"cache_read\":0.2,\"output\":20}",
         "context_note": "Unified input and output limit: 1048576 tokens.",
         "cache_note": "Implicit caching only; explicit caching is unsupported.",
         "output_limit_note": "Single segment: 32768 tokens non-streaming or 65536 streaming. Long decode requires native continuation.",
@@ -2393,7 +2494,12 @@
         "native_endpoints": "generateContent,streamGenerateContent",
         "max_output_tokens_non_streaming": "32768",
         "upstream_input_modalities": "text,image,video,audio,pdf",
-        "input_modalities_note": "The chat adapter accepts text and inline base64 images."
+        "input_modalities_note": "The chat adapter accepts text and inline base64 images.",
+        "pricing_effective_from": "2026-12-01",
+        "lifecycle_source": "https://aistudio.google.com/docs/changelog#12-01-2026",
+        "redirect_date": "2026-12-15",
+        "replacement_model": "gemini-4-carbon",
+        "lifecycle_note": "Developer API requests automatically route to Carbon at Carbon rates on the announced date. Review thinking, output budgets, and timeouts."
       },
       "limit": {
         "context": 1048576,

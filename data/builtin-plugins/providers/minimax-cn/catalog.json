@@ -6,6 +6,52 @@
   "display_name": "MiniMax (minimaxi.com)",
   "models": [
     {
+      "id": "MiniMax-M4",
+      "name": "MiniMax M4",
+      "display_name": "MiniMax M4",
+      "family": "minimax",
+      "category": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "limit": {
+        "context": 1000000,
+        "output": 262144
+      },
+      "endpoints": "anthropic",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "max_output_tokens": "262144",
+        "endpoints": "anthropic",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://solutions.minimaxi.com/debug/text",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":5,\"cache_read\":0.3,\"output\":20}",
+        "pricing_source": "https://platform.minimax.cn/docs/pricing/overview",
+        "pricing_note": "Reference CNY per million tokens for this offer.",
+        "native_endpoints": "Anthropic Messages,OpenAI Chat Completions",
+        "parameter_note": "Thinking is always on. OpenAI-compatible Chat uses reasoning_effort. Anthropic Messages uses output_config.effort.",
+        "upstream_reasoning_effort_options": "low,medium,high,xhigh,max"
+      }
+    },
+    {
       "id": "MiniMax-M2.1",
       "name": "MiniMax-M2.1",
       "family": "minimax",

@@ -6,6 +6,50 @@
   "display_name": "MiniMax (minimax.io)",
   "models": [
     {
+      "id": "MiniMax-M4",
+      "name": "MiniMax M4",
+      "display_name": "MiniMax M4",
+      "family": "minimax",
+      "category": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-12-03",
+      "limit": {
+        "context": 1000000
+      },
+      "endpoints": "anthropic",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-12-03",
+        "endpoints": "anthropic",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://platform.minimax.io/docs/guides/models-intro",
+        "reference_token_prices": "{\"input\":0.8,\"cache_read\":0.05,\"output\":3.1}",
+        "pricing_source": "https://platform.minimax.io/docs/pricing/overview",
+        "pricing_note": "Standard USD per million tokens for the international PAYG API.",
+        "native_endpoints": "Anthropic Messages,OpenAI Chat Completions",
+        "parameter_note": "Thinking is always on. OpenAI-compatible Chat uses reasoning_effort. Anthropic Messages uses output_config.effort.",
+        "upstream_reasoning_effort_options": "low,medium,high,xhigh,max"
+      }
+    },
+    {
       "id": "speech-2.8-turbo",
       "name": "MiniMax Speech 2.8 TURBO",
       "display_name": "MiniMax Speech 2.8 TURBO",

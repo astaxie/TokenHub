@@ -6,6 +6,51 @@
   "display_name": "Z.AI Coding Plan",
   "models": [
     {
+      "id": "glm-5.4",
+      "name": "GLM-5.4",
+      "display_name": "GLM-5.4",
+      "family": "glm",
+      "category": "glm",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "release_date": "2026-11-23",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "endpoints": "chat/completions",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "release_date": "2026-11-23",
+        "max_output_tokens": "128000",
+        "endpoints": "chat/completions",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://docs.z.ai/devpack/overview",
+        "pricing_source": "https://docs.z.ai/devpack/overview",
+        "billing_unit": "plan_credits",
+        "access_requirement": "Requires the named GLM Coding Plan and a supported tool.",
+        "pricing_note": "Plan credits use input, cached input, and output multipliers of 4.6, 1.1, and 16 per 10,000 tokens before any applicable off-peak adjustment."
+      }
+    },
+    {
       "id": "glm-5.3-flash",
       "name": "GLM-5.3-Flash",
       "display_name": "GLM-5.3-Flash",
