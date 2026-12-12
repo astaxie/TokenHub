@@ -55,6 +55,32 @@ async function open(page: Page) {
   return dialog.getByRole("region", { name: "分时成本设置", exact: true });
 }
 
+test("provider inventory saves audio text cost", async ({ page, api }, testInfo) => {
+  install(api);
+  const audio = { ...inventoryModel, id: "pm_ui_speech", upstream_model: "ui-vendor-speech", display_name: "UI Speech", modality: "audio" };
+  api.replaceResponse("GET", "/api/admin/provider-models", { data: [audio] });
+  api.define("PATCH", `/api/admin/provider-models/${audio.id}`, request => {
+    expect(request.body).toMatchObject({ metadata: {
+      fixture: "synthetic", text_price_unit: "character", text_price_usd: "4.2", text_price_quantum: "5000", text_price_metric: "utf8_bytes",
+    } });
+    Object.assign(audio, request.body);
+    api.replaceResponse("GET", "/api/admin/provider-models", { data: [audio] });
+    return { json: audio };
+  });
+  await page.goto("/providers");
+  await page.getByRole("row").filter({ hasText: provider.name }).getByRole("button", { name: "编辑", exact: true }).click();
+  const dialog = page.locator(".provider-modal");
+  await dialog.getByRole("tab", { name: "模型", exact: true }).click();
+  const row = dialog.getByRole("row").filter({ hasText: audio.upstream_model });
+  await row.getByLabel("文本价格（按计价单位）", { exact: true }).fill("4.2");
+  await row.getByLabel("文本计价单位（字符数）", { exact: true }).fill("5000");
+  await row.getByLabel("文本计数规则", { exact: true }).selectOption("utf8_bytes");
+  await row.getByRole("button", { name: "保存成本", exact: true }).click();
+  await expect(dialog.getByText(/渠道成本价已保存/)).toBeVisible();
+  await row.getByLabel("文本计数规则", { exact: true }).scrollIntoViewIfNeeded();
+  await capture(page, testInfo, dialog, "provider-audio-text-cost", "供应商音频模型文本成本", "viewport");
+});
+
 async function configure(page: Page) {
   const panel = await open(page);
   await expect(panel.getByText("尚未配置时段，全天使用基础价格。")).toBeVisible();

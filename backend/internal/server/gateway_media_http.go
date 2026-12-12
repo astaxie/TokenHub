@@ -88,10 +88,6 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		return
 	}
 	call.RouteProtocol = strings.TrimPrefix(r.URL.Path, "/v1/")
-	textMetric, textBilled := textPriceMetric(call.Model.Metadata)
-	if call.RouteProtocol == "audio/speech" && textBilled {
-		call.TextUsageMetric = textMetric
-	}
 	if request.Task != nil {
 		call.RouteProtocol = "tasks"
 	}
@@ -152,14 +148,23 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 		if err := s.runGatewayRequestTransformHooks(ctx, routed.Call, prepared, upstream.Fields, call.RouteProtocol, upstream.applyPatch); err != nil {
 			return mediaResponse{}, Usage{}, err
 		}
-		// Measure here rather than at admission: a transform or privacy hook may
-		// have rewritten the text that actually reaches the provider.
-		textEvidence = captureTextEvidence(upstream.Fields, call.TextUsageMetric)
 		endpoint := strings.TrimPrefix(r.URL.Path, "/v1")
 		if request.Task != nil {
 			endpoint = "/tasks"
 		}
+		var providerEvidence *TextUsageEvidence
+		if endpoint == "/audio/speech" {
+			// Both sides measure the input sent after request transforms, using
+			// their own counting rules.
+			metric, _ := textPriceMetric(routed.Call.Model.Metadata)
+			textEvidence = captureTextEvidence(upstream.Fields, metric)
+			if snapshot := route.MeteringSnapshot; snapshot != nil && snapshot.LegacyModel != nil {
+				metric, _ = textPriceMetric(snapshot.LegacyModel.Metadata)
+				providerEvidence = captureTextEvidence(upstream.Fields, metric)
+			}
+		}
 		result, usage, err = s.invokeMediaRoute(ctx, routed.Call, prepared, endpoint, upstream)
+		usage.providerTextEvidence = providerEvidence
 		result.BindingRoute = &prepared
 		if request.Task != nil {
 			usage = Usage{}
@@ -190,7 +195,9 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 			err = redactMediaTaskResult(&result, bindingRoute.Provider)
 		}
 		if err == nil {
+			providerEvidence := usage.providerTextEvidence
 			result, usage, err = s.finishMediaHooks(r.Context(), routed.Call, route, result, usage)
+			usage.providerTextEvidence = providerEvidence
 		}
 	}
 	if err == nil && protectTaskIdentity && identity != mediaTaskResponseIdentity(result, request.Task != nil) {

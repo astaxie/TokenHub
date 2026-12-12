@@ -6,8 +6,11 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
+	"tokenhub/backend/internal/metering"
 	pluginmeta "tokenhub/backend/internal/plugin"
 )
 
@@ -26,12 +29,14 @@ func TestSpeechBillsInputTextByCharacterQuantum(t *testing.T) {
 		textPriceKey:        "3.5",
 		textPriceQuantumKey: "10000",
 		textPriceUnitKey:    "character",
-		textPriceMetricKey:  textMetricCJKDouble,
+		textPriceMetricKey:  textMetricCodepoint,
 	}
 	store.AddModel(Model{Name: "public-media", Modality: "audio", Status: StatusActive, Metadata: metadata})
-	store.AddProviderModel(ProviderModel{ProviderID: "media-provider", UpstreamModel: "vendor-media", Modality: "audio", Metadata: metadata})
+	store.AddProviderModel(ProviderModel{ProviderID: "media-provider", UpstreamModel: "vendor-media", Modality: "audio", Metadata: map[string]string{
+		textPriceKey: "3.5", textPriceQuantumKey: "10000", textPriceUnitKey: "character", textPriceMetricKey: textMetricCJKDouble,
+	}})
 
-	// "Hi你好" = 2 ASCII + 2 CJK x2 = 6 billable characters.
+	// The tenant counts four code points and the provider counts six units.
 	response := doJSON(t, server.Handler(), http.MethodPost, "/v1/audio/speech", map[string]any{"model": "public-media", "input": "Hi你好"}, key)
 	if response.Code != http.StatusOK || response.Body != "audio-bytes" || calls != 1 {
 		t.Fatalf("speech delivery changed: status=%d calls=%d body=%s", response.Code, calls, response.Body)
@@ -40,28 +45,94 @@ func TestSpeechBillsInputTextByCharacterQuantum(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("unexpected usage rows: %+v", rows)
 	}
-	// Legacy metadata has no currency; the rate is read as USD, matching
-	// audio_price_usd_per_second. Rate cards carry the currency and FX instead.
-	want := 6.0 / 10000 * 3.5
-	if rows[0].TotalTokens != 0 || math.Abs(rows[0].CostUSD-want) > 1e-12 {
-		t.Fatalf("text billing failed: %+v want=%v", rows[0], want)
+	if rows[0].TotalTokens != 0 || math.Abs(rows[0].CostUSD-0.0014) > 1e-12 || math.Abs(rows[0].ProviderCostUSD-0.0021) > 1e-12 {
+		t.Fatalf("tenant and provider text costs did not use separate metrics: %+v", rows[0])
 	}
 	var entry meteringEntry
 	if err := store.db.First(&entry, "id = ?", rows[0].RequestID+":shadow").Error; err != nil {
 		t.Fatal(err)
 	}
 	var settlement struct {
-		Tenant meteringShadowCharge `json:"tenant"`
+		Tenant   meteringShadowCharge    `json:"tenant"`
+		Attempts []meteringAttemptCharge `json:"attempts"`
 	}
 	if err := json.Unmarshal([]byte(entry.Payload), &settlement); err != nil {
 		t.Fatal(err)
 	}
 	evidence := settlement.Tenant.TextEvidence
-	if evidence == nil || evidence.Quantity == nil || *evidence.Quantity != 6 || evidence.Metric != textMetricCJKDouble || evidence.Unit != "character" {
+	if evidence == nil || evidence.Quantity == nil || *evidence.Quantity != 4 || evidence.Metric != textMetricCodepoint || evidence.Unit != "character" {
 		t.Fatalf("lost text evidence: %+v", evidence)
 	}
 	if settlement.Tenant.Charge == nil || len(settlement.Tenant.Charge.Lines) != 1 || settlement.Tenant.Charge.Lines[0].Kind != "character" {
 		t.Fatalf("text not natively priced: %+v", settlement.Tenant)
+	}
+	if len(settlement.Attempts) != 1 {
+		t.Fatalf("expected one provider attempt: %+v", settlement.Attempts)
+	}
+	provider := settlement.Attempts[0].Charge
+	if e := provider.TextEvidence; e == nil || e.Quantity == nil || *e.Quantity != 6 || e.Metric != textMetricCJKDouble {
+		t.Fatalf("lost provider text evidence: %+v", e)
+	}
+}
+
+func TestProviderOnlySpeechTextPriceUsesUSDWithNonUSDCard(t *testing.T) {
+	server, store, key := newMediaGatewayFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = io.WriteString(w, "audio")
+	}, "audio")
+	store.AddProviderModel(ProviderModel{ProviderID: "media-provider", UpstreamModel: "vendor-media", Modality: "audio",
+		Metadata: map[string]string{textPriceKey: "3.5", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}})
+	if _, err := store.PublishMeteringCard(meteringRateCard{Kind: "provider", Target: "media-provider:vendor-media", Currency: "CNY", Source: "test", Rates: metering.Rates{Input: "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.PublishMeteringExchangeRate(meteringExchangeRate{Currency: "CNY", Rate: "0.14", Source: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	response := doJSON(t, server.Handler(), http.MethodPost, "/v1/audio/speech", map[string]any{"model": "public-media", "input": strings.Repeat("a", 10000)}, key)
+	if response.Code != http.StatusOK {
+		t.Fatalf("delivery failed: %d %s", response.Code, response.Body)
+	}
+	rows := store.ListUsageRecords()
+	if len(rows) != 1 || rows[0].ProviderCostUSD != 3.5 || rows[0].CostUSD != 0 {
+		t.Fatalf("provider-only pricing should record USD 3.50 and no tenant cost: %+v", rows)
+	}
+	at := rows[0].CreatedAt.UTC()
+	statement, err := store.BillingStatement(context.Background(), statementQuery{
+		Side: "provider", Timezone: "UTC", ProviderID: "media-provider",
+		From: at.AddDate(0, 0, -1).Format(time.DateOnly), To: at.AddDate(0, 0, 1).Format(time.DateOnly),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statement.Rows) != 1 {
+		t.Fatalf("expected one provider statement row: %+v", statement.Rows)
+	}
+	row := statement.Rows[0]
+	if row.Price == nil || row.Price.Currency != "CNY" || row.Price.ExchangeRate != "0.14" || row.Price.TextPriceQuantum != "10000" ||
+		row.Currency != "USD" || row.Amount == nil || !equalStatementMoney(*row.Amount, "3.5") || row.USD == nil || *row.USD != *row.Amount ||
+		len(row.Lines) != 1 || row.Lines[0].Quantity != "10000" || row.Lines[0].Rate != "3.5" {
+		t.Fatalf("statement did not reconcile with USD provider cost: %+v", row)
+	}
+}
+
+func TestCaptureTextEvidenceDistinguishesAbsentAndEmptyInput(t *testing.T) {
+	for _, tc := range []struct{ name, raw string }{
+		{"missing", ""}, {"null", "null"}, {"empty", `""`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]json.RawMessage{}
+			if tc.raw != "" {
+				fields["input"] = json.RawMessage(tc.raw)
+			}
+			e := captureTextEvidence(fields, textMetricCodepoint)
+			if tc.name == "empty" {
+				if e.Quantity == nil || *e.Quantity != 0 || e.Source != "request" {
+					t.Fatalf("expected a measured zero: %+v", e)
+				}
+			} else if e.Quantity != nil || e.Source != "unreported" {
+				t.Fatalf("expected unreported usage: %+v", e)
+			}
+		})
 	}
 }
 
@@ -153,7 +224,7 @@ func TestSpeechTextBillingMeasuresTheTextSentUpstream(t *testing.T) {
 		t.Fatalf("delivery failed: %d %s", response.Code, response.Body)
 	}
 	rows := store.ListUsageRecords()
-	if len(rows) != 1 || math.Abs(rows[0].CostUSD-6) > 1e-12 {
+	if len(rows) != 1 || math.Abs(rows[0].CostUSD-6) > 1e-12 || math.Abs(rows[0].ProviderCostUSD-6) > 1e-12 {
 		t.Fatalf("billed the pre-hook prompt instead of the upstream text: %+v", rows)
 	}
 }

@@ -158,6 +158,9 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 	result.DocumentCount = usage.DocumentCount
 	result.AudioEvidence = audioDurationEvidence(usage)
 	result.TextEvidence = usage.TextEvidence
+	if textUsageBillable(usage) {
+		return shadowTextPrice(result, usage, price)
+	}
 	if result.AudioEvidence != nil && price != nil && price.Modality == "audio" && invalidAudioDurationUsage(usage) {
 		result.UsageSource = result.AudioEvidence.Source
 		result.Reason = "inconsistent_usage"
@@ -165,9 +168,6 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 	}
 	if audioDurationBillable(usage) && (price == nil || price.Modality == "audio") {
 		return shadowAudioPrice(result, usage)
-	}
-	if textUsageBillable(usage) {
-		return shadowTextPrice(result, usage, price)
 	}
 	result.Evidence = usage.RetrievalEvidence
 	evidence := usage.RetrievalEvidence
@@ -265,11 +265,13 @@ func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Us
 			price = attempt.Selection.MeteringSnapshot.Price
 		}
 		legacy := 0.0
-		knownLegacy := providerLegacyMeteringKnown(attempt.Selection.MeteringSnapshot, attempt.Usage)
+		providerUsage := attempt.Usage
+		providerUsage.TextEvidence = providerUsage.providerTextEvidence
+		knownLegacy := providerLegacyMeteringKnown(attempt.Selection.MeteringSnapshot, providerUsage)
 		if knownLegacy {
 			legacy = s.providerCostUSDAt(attempt.Selection, attempt.Usage, attempt.StartedAt)
 		}
-		charge := shadowPrice(price, attempt.Usage, legacy)
+		charge := shadowPrice(price, providerUsage, legacy)
 		if !knownLegacy {
 			charge.LegacyUSD = ""
 		}

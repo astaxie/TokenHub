@@ -212,7 +212,7 @@ func appendTenantStatement(out *statementResult, item *statementEvidence, model 
 				charge, err = priceAudioEvidence(t.AudioEvidence, price.AudioPricePerSecond)
 			}
 			if t.TextEvidence != nil && t.TextEvidence.Unit == "character" {
-				charge, err = priceTextEvidence(t.TextEvidence, price.TextPrice, price.TextPriceQuantum, price.Currency, price.ExchangeRate)
+				charge, err = priceTextEvidence(t.TextEvidence, price.TextPrice, price.TextPriceQuantum)
 			}
 			if err == nil && equalStatementMoney(charge.Amount, t.LegacyUSD) && t.Status == "estimated" {
 				row.Status = "estimated"
