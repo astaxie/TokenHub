@@ -157,3 +157,45 @@ func TestAnthropicMessagesDegradesNonTextSystemBlocksForOpenAI(t *testing.T) {
 		t.Fatalf("expected an omission marker for the non-text block, got %q", systemContent)
 	}
 }
+
+func TestAnthropicMessagesRejectsMalformedContentBlockTypes(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("malformed content must not reach the upstream")
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer upstream.Close()
+	handler, _, secret := newAnthropicGateway(t, upstream.URL, ProviderOpenAICompatible)
+
+	for _, tc := range []struct {
+		name  string
+		block map[string]any
+	}{
+		{"missing", map[string]any{}},
+		{"non-string", map[string]any{"type": 42}},
+		{"empty", map[string]any{"type": ""}},
+		{"whitespace", map[string]any{"type": " \t\n"}},
+	} {
+		for _, path := range []string{"system", "user", "tool_result"} {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				request := map[string]any{
+					"model": "claude-tokenhub-test", "max_tokens": 1024,
+					"messages": []any{map[string]any{"role": "user", "content": "hello"}},
+				}
+				switch path {
+				case "system":
+					request["system"] = []any{tc.block}
+				case "user":
+					request["messages"] = []any{map[string]any{"role": "user", "content": []any{tc.block}}}
+				case "tool_result":
+					request["messages"] = []any{map[string]any{"role": "user", "content": []any{
+						map[string]any{"type": "tool_result", "tool_use_id": "toolu_test", "content": []any{tc.block}},
+					}}}
+				}
+				resp := doAnthropicRequest(t, handler, "/v1/messages", request, "Bearer "+secret, "")
+				if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), `"code":"invalid_content_block"`) {
+					t.Fatalf("expected invalid_content_block HTTP 400, got %d: %s", resp.Code, resp.Body.String())
+				}
+			})
+		}
+	}
+}

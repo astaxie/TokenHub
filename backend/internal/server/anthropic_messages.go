@@ -424,6 +424,14 @@ func optionalFloat(value any, field string) (*float64, error) {
 	}
 }
 
+func anthropicContentBlockType(block map[string]any) (string, error) {
+	blockType, ok := block["type"].(string)
+	if !ok || strings.TrimSpace(blockType) == "" {
+		return "", NewHTTPError(http.StatusBadRequest, "invalid_content_block", "content block type must be a non-empty string")
+	}
+	return blockType, nil
+}
+
 func anthropicSystemText(value any) (string, error) {
 	switch typed := value.(type) {
 	case string:
@@ -435,7 +443,10 @@ func anthropicSystemText(value any) (string, error) {
 			if !ok {
 				return "", NewHTTPError(http.StatusBadRequest, "invalid_content_block", "system content blocks must be objects")
 			}
-			blockType, _ := block["type"].(string)
+			blockType, err := anthropicContentBlockType(block)
+			if err != nil {
+				return "", err
+			}
 			if blockType != "text" {
 				// Same reasoning as anthropicToolResultContent: an OpenAI wire
 				// format has no representation for this block, and rejecting the
@@ -565,7 +576,10 @@ func anthropicUserMessageToOpenAI(blocks []map[string]any) ([]ChatMessage, error
 	toolMessages := make([]ChatMessage, 0)
 	contentBlocks := make([]map[string]any, 0, len(blocks))
 	for _, block := range blocks {
-		blockType, _ := block["type"].(string)
+		blockType, err := anthropicContentBlockType(block)
+		if err != nil {
+			return nil, err
+		}
 		switch blockType {
 		case "text", "image":
 			part, err := anthropicBlockToOpenAIContentPart(block)
@@ -682,7 +696,10 @@ func anthropicToolResultContent(content any) (any, error) {
 	}
 	parts := make([]map[string]any, 0, len(blocks))
 	for _, block := range blocks {
-		blockType, _ := block["type"].(string)
+		blockType, err := anthropicContentBlockType(block)
+		if err != nil {
+			return nil, err
+		}
 		if blockType != "text" && blockType != "image" {
 			// An OpenAI-compatible upstream has no wire representation for this
 			// block. Claude Code returns a document block for a PDF read, and
