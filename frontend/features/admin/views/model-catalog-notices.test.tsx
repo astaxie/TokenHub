@@ -1,4 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setActiveLanguage } from "../i18n/runtime";
 import { ModelCatalogNotices } from "./model-catalog-notices";
@@ -78,6 +80,33 @@ describe("ModelCatalogNotices", () => {
     expect(screen.getByText("A redirect is scheduled; verify the model actually serving requests.")).toBeVisible();
     expect(screen.getByText(/Planned redirect date: Oct 19, 2026/)).toBeVisible();
     expect(screen.queryByText("This is a redirected alias; the underlying model may have changed.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["2026-12-16T11:59:59.999Z", false],
+    ["2026-12-16T12:00:00.000Z", true],
+    ["2026-12-17T00:00:00.000Z", true],
+  ] as const)("shows the packaged Argon redirect at %s", (now, active) => {
+    const catalog = JSON.parse(readFileSync(resolve("../data/builtin-plugins/providers/google/catalog.json"), "utf8"));
+    const argon = catalog.models.find((model: { id: string }) => model.id === "gemini-4-argon");
+    setActiveLanguage("en");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(now));
+    render(<ModelCatalogNotices metadata={argon.metadata} />);
+    expect(screen.getByText("Replacement: gemini-4-carbon")).toBeVisible();
+    expect(screen.queryByText(/retired|deprecated/i)).not.toBeInTheDocument();
+    if (active) {
+      expect(screen.getByText(/This is a redirected alias/)).toBeVisible();
+      expect(screen.getByText(/^Redirect date: Dec 15, 2026/)).toBeVisible();
+      expect(screen.queryByText(/scheduled|planned redirect/i)).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText(/A redirect is scheduled/)).toBeVisible();
+      expect(screen.getByText(/^Planned redirect date: Dec 15, 2026/)).toBeVisible();
+      expect(screen.queryByText(/This is a redirected alias/)).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByText(/This is a redirected alias/)).toBeVisible();
+      expect(screen.queryByText(/scheduled|planned redirect/i)).not.toBeInTheDocument();
+    }
   });
 
   it("keeps regional Legacy information separate from global retirement", () => {

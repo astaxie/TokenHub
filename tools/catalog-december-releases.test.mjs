@@ -31,6 +31,10 @@ test("Gemini Developer aliases redirect at current prices while Vertex offers re
   assert.equal(vertexLite.metadata.shutdown_date, "2026-10-20");
   assert.equal(vertexLite.metadata.lifecycle_status, "retired");
   const argon = offer("google", "gemini-4-argon");
+  assert.equal(argon.metadata.lifecycle_status, "redirected");
+  assert.equal(argon.metadata.replacement_model, "gemini-4-carbon");
+  assert.equal(argon.metadata.shutdown_at, undefined);
+  assert.equal(offer("google", "gemini-omni-1.1-flash").metadata.redirect_date, "2026-12-10");
   assert.equal(argon.metadata.redirect_date, "2026-12-15");
   assert.equal(argon.metadata.shutdown_date, undefined);
   assert.equal(offer("google-vertex", "gemini-4-argon").metadata.redirect_date, undefined);
