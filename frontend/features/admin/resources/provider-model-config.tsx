@@ -575,7 +575,7 @@ export function modelConfig(): ResourceConfig<Model> {
         key: "reasoning_effort_options",
         label: "思考强度档位，逗号分隔",
         placeholder: "none,low,high,max",
-        help: "上游实际接受的 reasoning_effort 值；留空表示不声明档位，客户端隐藏思考强度切换。",
+        help: "上游实际接受的 reasoning_effort 值；留空时演练场使用兜底档位。",
         visible: (values) => values.modality === "chat",
       },
       {

@@ -39,10 +39,7 @@ export const SKIP_DIRECTORIES = new Set([
  * and again for the project workspace, native release and version update work that
  * merged while this gate was in review. `frontend/features/admin/i18n/ja.tsx` is frozen
  * for the first time here — it crossed 1,500 lines on `main`, where the frontend-only
- * checker this gate absorbs had already recorded it. `en.tsx` and `ja.tsx` re-entered
- * the table at 1,502 when the editable model metadata fields added two literal keys
- * each; they sit exactly at the default limit plus those keys, so the entries track
- * the additions rather than relax anything.
+ * checker this gate absorbs had already recorded it.
  *
  * Every baseline here is above DEFAULT_MAX_LINES, and that is an invariant rather than
  * a coincidence. A frozen entry may only ever relax the default; once a file is split
@@ -54,8 +51,6 @@ export const SKIP_DIRECTORIES = new Set([
 export const FROZEN = new Map([
   ["frontend/app/styles/legacy/resources.css", 1508],
   ["frontend/features/admin/views/provider-editor.tsx", 1768],
-  ["frontend/features/admin/i18n/en.tsx", 1502],
-  ["frontend/features/admin/i18n/ja.tsx", 1502],
 ]);
 
 export function countLines(contents) {
