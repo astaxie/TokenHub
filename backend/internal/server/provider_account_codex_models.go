@@ -119,9 +119,9 @@ func (a CodexSubscriptionAdapter) ResourceModels(ctx context.Context, provider P
 	if a.SupportsResourceModels == nil || !a.SupportsResourceModels(provider.Type, resource.ResourceType) {
 		return ProviderCatalogEntry{}, 0, NewHTTPError(http.StatusBadRequest, "provider_resource_models_unsupported", "Provider resource models are not available for this resource type")
 	}
-	// The server varies the model list by client_version. A validator for an
-	// older (or pre-versioned) catalog cannot validate the current request.
-	if etag != "" && !codexCatalogMatchesClient(&resource, etag) {
+	// Only validate the resource's persisted ETag here. A caller can also
+	// supply its own validator independently of the stored catalog.
+	if etag != "" && etag == providerResourceModelsETag(&resource) && !codexCatalogMatchesClient(&resource, etag) {
 		etag = ""
 	}
 	return a.ModelsWithETag(ctx, resource.ID, etag)
