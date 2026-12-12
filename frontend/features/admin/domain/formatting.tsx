@@ -460,6 +460,9 @@ export function modelToForm(item: Model) {
     supported_parameters: (item.supported_parameters ?? []).join(", "),
     input_modalities: (item.input_modalities ?? []).join(", "),
     output_modalities: (item.output_modalities ?? []).join(", "),
+    description: item.metadata?.description ?? "",
+    reasoning_effort_options: item.metadata?.reasoning_effort_options ?? "",
+    reasoning_effort_default: item.metadata?.reasoning_effort_default ?? "",
   };
 }
 

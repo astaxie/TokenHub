@@ -292,6 +292,28 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
   }
   if (values.retrieval_pricing_confirmed !== undefined) pricingMetadata.retrieval_pricing_confirmed = values.retrieval_pricing_confirmed === "true" ? "true" : "false";
   if (values.search_unit_price_usd !== undefined) pricingMetadata.search_unit_price_usd = values.search_unit_price_usd.trim();
+  // undefined means the form never offered the field (provider import): keep the
+  // existing metadata. A blank string is an explicit clear: drop the key so
+  // modelDescription() still falls back to the family template.
+  if (values.description !== undefined) {
+    const description = values.description.trim();
+    if (description) pricingMetadata.description = description;
+    else delete pricingMetadata.description;
+  }
+  if (values.reasoning_effort_options !== undefined) {
+    const effortOptions = values.reasoning_effort_options.trim();
+    const effortDefault = (values.reasoning_effort_default ?? "").trim();
+    if (effortOptions.includes(" ")) throw new Error(tx("思考强度档位不允许空格，用逗号分隔，如 none,low,high,max"));
+    if (effortDefault && effortOptions && !effortOptions.split(",").map((item) => item.trim()).includes(effortDefault)) {
+      throw new Error(tx("默认思考强度必须是档位列表中的一项"));
+    }
+    if (effortOptions) pricingMetadata.reasoning_effort_options = effortOptions;
+    else delete pricingMetadata.reasoning_effort_options;
+    if (values.reasoning_effort_default !== undefined) {
+      if (effortDefault) pricingMetadata.reasoning_effort_default = effortDefault;
+      else delete pricingMetadata.reasoning_effort_default;
+    }
+  }
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);
   if (routes.length > 0) payload.routes = routes;
