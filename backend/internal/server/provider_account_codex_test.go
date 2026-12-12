@@ -83,22 +83,30 @@ func TestCodexSubscriptionModelsUsesLiveVisibleCatalog(t *testing.T) {
 	}
 }
 
-func TestCodexSubscriptionModelsUsesGPT6CapableClientFingerprint(t *testing.T) {
+func TestCodexSubscriptionModelsUsesAstra63CapableClientFingerprint(t *testing.T) {
 	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
-		if got := req.URL.Query().Get("client_version"); got != "0.159.3" {
-			t.Fatalf("client_version = %q, want 0.159.3", got)
+		if got := req.URL.Query().Get("client_version"); got != "0.177.3" {
+			t.Fatalf("client_version = %q, want 0.177.3", got)
 		}
-		if got := req.Header.Get("Version"); got != "0.159.3" {
-			t.Fatalf("Version header = %q, want 0.159.3", got)
+		if got := req.Header.Get("Version"); got != "0.177.3" {
+			t.Fatalf("Version header = %q, want 0.177.3", got)
 		}
-		if got := req.Header.Get("User-Agent"); !strings.HasPrefix(got, "codex_cli_rs/0.159.3 ") {
-			t.Fatalf("User-Agent = %q, want Codex CLI 0.159.3", got)
+		if got := req.Header.Get("User-Agent"); !strings.HasPrefix(got, "codex_cli_rs/0.177.3 ") {
+			t.Fatalf("User-Agent = %q, want Codex CLI 0.177.3", got)
 		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
 			Body: io.NopCloser(strings.NewReader(
-				`{"models":[{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list","supported_in_api":true,"priority":1,"minimal_client_version":"0.153.0"},{"slug":"gpt-6-sol","display_name":"GPT-6 Sol","visibility":"list","supported_in_api":true,"minimal_client_version":"0.155.0"},{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list","supported_in_api":true,"minimal_client_version":"0.155.0"}]}`,
+				`{"models":[
+					{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list","supported_in_api":true,
+					 "minimal_client_version":"0.177.0","context_window":272000,"max_context_window":872000,
+					 "input_modalities":["text","image","audio"],"default_reasoning_level":"low",
+					 "supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"},{"effort":"max"},{"effort":"ultra"},{"effort":"persistent"}]},
+					{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list","supported_in_api":true,"priority":1,"minimal_client_version":"0.153.0"},
+					{"slug":"gpt-6-sol","display_name":"GPT-6 Sol","visibility":"list","supported_in_api":true,"minimal_client_version":"0.155.0"},
+					{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list","supported_in_api":true,"minimal_client_version":"0.155.0"}
+				]}`,
 			)),
 			Request: req,
 		}, nil
@@ -115,8 +123,14 @@ func TestCodexSubscriptionModelsUsesGPT6CapableClientFingerprint(t *testing.T) {
 	ids := make(map[string]bool, len(catalog.Models))
 	for _, model := range catalog.Models {
 		ids[model.ID] = true
+		if model.ID == "gpt-6.3-astra" && (model.ContextWindow != 272000 ||
+			model.Metadata["max_context_window"] != "872000" || model.Metadata["minimal_client_version"] != "0.177.0" ||
+			model.Metadata["supported_reasoning_levels"] != "low,medium,high,xhigh,max,ultra,persistent" ||
+			!stringInList("audio", model.InputModalities)) {
+			t.Fatalf("lost account-specific Astra metadata: %+v", model)
+		}
 	}
-	if len(catalog.Models) != 3 || !ids["gpt-6-astra"] || !ids["gpt-6-sol"] || !ids["gpt-6-luna"] {
+	if len(catalog.Models) != 4 || !ids["gpt-6.3-astra"] || !ids["gpt-6-astra"] || !ids["gpt-6-sol"] || !ids["gpt-6-luna"] {
 		t.Fatalf("GPT-6 models missing from catalog: %+v", catalog.Models)
 	}
 }
@@ -137,7 +151,11 @@ func TestCodexModelCatalogUsesETagAndPersistedSnapshot(t *testing.T) {
 		ResourceType: ProviderResourceOpenAISubscription,
 		Status:       StatusActive,
 		Healthy:      true,
-		Credentials:  &ProviderResourceCredentials{AccessToken: "access_etag", AccountID: "account_etag"},
+		Options: map[string]string{
+			providerResourceModelsETagOption:   `"old-models"`,
+			providerResourceModelCatalogOption: `[{"id":"old-model","metadata":{"models_client_version":"0.159.3"}}]`,
+		},
+		Credentials: &ProviderResourceCredentials{AccessToken: "access_etag", AccountID: "account_etag"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -147,10 +165,13 @@ func TestCodexModelCatalogUsesETagAndPersistedSnapshot(t *testing.T) {
 	mustCodexSubscriptionAdapterForTest(t, server).ModelsURL = "https://chatgpt.example/backend-api/codex/models"
 	mustCodexSubscriptionAdapterForTest(t, server).Client = &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
-		if requests == 2 {
-			if req.Header.Get("If-None-Match") != `"models-v1"` {
-				t.Fatalf("model ETag was not sent: %#v", req.Header)
-			}
+		if requests <= 2 && req.Header.Get("If-None-Match") != "" {
+			t.Fatal("client upgrade reused the previous catalog ETag")
+		}
+		if requests == 3 && req.Header.Get("If-None-Match") != `"models-v1"` {
+			t.Fatal("model ETag was not sent")
+		}
+		if requests == 1 || requests == 3 {
 			return &http.Response{
 				StatusCode: http.StatusNotModified,
 				Header:     make(http.Header),
@@ -167,6 +188,15 @@ func TestCodexModelCatalogUsesETagAndPersistedSnapshot(t *testing.T) {
 			Request: req,
 		}, nil
 	})}
+	// A stale server must not let an unconditional 304 revive the old listing.
+	rejected, err := server.queryOpenAICodexModels(context.Background(), resource.ID)
+	if err == nil || AsHTTPError(err).Code != "codex_models_invalid_response" || len(rejected.Models) != 0 {
+		t.Fatalf("unexpected unconditional 304 result: %+v, %v", rejected, err)
+	}
+	saved, ok := store.GetProviderResource(resource.ID)
+	if !ok || providerResourceModelCatalogJSON(&saved) != providerResourceModelCatalogJSON(&resource) {
+		t.Fatal("failed refresh overwrote the previous catalog")
+	}
 	first, err := server.queryOpenAICodexModels(context.Background(), resource.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +208,7 @@ func TestCodexModelCatalogUsesETagAndPersistedSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if requests != 2 || first.ETag != `"models-v1"` || second.Source != "openai-codex-cache" ||
+	if requests != 3 || first.ETag != `"models-v1"` || second.Source != "openai-codex-cache" ||
 		len(second.Models) != 1 || second.Models[0].Metadata["minimal_client_version"] != "0.145.0" {
 		t.Fatalf("unexpected ETag model snapshots: requests=%d first=%+v second=%+v", requests, first, second)
 	}
@@ -192,6 +222,61 @@ func TestCodexModelCatalogUsesETagAndPersistedSnapshot(t *testing.T) {
 		if model.Name == "gpt-etag" {
 			t.Fatalf("Codex model discovery must not publish an external model: %+v", model)
 		}
+	}
+}
+
+func TestCodexCatalogValidatorBelongsToTheStoredListing(t *testing.T) {
+	const tag = `"legacy"`
+	for _, tc := range []struct {
+		name, clientVersion, snapshotETag string
+		want                              bool
+	}{
+		{"before version tracking", "", tag, false},
+		{"older version", "0.159.3", tag, false},
+		{"new snapshot without ETag", openAICodexVersion, "", false},
+		{"different snapshot", openAICodexVersion, `"other"`, false},
+		{"matching snapshot", openAICodexVersion, tag, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := json.Marshal([]ProviderCatalogModel{{ID: "model", Metadata: map[string]string{
+				"models_client_version": tc.clientVersion, "models_etag": tc.snapshotETag,
+			}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resource := ProviderResource{Options: map[string]string{
+				codexResourceModelsETagOption: tag, providerResourceModelCatalogOption: string(rows),
+			}}
+			if got := codexCatalogMatchesClient(&resource, providerResourceModelsETag(&resource)); got != tc.want {
+				t.Fatalf("reuse ETag = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCodexProbeRespectsAccountReasoningLevels(t *testing.T) {
+	resource := ProviderResource{Options: map[string]string{
+		providerResourceModelCatalogOption: `[
+			{"id":"limited","metadata":{"supported_reasoning_levels":"low,persistent"}},
+			{"id":"default-only","metadata":{"default_reasoning_level":"low"}},
+			{"id":"persistent-only","metadata":{"default_reasoning_level":"persistent"}},
+			{"id":"legacy","metadata":{"supported_reasoning_levels":""}}
+		]`,
+	}}
+	for _, rejected := range []string{"max", "persistent", "ultra"} {
+		_, err := (CodexSubscriptionAdapter{}).Probe(context.Background(), Provider{}, resource,
+			ProviderProbeRequest{Model: "limited", ReasoningEffort: rejected})
+		if err == nil || AsHTTPError(err).Code != "codex_reasoning_effort_invalid" {
+			t.Fatalf("expected %q to be refused before calling upstream, got %v", rejected, err)
+		}
+	}
+	if codexProbeEffort(resource, "limited", "low") != "low" ||
+		codexProbeEffort(resource, "limited", "") != "low" ||
+		codexProbeEffort(resource, "default-only", "") != "low" ||
+		codexProbeEffort(resource, "default-only", "max") != "" ||
+		codexProbeEffort(resource, "persistent-only", "") != "" ||
+		codexProbeEffort(resource, "legacy", "") != "medium" {
+		t.Fatal("probe rejected a listed effort or the legacy default")
 	}
 }
 

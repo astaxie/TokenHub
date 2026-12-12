@@ -85,6 +85,100 @@ describe("ProviderResourceProbePanel", () => {
     expect(await screen.findByText("pong")).toBeInTheDocument();
   });
 
+  it("submits only reasoning levels shared by the selected model and the probe action", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ data: { output_text: "pong" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    setActiveLanguage("zh-CN");
+    const account = { ...resource(), resource_type: "openai_subscription" };
+    render(
+      <ProviderResourceProbePanel
+        api={{ baseURL: "http://localhost:8080", adminToken: "admin-token" }}
+        accountCatalogErrors={{}}
+        accountCatalogLoading={false}
+        accountResources={[account]}
+        pluginActions={[{
+          plugin_id: "tokenhub.provider.openai-codex",
+          action_id: "openai_codex.probe.run",
+          kind: "test",
+          capability: "probe.run",
+          subject: "openai_codex",
+          metadata: {
+            probe_fields: "model,reasoning_effort,prompt",
+            probe_reasoning_efforts: "none,minimal,low,medium,high,xhigh,max",
+            provider_resource_type: account.resource_type,
+          },
+        }]}
+        providerType="openai_codex"
+        selectedAccountCatalog={{
+          id: "openai-codex", name: "Codex", display_name: "Codex", type: "openai_codex",
+          models_count: 4, source: "openai-codex-live",
+          models: [
+            { id: "gpt-6.3-astra", name: "Astra", metadata: { supported_reasoning_levels: "low,medium,high,xhigh,max,ultra,persistent" } },
+            { id: "limited", name: "Limited", metadata: { supported_reasoning_levels: "low,high,persistent", default_reasoning_level: "persistent" } },
+            { id: "legacy", name: "Legacy", metadata: { supported_reasoning_levels: "" } },
+            { id: "unsupported", name: "Unsupported", metadata: { supported_reasoning_levels: "persistent" } },
+          ],
+        }}
+        selectedAccountID={account.id}
+        selectedAccountResources={[account]}
+      />,
+    );
+    expect(screen.queryByRole("option", { name: "persistent" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "ultra" })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("推理强度"), "max");
+    await user.selectOptions(screen.getByLabelText("模型"), "limited");
+    expect(screen.getByLabelText("推理强度")).toHaveValue("low");
+    await user.type(screen.getByLabelText("真实提示词"), "ping");
+    const send = screen.getByRole("button", { name: "发送真实测试" });
+    await user.click(send);
+    expect(await screen.findByText("pong")).toBeInTheDocument();
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ model: "limited", reasoning_effort: "low" });
+    await user.selectOptions(screen.getByLabelText("模型"), "unsupported");
+    expect(send).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("模型"), "legacy");
+    expect(screen.getByLabelText("推理强度")).toHaveValue("medium");
+    expect(send).toBeEnabled();
+    fetchMock.mockRejectedValueOnce(new Error("Probe failed"));
+    await user.click(send);
+    await waitFor(() => expect(screen.queryByText("pong")).not.toBeInTheDocument());
+    expect(screen.getByText(/Probe failed/)).toBeVisible();
+  });
+
+  it.each([
+    ["low", "high", false],
+    ["", "low,medium", true],
+  ] as const)("intersects account efforts %s and %s before probing", (left, right, enabled) => {
+    setActiveLanguage("zh-CN");
+    const resources = [resource(), { ...resource(), id: "second" }];
+    const catalog = (levels: string) => ({
+      id: "probe", type: "test", name: "test", display_name: "test", models_count: 1, source: "test",
+      models: [{ id: "model", name: "model", metadata: { supported_reasoning_levels: levels } }],
+    });
+    render(
+      <ProviderResourceProbePanel
+        api={{ baseURL: "http://localhost:8080", adminToken: "admin-token" }}
+        accountCatalogs={{ [resources[0].id]: catalog(left), second: catalog(right) }}
+        accountCatalogErrors={{}} accountCatalogLoading={false} accountResources={resources}
+        pluginActions={[{
+          plugin_id: "test", action_id: "probe", kind: "test", capability: "probe.run", subject: "test",
+          metadata: { probe_fields: "model,reasoning_effort", probe_reasoning_efforts: "low,medium,high" },
+        }]}
+        providerType="test" selectedAccountCatalog={catalog("")}
+        selectedAccountID="all" selectedAccountResources={resources}
+      />,
+    );
+    const send = screen.getByRole("button", { name: "测试全部账号" });
+    if (enabled) {
+      expect(screen.getByLabelText("推理强度")).toHaveValue("medium");
+      expect(send).toBeEnabled();
+    } else {
+      expect(screen.getByText("所选账号没有可用于测试的共同推理档位。")).toBeVisible();
+      expect(send).toBeDisabled();
+    }
+  });
+
   it("localizes probe result labels and formats metrics for the selected language", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({

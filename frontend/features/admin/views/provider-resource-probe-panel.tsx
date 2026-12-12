@@ -1,6 +1,6 @@
 import { Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { type ApiContext, type PluginActionDescriptor, type ProviderCatalogEntry, type ProviderResource } from "../core/types";
+import { type ApiContext, type PluginActionDescriptor, type ProviderCatalogEntry, type ProviderCatalogModel, type ProviderResource } from "../core/types";
 import { formatLocaleNumber, tx } from "../i18n/runtime";
 import { isAuthExpiredError } from "../resources/payloads";
 import { providerPluginActionDefaultPayload, providerPluginActionForResourceCapability, runProviderResourcePluginAction } from "../resources/provider-model-config";
@@ -30,6 +30,7 @@ type ProviderResourceProbeResult = {
 
 export function ProviderResourceProbePanel({
   api,
+  accountCatalogs,
   accountCatalogErrors,
   accountCatalogLoading,
   accountResources,
@@ -40,6 +41,7 @@ export function ProviderResourceProbePanel({
   selectedAccountResources,
 }: {
   api: ApiContext;
+  accountCatalogs?: Record<string, ProviderCatalogEntry>;
   accountCatalogErrors: Record<string, string>;
   accountCatalogLoading: boolean;
   accountResources: ProviderResource[];
@@ -51,35 +53,28 @@ export function ProviderResourceProbePanel({
 }) {
   const action = providerResourceProbeAction(pluginActions, providerType, selectedAccountResources);
   const fields = useMemo(() => probePanelFields(action), [action]);
-  const probeModels = useMemo(() => selectedAccountCatalog?.models ?? [], [selectedAccountCatalog?.models]);
-  const [values, setValues] = useState<ProviderResourceProbeValues>(() => probePanelDefaults(action));
-  const selectedModel = probeModels.find((model) => model.id === values.model);
-  const reasoningEfforts = selectedModel?.metadata?.supported_reasoning_levels?.split(",").map((value) => value.trim()).filter(Boolean) ?? ["medium"];
+  const probeModels = selectedAccountCatalog?.models ?? [];
+  const [draft, setDraft] = useState<ProviderResourceProbeValues>(() => probePanelDefaults(action));
+  const selectedModel = probeModels.find((model) => model.id === draft.model) ?? probeModels[0];
+  const reasoningEfforts = probeReasoningEfforts(
+    action, selectedModel, selectedAccountResources, accountCatalogs,
+  );
+  const preferredEffort = selectedModel?.metadata?.default_reasoning_level ?? "";
+  // Use the same compatible selection for rendering and the submitted payload.
+  const values = {
+    ...draft,
+    model: selectedModel?.id ?? draft.model,
+    reasoning_effort: [draft.reasoning_effort, preferredEffort].find(value => reasoningEfforts.includes(value)) ?? reasoningEfforts[0] ?? "",
+  };
   const [busyID, setBusyID] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, ProviderResourceProbeResult>>({});
 
   useEffect(() => {
-    setValues(probePanelDefaults(action));
+    setDraft(probePanelDefaults(action));
     setErrors({});
     setResults({});
   }, [action]);
-
-  useEffect(() => {
-    if (!fields.has("model") || probeModels.length === 0) return;
-    setValues((current) => {
-      const nextModel = probeModels.some((model) => model.id === current.model)
-        ? current.model
-        : probeModels[0].id;
-      const model = probeModels.find((item) => item.id === nextModel);
-      const efforts = model?.metadata?.supported_reasoning_levels?.split(",").map((value) => value.trim()).filter(Boolean) ?? ["medium"];
-      const nextEffort = efforts.includes(current.reasoning_effort)
-        ? current.reasoning_effort
-        : model?.metadata?.default_reasoning_level || efforts[0] || "medium";
-      if (nextModel === current.model && nextEffort === current.reasoning_effort) return current;
-      return { ...current, model: nextModel, reasoning_effort: nextEffort };
-    });
-  }, [fields, probeModels]);
 
   async function runProbe() {
     if (!action) return;
@@ -89,6 +84,7 @@ export function ProviderResourceProbePanel({
     }
     setBusyID(selectedAccountID);
     setErrors({});
+    setResults({});
     await Promise.all(selectedAccountResources.map(async (resource) => {
       try {
         const result = await runProviderResourcePluginAction<ProviderResourceProbeResult>(api, resource, action, probePayload(values, fields), tx("账号资源测试"));
@@ -114,7 +110,7 @@ export function ProviderResourceProbePanel({
         {fields.has("model") ? (
           <label className="field">
             <span>{tx("模型")}</span>
-            <select disabled={accountCatalogLoading || probeModels.length === 0} value={values.model} onChange={(event) => setValues((current) => ({ ...current, model: event.target.value }))}>
+            <select disabled={accountCatalogLoading || probeModels.length === 0} value={values.model} onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}>
               {probeModels.map((model) => <option key={model.id} value={model.id}>{model.display_name || model.name}</option>)}
             </select>
             {accountCatalogLoading ? <small>{tx("正在从所选账号加载模型目录...")}</small> : null}
@@ -123,15 +119,17 @@ export function ProviderResourceProbePanel({
         {fields.has("reasoning_effort") ? (
           <label className="field">
             <span>{tx("推理强度")}</span>
-            <select disabled={accountCatalogLoading || probeModels.length === 0} value={values.reasoning_effort} onChange={(event) => setValues((current) => ({ ...current, reasoning_effort: event.target.value }))}>
+            <select disabled={accountCatalogLoading || !selectedModel || reasoningEfforts.length === 0} value={values.reasoning_effort} onChange={(event) => setDraft((current) => ({ ...current, reasoning_effort: event.target.value }))}>
               {reasoningEfforts.map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
+            {selectedModel && !accountCatalogLoading && !reasoningEfforts.length
+              ? <small>{tx("所选账号没有可用于测试的共同推理档位。")}</small> : null}
           </label>
         ) : null}
         {fields.has("speed") ? (
           <label className="field">
             <span>{tx("速度")}</span>
-            <select disabled={accountCatalogLoading || probeModels.length === 0} value={values.speed} onChange={(event) => setValues((current) => ({ ...current, speed: event.target.value }))}>
+            <select disabled={accountCatalogLoading || probeModels.length === 0} value={values.speed} onChange={(event) => setDraft((current) => ({ ...current, speed: event.target.value }))}>
               <option value="standard">{tx("标准")}</option>
               <option value="fast">{tx("快速")}</option>
             </select>
@@ -140,7 +138,7 @@ export function ProviderResourceProbePanel({
         {fields.has("prompt") ? (
           <label className="field provider-resource-probe-prompt">
             <span>{tx("真实提示词")}</span>
-            <textarea rows={3} value={values.prompt} onChange={(event) => setValues((current) => ({ ...current, prompt: event.target.value }))} placeholder={tx("输入要真实发送给上游的内容")} />
+            <textarea rows={3} value={values.prompt} onChange={(event) => setDraft((current) => ({ ...current, prompt: event.target.value }))} placeholder={tx("输入要真实发送给上游的内容")} />
           </label>
         ) : null}
       </div>
@@ -197,6 +195,29 @@ function ProbeResourceResultCard({ error, resource, result }: { error?: string; 
   );
 }
 
+function probeReasoningEfforts(
+  action: PluginActionDescriptor | undefined,
+  selected: ProviderCatalogModel | undefined,
+  resources: ProviderResource[],
+  catalogs?: Record<string, ProviderCatalogEntry>,
+) {
+  if (!selected) return [];
+  const allowed = action?.metadata?.probe_reasoning_efforts?.split(",");
+  const levels = (metadata?: Record<string, string>) => {
+    const declared = metadata?.supported_reasoning_levels?.split(",").map(value => value.trim()).filter(Boolean);
+    return declared?.length ? declared : [metadata?.default_reasoning_level || "medium"];
+  };
+  // Apply defaults before intersecting. Two accounts with disjoint levels
+  // must not acquire a synthetic common effort.
+  const choices = resources.length > 1 && catalogs
+    ? resources.map(resource => {
+        const model = catalogs[resource.id]?.models?.find(item => item.id.toLowerCase() === selected.id.toLowerCase());
+        return model ? levels(model.metadata) : [];
+      })
+    : [levels(selected.metadata)];
+  return choices[0].filter(level => (!allowed || allowed.includes(level)) && choices.every(list => list.includes(level)));
+}
+
 function probePanelFields(action?: PluginActionDescriptor) {
   const configured = action?.metadata?.probe_fields?.split(",").map((field) => field.trim()).filter(Boolean);
   return new Set(configured?.length ? configured : ["model", "prompt"]);
@@ -217,7 +238,8 @@ function probePayload(values: ProviderResourceProbeValues, fields: Set<string>) 
 }
 
 function probeDisabled(busyID: string, loading: boolean, modelCount: number, values: ProviderResourceProbeValues, fields: Set<string>) {
-  return Boolean(busyID) || loading || (fields.has("model") && modelCount === 0) || (fields.has("prompt") && !values.prompt.trim());
+  return Boolean(busyID) || loading || (fields.has("model") && modelCount === 0) ||
+    (fields.has("reasoning_effort") && !values.reasoning_effort) || (fields.has("prompt") && !values.prompt.trim());
 }
 
 function stringPayload(value: unknown) {

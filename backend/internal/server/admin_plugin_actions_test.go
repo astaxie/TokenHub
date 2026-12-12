@@ -311,6 +311,7 @@ func TestAdminPluginActionsListsBuiltInActions(t *testing.T) {
 		!strings.Contains(body, `"action_id":"openai_codex.oauth.start"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.oauth.exchange"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.probe.run"`) ||
+		!strings.Contains(body, `"probe_reasoning_efforts":"none,minimal,low,medium,high,xhigh,max"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.provider.probe.run"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.models.read"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.models.preview"`) ||
@@ -834,7 +835,10 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 		ResourceType: ProviderResourceOpenAISubscription,
 		Status:       StatusActive,
 		Healthy:      true,
-		Credentials:  &ProviderResourceCredentials{AccessToken: "plugin-provider-probe-secret", AccountID: "plugin-provider-probe-account"},
+		Options: map[string]string{
+			providerResourceModelCatalogOption: `[{"id":"` + openAICodexDefaultProbeModel + `","metadata":{"supported_reasoning_levels":"low"}}]`,
+		},
+		Credentials: &ProviderResourceCredentials{AccessToken: "plugin-provider-probe-secret", AccountID: "plugin-provider-probe-account"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -844,7 +848,7 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 			t.Fatal(err)
 		}
-		if payload["model"] != openAICodexDefaultProbeModel {
+		if payload["model"] != openAICodexDefaultProbeModel || mapFromAny(payload["reasoning"])["effort"] != "low" {
 			t.Fatalf("unexpected provider probe payload: %#v", payload)
 		}
 		stream := strings.Join([]string{

@@ -4,6 +4,12 @@ Language: English | [简体中文](zh-CN/model-catalog-updates.md) | [日本語]
 
 Catalog reviews add upstream model offers and record access, retirement, compatibility, and pricing boundaries. Catalog inclusion lets administrators discover an offer; it does not establish call support, account entitlement, live health, or production deployment.
 
+## December 12, 2026 · GPT-6.3 Astra
+
+The OpenAI API catalog lists `gpt-6.3-astra` with a 1,050,000-token context window, up to 922,000 input tokens and 128,000 output tokens. Standard reference prices per million tokens (input / cached input / output) are $8 / $0.40 / $40 through 272,000 input tokens. Above that threshold the entire request uses $16 / $0.80 / $60. The catalog keeps these reference bands separate from configured billing. Responses supports native audio and the `video_read` tool. Its persistent reasoning beta requires the `clock` tool and a 24-hour deadline, with reasoning effort omitted. Active publication of this API-key catalog offer requires separate validation. [Model card](https://developers.openai.com/api/docs/models/gpt-6.3-astra) · [Persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning)
+
+Refresh the connected Codex account's model list to discover Astra if the account is eligible. TokenHub uses Codex client version 0.177.3. The first refresh after a version change fetches the full list and later refreshes reuse its ETag. Codex reports its own limits and reasoning levels. The account test offers only fixed reasoning levels supported by the probe and all selected accounts. If the accounts have no common level, select a single account or another model. The ChatGPT direct-token connection continues to discover models through its account API. [Codex release and bundled catalog](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
+
 ## 2026-11-19 update
 
 The catalog adds Gemini 4 Carbon, Hydrogen, and Neon, GPT-6.2 Astra and Sol, Qwen4-Max, and new decision, transcription, image, and video entries. Check the Provider entry for regional access, subscription credits, and current reference prices. Models marked `call_support=unsupported` can be discovered in the catalog and cannot be published as active routes.
