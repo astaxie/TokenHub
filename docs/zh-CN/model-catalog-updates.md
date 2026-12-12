@@ -8,7 +8,7 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 OpenAI API 目录新增 `gpt-6.3-astra`。上下文为 1,050,000 token，输入上限 922,000，输出上限 128,000。标准档按每百万 token 计价，输入／缓存命中／输出在输入量不超过 272,000 时为 8／0.40／40 美元。超过后整次请求为 16／0.80／60 美元。两档报价供目录参考，实际结算沿用已配置的价格。Responses 支持原生音频和 `video_read` 工具。持续推理 Beta 要求传入 `clock` 工具，设置 24 小时截止时间，并省略推理强度。API Key 渠道的目录条目需另行验证后再开放发布。[模型卡](https://developers.openai.com/api/docs/models/gpt-6.3-astra) · [持续推理指南](https://developers.openai.com/api/docs/guides/persistent-reasoning)
 
-要查看订阅账号可用的模型，刷新已连接的 Codex 账号模型列表。TokenHub 使用 Codex 客户端版本 0.177.3，版本变更后首次刷新会拉取完整目录，后续刷新可复用新目录的 ETag。上下文和推理档位以账号返回值为准。ChatGPT 直连订阅仍通过自己的账号 API 发现模型。[Codex 版本说明和内置目录](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
+要查看订阅账号可用的模型，刷新已连接的 Codex 账号模型列表。TokenHub 使用 Codex 客户端版本 0.177.3，版本变更后首次刷新会拉取完整目录，后续刷新可复用新目录的 ETag。上下文和推理档位以账号返回值为准。真实请求测试只列出探测接口与所选账号共同支持的固定推理档位。没有共同档位时，可改选单个账号或其他模型。ChatGPT 直连订阅仍通过自己的账号 API 发现模型。[Codex 版本说明和内置目录](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
 
 ## 2026-11-19 更新
 

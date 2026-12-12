@@ -625,6 +625,38 @@ func (a CodexSubscriptionAdapter) DefaultProbeRequest() ProviderProbeRequest {
 	}
 }
 
+// A probe sends one fixed effort. The account catalog can also advertise
+// modes that require a different request shape, such as persistent reasoning.
+var codexProbeReasoningEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+func codexProbeEffort(resource ProviderResource, modelID, requested, fallback string) string {
+	var catalog []ProviderCatalogModel
+	var levels []string
+	var preferred string
+	if json.Unmarshal([]byte(providerResourceModelCatalogJSON(&resource)), &catalog) == nil {
+		for _, model := range catalog {
+			if normalizeModelLookupName(model.ID) == normalizeModelLookupName(modelID) {
+				preferred = model.Metadata["default_reasoning_level"]
+				if declared := model.Metadata["supported_reasoning_levels"]; declared != "" {
+					levels = strings.Split(declared, ",")
+				}
+				break
+			}
+		}
+	}
+	// Only substitute a default when the caller omitted the effort.
+	candidates := []string{requested}
+	if requested == "" {
+		candidates = append([]string{fallback, preferred}, levels...)
+	}
+	for _, effort := range candidates {
+		if stringInList(effort, codexProbeReasoningEfforts) && (len(levels) == 0 || stringInList(effort, levels)) {
+			return effort
+		}
+	}
+	return ""
+}
+
 func (a CodexSubscriptionAdapter) Probe(ctx context.Context, provider Provider, resource ProviderResource, request ProviderProbeRequest) (ProviderProbeResult, error) {
 	defaults := a.DefaultProbeRequest()
 	request.Model = strings.TrimSpace(request.Model)
@@ -633,9 +665,6 @@ func (a CodexSubscriptionAdapter) Probe(ctx context.Context, provider Provider, 
 	request.Prompt = strings.TrimSpace(request.Prompt)
 	if request.Model == "" {
 		request.Model = defaults.Model
-	}
-	if request.ReasoningEffort == "" {
-		request.ReasoningEffort = defaults.ReasoningEffort
 	}
 	if request.Speed == "" {
 		request.Speed = defaults.Speed
@@ -646,7 +675,8 @@ func (a CodexSubscriptionAdapter) Probe(ctx context.Context, provider Provider, 
 	if models, _, cached := codexResourceCachedModels(&resource); cached && !codexModelInList(request.Model, models) {
 		return ProviderProbeResult{}, NewHTTPError(http.StatusBadRequest, "codex_model_invalid", "Select a supported Codex model")
 	}
-	if !stringInList(request.ReasoningEffort, []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}) {
+	request.ReasoningEffort = codexProbeEffort(resource, request.Model, request.ReasoningEffort, defaults.ReasoningEffort)
+	if request.ReasoningEffort == "" {
 		return ProviderProbeResult{}, NewHTTPError(http.StatusBadRequest, "codex_reasoning_effort_invalid", "Select a supported reasoning effort")
 	}
 	if request.Speed != "standard" && request.Speed != "fast" {
