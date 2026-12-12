@@ -16,6 +16,7 @@ type Config struct {
 	SemanticRoutingProjects    []string
 	TypeSafeAPIKey             string
 	TypeSafeModel              string
+	TypeSafeBaseURL            string
 	SemanticRoutingTimeoutMS   int
 	Environment                string
 	AppVersion                 string
@@ -134,6 +135,13 @@ type Config struct {
 	ResponseMaxQueuedJobs        int
 	MaxJSONRequestBytes          int64
 	MaxMultimodalRequestBytes    int64
+	// AuditPayloadScanKB and AuditPayloadMaxKB bound audit snapshot rendering
+	// and the inline preview size. Defaults keep the historical 64 KiB scan
+	// budget and 8 KiB preview; raising them trades storage for the ability to
+	// replay agent-sized requests. Large snapshots are stored as deduplicated
+	// chunks, so the preview column stays bounded either way.
+	AuditPayloadScanKB int
+	AuditPayloadMaxKB  int
 }
 
 func ConfigFromEnv() Config {
@@ -142,6 +150,7 @@ func ConfigFromEnv() Config {
 		SemanticRoutingProjects:            getenvList("TOKENHUB_SEMANTIC_ROUTING_PROJECTS"),
 		TypeSafeAPIKey:                     getenv("TOKENHUB_TYPESAFE_API_KEY", ""),
 		TypeSafeModel:                      getenv("TOKENHUB_TYPESAFE_MODEL", "jev-1.13.0"),
+		TypeSafeBaseURL:                    getenv("TOKENHUB_TYPESAFE_BASE_URL", defaultTypeSafeBaseURL),
 		SemanticRoutingTimeoutMS:           getenvSetInt("TOKENHUB_SEMANTIC_ROUTING_TIMEOUT_MS", 1000),
 		Environment:                        getenv("TOKENHUB_ENV", "dev"),
 		AppVersion:                         DefaultAppVersion,
@@ -209,6 +218,8 @@ func ConfigFromEnv() Config {
 		ResponseMaxQueuedJobs:        getenvInt("TOKENHUB_RESPONSE_MAX_QUEUED_JOBS", 1000),
 		MaxJSONRequestBytes:          getenvBytes("TOKENHUB_MAX_JSON_REQUEST_BYTES", defaultMaxJSONRequestBytes),
 		MaxMultimodalRequestBytes:    getenvBytes("TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES", defaultMaxMultimodalRequestBytes),
+		AuditPayloadScanKB:           getenvSetInt("TOKENHUB_AUDIT_PAYLOAD_SCAN_KB", defaultAuditPayloadScanKB),
+		AuditPayloadMaxKB:            getenvSetInt("TOKENHUB_AUDIT_PAYLOAD_MAX_KB", defaultAuditPayloadMaxKB),
 	}
 }
 
