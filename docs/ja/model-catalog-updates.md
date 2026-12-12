@@ -4,6 +4,12 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 カタログ確認では、上流モデルと、アクセス条件、提供終了、呼び出し互換性、料金の適用範囲を記録しました。カタログへの掲載は候補の発見を支援するものであり、呼び出し対応、アカウント権限、稼働状況、本番デプロイを保証しません。
 
+## 2026 年 12 月 12 日 · GPT-6.3 Astra
+
+OpenAI API のカタログに `gpt-6.3-astra` を追加しました。コンテキストは 1,050,000 トークン、入力は最大 922,000、出力は最大 128,000 です。標準料金の参考値は 100 万トークンあたり、入力／キャッシュヒット／出力の順に、入力 272,000 トークンまでは 8／0.40／40 米ドルです。超過時はリクエスト全体に 16／0.80／60 米ドルが適用されます。実際の精算には設定済みの料金を使用します。Responses は音声入力と `video_read` に対応します。持続推論のベータ版では `clock` と 24 時間の期限を指定し、推論強度を省略します。この API キー用カタログ項目のルート公開には別途検証が必要です。[モデルカード](https://developers.openai.com/api/docs/models/gpt-6.3-astra) · [持続推論の仕様](https://developers.openai.com/api/docs/guides/persistent-reasoning)
+
+Codex の接続済みアカウントでモデル一覧を更新すると、利用可能なモデルを確認できます。TokenHub が使用する Codex クライアントのバージョンは 0.177.3 です。バージョン変更後の初回は一覧全体を取得し、以降は新しい ETag を再利用します。コンテキストと推論レベルはアカウントの応答に従います。ChatGPT の直接接続では引き続きアカウント API から一覧を取得します。[Codex リリースと同梱カタログ](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
+
 ## 2026-11-19 の更新
 
 Gemini 4 Carbon、Hydrogen、Neon、GPT-6.2 Astra と Sol、Qwen4-Max、および判定、文字起こし、画像、動画の項目を追加しました。地域ごとのアクセス条件、サブスクリプションの Credits、参考料金は各 Provider の項目でご確認ください。`call_support=unsupported` のモデルはカタログで確認でき、有効なルートとしては公開できません。

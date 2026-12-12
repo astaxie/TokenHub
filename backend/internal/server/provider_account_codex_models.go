@@ -119,7 +119,24 @@ func (a CodexSubscriptionAdapter) ResourceModels(ctx context.Context, provider P
 	if a.SupportsResourceModels == nil || !a.SupportsResourceModels(provider.Type, resource.ResourceType) {
 		return ProviderCatalogEntry{}, 0, NewHTTPError(http.StatusBadRequest, "provider_resource_models_unsupported", "Provider resource models are not available for this resource type")
 	}
+	// The server varies the model list by client_version. A validator for an
+	// older (or pre-versioned) catalog cannot validate the current request.
+	if etag != "" && !codexCatalogMatchesClient(&resource, etag) {
+		etag = ""
+	}
 	return a.ModelsWithETag(ctx, resource.ID, etag)
+}
+
+// The cached rows came from one account discovery response and share a version.
+func codexCatalogMatchesClient(resource *ProviderResource, etag string) bool {
+	var rows []struct {
+		Metadata struct {
+			ClientVersion string `json:"models_client_version"`
+			ETag          string `json:"models_etag"`
+		} `json:"metadata"`
+	}
+	return json.Unmarshal([]byte(providerResourceModelCatalogJSON(resource)), &rows) == nil &&
+		len(rows) > 0 && rows[0].Metadata.ClientVersion == openAICodexVersion && rows[0].Metadata.ETag == etag
 }
 
 func (a CodexSubscriptionAdapter) modelsWithCredentials(ctx context.Context, creds ProviderResourceCredentials, etag string) (ProviderCatalogEntry, int, error) {
@@ -170,6 +187,9 @@ func (a CodexSubscriptionAdapter) modelsWithCredentials(ctx context.Context, cre
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotModified {
+		if etag == "" {
+			return ProviderCatalogEntry{}, resp.StatusCode, NewHTTPError(http.StatusBadGateway, "codex_models_invalid_response", "Codex returned 304 to an unconditional model request")
+		}
 		return ProviderCatalogEntry{ETag: etag, Source: "openai-codex-cache"}, resp.StatusCode, nil
 	}
 	if resp.StatusCode >= http.StatusBadRequest {
@@ -259,6 +279,7 @@ func (a CodexSubscriptionAdapter) modelsWithCredentials(ctx context.Context, cre
 				"truncation_policy":          truncationPolicy,
 				"upgrade_model":              upgradeModel,
 				"models_etag":                modelsETag,
+				"models_client_version":      openAICodexVersion,
 			},
 		})
 	}

@@ -10204,6 +10204,42 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: google
       provider_model_id: gemini-3.5-transcribe-live
+  - name: gpt-6.3-astra
+    title: "GPT-6.3 Astra"
+    category: "openai"
+    family: "gpt"
+    modality: "chat"
+    context_window: 1050000
+    input_modalities: ["text", "image", "audio"]
+    output_modalities: ["text"]
+    capabilities: ["chat", "vision", "audio_input", "reasoning", "tools"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-12"
+      catalog_reviewed_at: "2026-12-12"
+      release_date: "2026-12-11"
+      upstream_source: "https://developers.openai.com/api/docs/models/gpt-6.3-astra"
+      endpoints: "responses,chat/completions"
+      max_input_tokens: "922000"
+      max_output_tokens: "128000"
+      upstream_reasoning_effort_options: "low,medium,high,xhigh,max"
+      reasoning_note: "Responses persistent reasoning is a separate beta mode. Omit effort, include the clock tool and set reasoning.experimental.persistent.deadline to 24h."
+      persistent_reasoning_source: "https://developers.openai.com/api/docs/guides/persistent-reasoning"
+      modality_note: "Responses accepts input_audio. Use the video_read tool with an input_video_reference for video understanding. Output is text."
+      pricing_status: "unverified"
+      pricing_source: "https://developers.openai.com/api/docs/models/gpt-6.3-astra"
+      reference_token_prices: "{\"input\":8,\"cache_read\":0.4,\"cache_write_30m\":10,\"cache_write_12h\":20,\"output\":40}"
+      context_price_threshold_tokens: "272000"
+      pricing_tiers: "[{\"prompt_tokens_gt\":272000,\"input\":16,\"cache_read\":0.8,\"cache_write_30m\":20,\"cache_write_12h\":40,\"output\":60}]"
+      pricing_note: "Standard USD per million tokens, input / cached input / output: 8 / 0.40 / 40 up to 272,000 input tokens, then 16 / 0.80 / 60 for the entire request. Cache writes (30m / 12h) are 10 / 20 or 20 / 40 respectively. Subscription allowances are separate."
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Validate account access, media, persistent reasoning and tiered billing before publishing an API-key route."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openai"
+      provider_model_id: "gpt-6.3-astra"
   - name: gpt-6.2-astra
     title: GPT-6.2 Astra
     category: openai
