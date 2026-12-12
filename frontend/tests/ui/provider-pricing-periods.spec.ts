@@ -74,10 +74,11 @@ test("provider inventory saves audio text cost", async ({ page, api }, testInfo)
   const row = dialog.getByRole("row").filter({ hasText: audio.upstream_model });
   await row.getByLabel("文本价格（按计价单位）", { exact: true }).fill("4.2");
   await row.getByLabel("文本计价单位（字符数）", { exact: true }).fill("5000");
-  await row.getByLabel("文本计数规则", { exact: true }).selectOption("utf8_bytes");
+  const metric = row.getByRole("combobox", { name: "文本计数规则", exact: true });
+  await metric.selectOption("utf8_bytes");
   await row.getByRole("button", { name: "保存成本", exact: true }).click();
   await expect(dialog.getByText(/渠道成本价已保存/)).toBeVisible();
-  await row.getByLabel("文本计数规则", { exact: true }).scrollIntoViewIfNeeded();
+  await metric.scrollIntoViewIfNeeded();
   await capture(page, testInfo, dialog, "provider-audio-text-cost", "供应商音频模型文本成本", "viewport");
 });
 

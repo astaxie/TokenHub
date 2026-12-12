@@ -6,6 +6,7 @@ for (const modality of ["rerank", "embedding", "audio"] as const) {
     const model = { name: `ui-${modality}`, family: "test", category: "other", modality, status: "active", metadata: { source: "tokenhub-standard-catalog", search_unit_price_usd: "0.003", retrieval_pricing_confirmed: "true" } };
     const overview = shellResponses().get("GET /api/admin/overview") as Record<string, unknown>;
     api.replaceResponse("GET", "/api/admin/overview", { ...overview, models: [model], providers: [{ id: "p", name: "UI Provider", type: "mock", priority: 1, status: "active" }] });
+    api.replaceResponse("GET", "/api/admin/models", { data: [model] });
     api.replaceResponse("GET", "/api/admin/provider-models", { data: [{ id: "pm", provider_id: "p", upstream_model: model.name, modality, status: "active", call_supported: true }] });
     for (const path of ["routing-rules", "provider-catalog"]) api.respond("GET", `/api/admin/${path}`, { data: [] });
     let saved = false;
@@ -36,7 +37,7 @@ for (const modality of ["rerank", "embedding", "audio"] as const) {
     } else if (modality === "audio") {
       await editor.getByLabel("文本价格（按计价单位）", { exact: true }).fill("3.5");
       await editor.getByLabel("文本计价单位（字符数）", { exact: true }).fill("10000");
-      await editor.getByLabel("文本计数规则", { exact: true }).selectOption("cjk_double");
+      await editor.getByRole("combobox", { name: "文本计数规则", exact: true }).selectOption("cjk_double");
     } else {
       await expect(editor.getByLabel("搜索单元价格 USD/次", { exact: true })).toHaveCount(0);
     }
