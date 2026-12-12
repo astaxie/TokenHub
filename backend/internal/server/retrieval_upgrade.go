@@ -15,7 +15,7 @@ func reconcileLegacyRetrievalInventory(store Store) {
 		inferred := normalizeModelModality(model.UpstreamModel)
 		if modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && inferred == "rerank") {
 			next = "rerank"
-		} else if (modality == "chat" || modality == "") && inferred == "audio" {
+		} else if (modality == "chat" || modality == "") && isSpeechSynthesisModelName(strings.ToLower(strings.TrimSpace(model.UpstreamModel))) && model.Metadata[providerModelModalityOverrideKey] != "true" {
 			next = "audio"
 		}
 		if next != modality {
