@@ -884,6 +884,28 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 	if events := store.ListAuditEvents(); len(events) == 0 || events[0].Action != "plugin.action.openai_codex.provider.probe.run" {
 		t.Fatalf("provider probe action audit events = %+v", events)
 	}
+
+	// The Provider list invokes the resource action with its registered defaults.
+	action, ok := server.pluginActions.Describe("tokenhub.provider.openai-codex", "openai_codex.probe.run")
+	if !ok {
+		t.Fatal("missing Codex resource probe action")
+	}
+	var defaults map[string]any
+	if err := json.Unmarshal([]byte(action.Metadata["default_payload_json"]), &defaults); err != nil {
+		t.Fatal(err)
+	}
+	defaults["resource_id"] = "rsrc_plugin_provider_probe"
+	defaults["provider_id"] = provider.ID
+	path := "/api/admin/plugins/" + action.PluginID + "/actions/" + action.ActionID
+	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body, `"reasoning_effort":"low"`) {
+		t.Fatalf("provider-list probe failed: %d %s", response.Code, response.Body)
+	}
+	defaults["reasoning_effort"] = "medium"
+	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body, "codex_reasoning_effort_invalid") {
+		t.Fatalf("explicit effort was silently replaced: %d %s", response.Code, response.Body)
+	}
 }
 
 func TestAdminPluginActionReadsOpenAICodexModels(t *testing.T) {
