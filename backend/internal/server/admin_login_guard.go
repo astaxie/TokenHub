@@ -22,10 +22,11 @@ const (
 )
 
 type adminLoginBucket struct {
-	failures int
-	inflight int
-	expires  time.Time
-	gen      uint64
+	failures       int
+	failureExpires time.Time
+	inflight       int
+	expires        time.Time
+	gen            uint64
 }
 
 func (b adminLoginBucket) used() int {
@@ -58,14 +59,29 @@ func adminLoginKeys(source, identity string) [2]string {
 	}
 }
 
-// live returns the bucket, dropping it first when the window has passed.
+// live returns the bucket after dropping expired failures and empty buckets.
+// Reservations extend the reservation window, which may outlive a failure
+// recorded earlier. Keeping the two expiries separate prevents a successful
+// sign-in behind a shared address from renewing old failures.
 func (l *adminLoginLimiter) live(key string, now time.Time) (adminLoginBucket, bool) {
 	bucket, ok := l.buckets[key]
-	if ok && !now.Before(bucket.expires) {
+	if !ok {
+		return adminLoginBucket{}, false
+	}
+	if !now.Before(bucket.expires) {
 		delete(l.buckets, key)
 		return adminLoginBucket{}, false
 	}
-	return bucket, ok
+	if bucket.failures > 0 && !now.Before(bucket.failureExpires) {
+		bucket.failures = 0
+		bucket.failureExpires = time.Time{}
+	}
+	if bucket.failures == 0 && bucket.inflight == 0 {
+		delete(l.buckets, key)
+		return adminLoginBucket{}, false
+	}
+	l.buckets[key] = bucket
+	return bucket, true
 }
 
 func (l *adminLoginLimiter) sweep(now time.Time) {
@@ -175,6 +191,7 @@ func (r *adminLoginReservation) fail() {
 			bucket.inflight--
 		}
 		bucket.failures++
+		bucket.failureExpires = now.Add(adminLoginWindow)
 		bucket.expires = now.Add(adminLoginWindow)
 		r.limiter.buckets[key] = bucket
 	}
@@ -197,6 +214,7 @@ func (r *adminLoginReservation) succeed() {
 			bucket.inflight--
 		}
 		bucket.failures = 0
+		bucket.failureExpires = time.Time{}
 		if bucket.inflight == 0 {
 			delete(r.limiter.buckets, r.keys[1])
 		} else {

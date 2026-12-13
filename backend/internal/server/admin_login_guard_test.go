@@ -272,7 +272,7 @@ func TestAdminLoginCapacityRejectionLeavesBucketsUnchanged(t *testing.T) {
 
 	t.Run("existing source with no slots left", func(t *testing.T) {
 		keys := adminLoginKeys(source, "overflow@example.test")
-		before := adminLoginBucket{failures: 1, inflight: 1, expires: now.Add(adminLoginWindow), gen: 1}
+		before := adminLoginBucket{failures: 1, failureExpires: now.Add(adminLoginWindow), inflight: 1, expires: now.Add(adminLoginWindow), gen: 1}
 		limiter.buckets[keys[0]] = before
 		if reservation, wait := limiter.reserve(source, "overflow@example.test", now.Add(time.Second)); reservation.limiter != nil || wait <= 0 {
 			t.Fatalf("expected capacity rejection, got reservation %v and wait %s", reservation.limiter != nil, wait)
@@ -284,6 +284,40 @@ func TestAdminLoginCapacityRejectionLeavesBucketsUnchanged(t *testing.T) {
 			t.Fatal("rejected reservation created an account bucket")
 		}
 	})
+}
+
+func TestAdminLoginSuccessDoesNotRenewOldSourceFailures(t *testing.T) {
+	start := time.Date(2026, time.December, 13, 4, 0, 0, 0, time.UTC)
+	now := start
+	var limiter adminLoginLimiter
+	limiter.now = func() time.Time { return now }
+	const source = "203.0.113.20"
+
+	for attempt := 0; attempt < adminLoginSourceLimit-1; attempt++ {
+		reservation, wait := limiter.reserve(source, "user-"+strconv.Itoa(attempt)+"@example.test", now)
+		if wait != 0 {
+			t.Fatalf("failure %d unexpectedly rejected: %s", attempt, wait)
+		}
+		reservation.fail()
+	}
+
+	// A successful sign-in must not renew the old failures that are still
+	// recent enough to count against this shared address.
+	now = start.Add(30 * time.Second)
+	success, wait := limiter.reserve(source, "working@example.test", now)
+	if wait != 0 {
+		t.Fatalf("successful attempt unexpectedly rejected: %s", wait)
+	}
+	success.succeed()
+
+	// The old failures age out on their own clock even though the successful
+	// reservation extended the bucket's live window.
+	now = start.Add(adminLoginWindow + time.Second)
+	allowed, wait := limiter.reserve(source, "after-expiry@example.test", now)
+	if wait != 0 {
+		t.Fatalf("old failures renewed the source budget, got wait %s", wait)
+	}
+	allowed.fail()
 }
 
 func TestAdminLoginSpendsDummyVerificationForUnknownAccounts(t *testing.T) {
