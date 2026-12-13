@@ -4,6 +4,12 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 カタログ確認では、上流モデルと、アクセス条件、提供終了、呼び出し互換性、料金の適用範囲を記録しました。カタログへの掲載は候補の発見を支援するものであり、呼び出し対応、アカウント権限、稼働状況、本番デプロイを保証しません。
 
+## 2026-12-07 の更新
+
+Gemini Developer API では、Gemini 2.5 Pro と Flash の ID がそれぞれ Gemini 3.8 Flash と Gemini 3.5 Flash-Lite に転送されます。Argon は 12 月 15 日に Carbon へ転送される予定です。Developer API の転送先の料金が適用され、Vertex のデプロイには Vertex の終了日が適用されます。新規ルートは置き換え先の ID で公開してください。移行前に既存ルート、リクエストパラメーター、設定済みのコストをご確認ください。 [Google](https://aistudio.google.com/docs/changelog#12-01-2026) · [Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions)
+
+Tencent Hy4 Preview と DeepSeek 直接提供モデルの移行条件、Claude Sonnet 4.5 の終了、および Alibaba Token Plan の地域別エイリアスを記録しました。管理画面には、提供元が公表した転送日時と適用条件が表示されます。 Gemini Live、MiniMax M4、GLM-5.4、Qwen4 35B A3B、Step 5、Amazon Ergo をカタログ候補に追加しました。有効なルートとして公開する前に、各エンドポイントとアカウントの条件を確認してください。サブスクリプションのクレジットと地域の通貨建て料金は各提供条件に紐づきます。
+
 ## 2026-11-19 の更新
 
 Gemini 4 Carbon、Hydrogen、Neon、GPT-6.2 Astra と Sol、Qwen4-Max、および判定、文字起こし、画像、動画の項目を追加しました。地域ごとのアクセス条件、サブスクリプションの Credits、参考料金は各 Provider の項目でご確認ください。`call_support=unsupported` のモデルはカタログで確認でき、有効なルートとしては公開できません。

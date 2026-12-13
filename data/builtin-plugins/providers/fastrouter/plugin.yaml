@@ -27,7 +27,7 @@ capabilities:
       base_url: "https://go.fastrouter.ai/api/v1"
       doc_url: "https://fastrouter.ai/models"
       categories: []
-      models_count: 47
+      models_count: 48
 permissions:
   network:
     allow: []

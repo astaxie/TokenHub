@@ -4466,13 +4466,8 @@ models:
       vision: 'true'
       reasoning_supported: 'true'
       reasoning_default: 'false'
-      lifecycle_status: deprecated
-      lifecycle_source: https://platform.claude.com/docs/en/about-claude/model-deprecations
       catalog_reviewed_at: '2026-10-10'
       verified_at: '2026-10-10'
-      replacement_model: claude-sonnet-5-5
-      shutdown_time_note: The vendor publishes a calendar date; the date boundary is used for new-route eligibility.
-      shutdown_at: '2026-11-30T00:00:00Z'
   - name: "claude-sonnet-4-5-20250929-dd"
     category: "claude"
     family: "claude"
@@ -9586,17 +9581,11 @@ models:
     - image_input
     metadata:
       upstream_source: https://ai.google.dev/gemini-api/docs/models/gemini-4-argon
-      verified_at: '2026-10-16'
       availability: active
-      pricing_source: https://ai.google.dev/gemini-api/docs/latest-model
-      pricing_note: Introductory Standard USD/MTok through 2026-11-30; input/cache/output double on 2026-12-01. Thinking
-        tokens count as output. No free tier; confirm account billing before publication.
       sampling_note: temperature, top_p and top_k are accepted but ignored by the upstream model; use thinking level instead.
       protocols: generateContent,interactions
       reasoning_effort_options: low,medium,high
       reasoning_effort_parameter: thinking_level
-      catalog_reviewed_at: '2026-10-16'
-      lifecycle_status: active
       reasoning_effort_default: medium
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -9604,9 +9593,6 @@ models:
       max_output_tokens: '65536'
       pricing_status: unverified
       migration_source: https://ai.google.dev/gemini-api/docs/latest-model
-      pricing_effective_until: '2026-11-30'
-      reference_token_prices: '{"input":2,"output":10,"cache_read":0.1}'
-      future_pricing: '{"effective_from":"2026-12-01","input":4,"output":20,"cache_read":0.2}'
       context_note: 'Unified input and output limit: 1048576 tokens.'
       cache_note: Implicit caching only; explicit caching is unsupported.
       output_limit_note: Single segment is limited to 32768 tokens non-streaming or 65536 streaming. Long decode requires native continuation.
@@ -9619,6 +9605,17 @@ models:
       provider_catalog_id: google
       provider_model_id: gemini-4-argon
       native_endpoints: generateContent,streamGenerateContent
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-12"
+      lifecycle_status: "redirected"
+      lifecycle_source: "https://aistudio.google.com/docs/changelog#12-01-2026"
+      redirect_date: "2026-12-15"
+      replacement_model: "gemini-4-carbon"
+      lifecycle_note: "Developer API requests automatically route to Carbon at Carbon rates on the announced date. Review thinking, output budgets, and timeouts."
+      pricing_source: "https://aistudio.google.com/docs/pricing"
+      pricing_note: "Standard USD per million tokens from 2026-12-01. Native thinking output is billed."
+      reference_token_prices: "{\"input\":4,\"cache_read\":0.2,\"output\":20}"
+      pricing_effective_from: "2026-12-01"
   - name: claude-mythos-5-1
     title: Claude Mythos 5.1
     category: claude
@@ -9918,17 +9915,9 @@ models:
       availability: active
       lifecycle_status: active
       pricing_status: unverified
-      verified_at: '2026-11-19'
-      catalog_reviewed_at: '2026-11-19'
       upstream_source: https://aistudio.google.com/docs/models/gemini-4-carbon
       release_date: '2026-11-10'
       max_output_tokens: '65536'
-      pricing_source: https://aistudio.google.com/docs/pricing#gemini-4-carbon
-      reference_token_prices: '{"input":2,"output":10,"cache_read":0.1}'
-      pricing_note: Standard introductory USD per million tokens through 2026-11-30. Starting 2026-12-01 the rates
-        double. No free tier.
-      pricing_effective_until: '2026-11-30'
-      future_pricing: '{"effective_from":"2026-12-01","input":4,"output":20,"cache_read":0.2}'
       sampling_note: Upstream ignores custom temperature, top_p and top_k.
       protocols: generateContent,interactions
       native_endpoints: generateContent,streamGenerateContent
@@ -9949,6 +9938,16 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: google
       provider_model_id: gemini-4-carbon
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      reference_token_prices: "{\"input\":4,\"cache_read\":0.2,\"output\":20}"
+      pricing_source: "https://aistudio.google.com/docs/pricing"
+      pricing_note: "Standard USD per million tokens from 2026-12-01. Native thinking output is billed."
+      pricing_effective_from: "2026-12-01"
+      interactions_api_version: "v1beta"
+      interactions_system_input_status: "public-preview"
+      interactions_system_input_source: "https://aistudio.google.com/docs/changelog#12-03-2026"
+      interactions_system_input_note: "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
   - name: gemini-4-hydrogen
     title: Gemini 4 Hydrogen
     category: gemini
@@ -10005,6 +10004,10 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: google
       provider_model_id: gemini-4-hydrogen
+      interactions_api_version: "v1beta"
+      interactions_system_input_status: "public-preview"
+      interactions_system_input_source: "https://aistudio.google.com/docs/changelog#12-03-2026"
+      interactions_system_input_note: "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
   - name: gemini-4-neon
     title: Gemini 4 Neon
     category: gemini
@@ -10060,6 +10063,10 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: google
       provider_model_id: gemini-4-neon
+      interactions_api_version: "v1beta"
+      interactions_system_input_status: "public-preview"
+      interactions_system_input_source: "https://aistudio.google.com/docs/changelog#12-03-2026"
+      interactions_system_input_note: "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
   - name: gemini-decision-1
     title: Gemini Decision 1
     category: gemini
@@ -10104,7 +10111,7 @@ models:
     category: gemini
     family: gemini
     modality: video
-    context_window: 131072
+    context_window: 0
     input_modalities:
     - text
     - image
@@ -10453,3 +10460,264 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: alibaba-cn
       provider_model_id: vidu/viduq3.1-fast_reference2image
+  - name: "gemini-4-live"
+    title: "Gemini 4 Live"
+    category: "gemini"
+    family: "gemini"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","image","audio","video"]
+    output_modalities: ["text","audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      release_date: "2026-12-02"
+      max_input_tokens: "131072"
+      max_output_tokens: "65536"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-4-live"
+      required_endpoint: "Gemini Live API v1beta WebSocket"
+      native_endpoints: "BidiGenerateContent"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-4-live"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"text_input\":0.75,\"text_output\":4.5,\"audio_input\":3,\"audio_output\":12,\"visual_input\":1}"
+      pricing_note: "Published paid-tier mode-specific prices. Free-tier eligibility and quotas are separate."
+      upstream_reasoning_effort_options: "minimal,low,medium,high"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-4-live"
+  - name: "gemini-4-live-translate"
+    title: "Gemini 4 Live Translate"
+    category: "gemini"
+    family: "gemini"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["audio","text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      release_date: "2026-12-02"
+      max_input_tokens: "16384"
+      max_output_tokens: "32768"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-4-live-translate"
+      required_endpoint: "Gemini Live API v1beta WebSocket"
+      native_endpoints: "BidiGenerateContent"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-4-live-translate"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"audio_input\":3.5,\"audio_output\":21}"
+      pricing_note: "Paid tier bills audio tokens at 25 tokens per second of audio. Approximate combined input/output rate: USD 0.0368 per minute. Free-tier eligibility and quotas are separate."
+      voice_note: "Speaker voice matching by default. speechConfig selects a supported preset voice."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-4-live-translate"
+  - name: "gemini-omni-1.1-flash"
+    title: "Gemini Omni 1.1 Flash"
+    category: "gemini"
+    family: "gemini"
+    modality: "video"
+    context_window: 0
+    input_modalities: ["text","image","video"]
+    output_modalities: ["video","text"]
+    capabilities: ["video"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "redirected"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-12"
+      release_date: "2026-08-27"
+      max_input_tokens: "131072"
+      max_output_tokens: "65536"
+      endpoints: "interactions"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-omni-flash#gemini-omni-1.1-flash"
+      redirect_date: "2026-12-10"
+      replacement_model: "gemini-omni-1.2-flash"
+      lifecycle_source: "https://aistudio.google.com/docs/changelog#12-10-2026"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash"
+      pricing_note: "Redirected requests use the Omni 1.2 paid rates. Before the redirect, video output was USD 17.50 per million video tokens."
+      max_video_output_seconds: "15"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-omni-1.1-flash"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"text_image_video_input\":1.5,\"text_output\":9,\"video_output\":12}"
+  - name: "MiniMax-M4"
+    title: "MiniMax M4"
+    category: "minimax"
+    family: "minimax"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      release_date: "2026-12-03"
+      endpoints: "anthropic"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://platform.minimax.io/docs/guides/models-intro"
+      reference_token_prices: "{\"input\":0.8,\"cache_read\":0.05,\"output\":3.1}"
+      pricing_source: "https://platform.minimax.io/docs/pricing/overview"
+      pricing_note: "Standard USD per million tokens for the international PAYG API."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "minimax"
+      provider_model_id: "MiniMax-M4"
+      native_endpoints: "Anthropic Messages,OpenAI Chat Completions"
+      parameter_note: "Thinking is always on. OpenAI-compatible Chat uses reasoning_effort. Anthropic Messages uses output_config.effort."
+      upstream_reasoning_effort_options: "low,medium,high,xhigh,max"
+  - name: "glm-5.4"
+    title: "GLM-5.4"
+    category: "glm"
+    family: "glm"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image","video","file"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      max_output_tokens: "128000"
+      endpoints: "chat/completions"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://docs.z.ai/guides/llm/glm-5.4"
+      thinking_can_disable: "false"
+      parameter_note: "Thinking remains enabled. The official examples recommend max effort and tool_stream for streamed tools."
+      reference_token_prices: "{\"input\":1.4,\"cache_read\":0.26,\"output\":4.4}"
+      pricing_source: "https://docs.z.ai/guides/overview/pricing"
+      pricing_note: "USD per million tokens. Cache storage is a limited-time promotion."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "zai"
+      provider_model_id: "glm-5.4"
+  - name: "qwen4-35b-a3b"
+    title: "Qwen4 35B A3B"
+    category: "qwen"
+    family: "qwen"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      release_date: "2026-12-04"
+      max_output_tokens: "256000"
+      endpoints: "chat/completions"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://help.aliyun.com/zh/model-studio/qwen4-35b-a3b"
+      access_region: "China (Beijing), domestic deployment"
+      original_currency: "CNY"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.4,\"cache_read\":0.02,\"output\":2.4,\"cache_write_5m\":0.5,\"cache_write_1h\":0.8}"
+      pricing_source: "https://help.aliyun.com/zh/model-studio/qwen4-35b-a3b"
+      pricing_note: "Reference CNY per million tokens for this offer."
+      max_output_tokens_non_thinking: "128000"
+      output_limit_note: "Thinking and non-thinking outputs have different limits. Inputs and outputs share the context budget."
+      cache_note: "Explicit cache writes are billed by TTL. See the region-specific model card."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "alibaba-cn"
+      provider_model_id: "qwen4-35b-a3b"
+      max_input_tokens_non_thinking: "991000"
+      max_input_tokens_thinking: "983000"
+  - name: "step-5"
+    title: "Step 5"
+    category: "stepfun"
+    family: "step"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      max_output_tokens: "64000"
+      endpoints: "chat/completions,anthropic,responses"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://platform.stepfun.ai/docs/en/guides/models/step-5"
+      reference_token_prices: "{\"input\":1,\"cache_read\":0.1,\"output\":2.7}"
+      pricing_source: "https://platform.stepfun.ai/docs/en/guides/pricing/details"
+      pricing_note: "USD per million tokens. Cache-miss input includes cache writing."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "stepfun-global"
+      provider_model_id: "step-5"
+  - name: "amazon-ergo-1.0"
+    title: "Amazon Ergo 1.0 (Global)"
+    category: "amazon"
+    family: "amazon"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-07"
+      release_date: "2026-12-01"
+      max_output_tokens: "131072"
+      endpoints: "bedrock-converse,bedrock-invoke,responses,chat/completions"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls."
+      upstream_source: "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html"
+      access_region: "Global cross-region inference"
+      pricing_source: "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html"
+      reference_token_prices: "{\"input\":1,\"output\":3,\"cache_read\":0.03,\"cache_write\":1.25}"
+      pricing_note: "Bedrock Global cross-region Standard on-demand USD per million tokens. Cache writes shown are for 30 minutes. The model card publishes the same rates for Standard, Flex, and Batch on this profile."
+      native_endpoints: "bedrock-runtime"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "amazon-bedrock"
+      provider_model_id: "global.amazon.ergo-1.0"

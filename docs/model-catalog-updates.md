@@ -4,6 +4,12 @@ Language: English | [简体中文](zh-CN/model-catalog-updates.md) | [日本語]
 
 Catalog reviews add upstream model offers and record access, retirement, compatibility, and pricing boundaries. Catalog inclusion lets administrators discover an offer; it does not establish call support, account entitlement, live health, or production deployment.
 
+## 2026-12-07 update
+
+Gemini Developer API now redirects the Gemini 2.5 Pro and Flash IDs to Gemini 3.8 Flash and Gemini 3.5 Flash-Lite. Argon is scheduled to redirect to Carbon on December 15. The Developer API aliases use the destination rates. Vertex retirement dates apply to Vertex deployments. Publish new routes using the replacement IDs. Review existing routes, request parameters, and configured costs before migration. [Google](https://aistudio.google.com/docs/changelog#12-01-2026) · [Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions)
+
+The catalog records the Tencent Hy4 Preview and DeepSeek direct-supply migration conditions, Claude Sonnet 4.5 retirement, and regional Alibaba Token Plan aliases. The admin console shows the announced redirect time and the provider’s eligibility conditions. New Gemini Live, MiniMax M4, GLM-5.4, Qwen4 35B A3B, Step 5, and Amazon Ergo offers are visible as catalog candidates. The new entries require separate endpoint and account validation before active route publication. Subscription credits and regional currency rates remain attached to their offers.
+
 ## 2026-11-19 update
 
 The catalog adds Gemini 4 Carbon, Hydrogen, and Neon, GPT-6.2 Astra and Sol, Qwen4-Max, and new decision, transcription, image, and video entries. Check the Provider entry for regional access, subscription credits, and current reference prices. Models marked `call_support=unsupported` can be discovered in the catalog and cannot be published as active routes.

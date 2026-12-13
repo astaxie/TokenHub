@@ -23,6 +23,7 @@ func TestStandardCatalogIncludesStepFunModels(t *testing.T) {
 		outputs      []string
 		capabilities []string
 	}{
+		{name: "step-5", modality: "chat", inputs: []string{"text", "image", "video"}, outputs: []string{"text"}, capabilities: []string{"chat"}},
 		{name: "step-3.7-flash", modality: "chat", inputs: []string{"text", "image", "video"}, outputs: []string{"text"}, capabilities: []string{"chat", "vision", "video_input", "reasoning", "tools"}},
 		{name: "step-3.5-flash-2603", modality: "chat", inputs: []string{"text"}, outputs: []string{"text"}, capabilities: []string{"chat", "reasoning", "tools"}},
 		{name: "step-3.5-flash", modality: "chat", inputs: []string{"text"}, outputs: []string{"text"}, capabilities: []string{"chat", "reasoning", "tools"}},
@@ -93,6 +94,8 @@ func TestTrackedStepFunProvidersSeparateDirectAPIAndStepPlan(t *testing.T) {
 		"stepaudio-2.5-realtime", "stepaudio-2.5-tts",
 	}
 	slices.Sort(directModels)
+	globalDirectModels := append(slices.Clone(directModels), "step-5")
+	slices.Sort(globalDirectModels)
 	chinaPlanModels := []string{
 		"step-3.5-flash", "step-3.5-flash-2603", "step-3.7-flash", "step-image-edit-2", "step-router-v1",
 		"stepaudio-2.5-asr", "stepaudio-2.5-chat", "stepaudio-2.5-realtime", "stepaudio-2.5-tts",
@@ -108,7 +111,7 @@ func TestTrackedStepFunProvidersSeparateDirectAPIAndStepPlan(t *testing.T) {
 		models  []string
 	}{
 		{id: "stepfun", baseURL: "https://api.stepfun.com/v1", docURL: "https://platform.stepfun.com/docs/zh/overview/concept", models: directModels},
-		{id: "stepfun-global", baseURL: "https://api.stepfun.ai/v1", docURL: "https://platform.stepfun.ai/docs/en/overview/concept", models: directModels},
+		{id: "stepfun-global", baseURL: "https://api.stepfun.ai/v1", docURL: "https://platform.stepfun.ai/docs/en/overview/concept", models: globalDirectModels},
 		{id: "stepfun-plan", baseURL: "https://api.stepfun.com/step_plan/v1", docURL: "https://platform.stepfun.com/docs/zh/step-plan/overview", models: chinaPlanModels},
 		{id: "stepfun-ai", baseURL: "https://api.stepfun.ai/step_plan/v1", docURL: "https://platform.stepfun.ai/docs/en/step-plan/overview", models: globalPlanModels},
 	}
@@ -182,6 +185,12 @@ func TestTrackedStepFunProvidersSeparateDirectAPIAndStepPlan(t *testing.T) {
 			realtime.CacheReadPriceUSDPer1M != provider.realtime.cacheRead || realtime.OutputPriceUSDPer1M != provider.realtime.output {
 			t.Fatalf("unexpected %s StepAudio 2.5 Realtime metadata: %+v", provider.id, realtime)
 		}
+	}
+
+	step5 := providerModelsByID(byID["stepfun-global"].Models)["step-5"]
+	if step5.ContextWindow != 1000000 || step5.MaxOutputTokens != 64000 ||
+		step5.Metadata["pricing_status"] != "unverified" || step5.Metadata["call_support"] != "unsupported" {
+		t.Fatalf("unexpected international Step 5 catalog metadata: %+v", step5)
 	}
 
 	chinaPlan := providerModelsByID(byID["stepfun-plan"].Models)

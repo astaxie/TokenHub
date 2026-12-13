@@ -4,6 +4,12 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 目录核查补充了上游模型，并记录访问条件、生命周期、调用兼容性和价格边界。目录收录用于发现候选模型，不代表已具备调用支持、账号已获授权、上游实时健康或生产环境已上线。
 
+## 2026-12-07 更新
+
+Gemini Developer API 已将 Gemini 2.5 Pro 和 Flash 的旧 ID 分别转发至 Gemini 3.8 Flash 和 Gemini 3.5 Flash-Lite。Argon 计划于 12 月 15 日转发至 Carbon。原厂 API 按目标模型计价，Vertex 部署按其公布的退役日期处理。新建线路请使用替代 ID。迁移前请核对存量线路、请求参数和已配置成本。 [Google](https://aistudio.google.com/docs/changelog#12-01-2026) · [Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions)
+
+目录记录腾讯 Hy4 Preview 和 DeepSeek 原厂直供的迁移条件、Claude Sonnet 4.5 退役及百炼地区套餐的别名。管理界面会显示公告中的转发时间和适用条件。新增 Gemini Live、MiniMax M4、GLM-5.4、Qwen4 35B A3B、Step 5 和 Amazon Ergo 候选。发布启用线路前，需单独验证相应接口和账号。套餐积分与原币价格均保留各自适用范围。
+
 ## 2026-11-19 更新
 
 目录新增 Gemini 4 Carbon、Hydrogen 和 Neon、GPT-6.2 Astra 和 Sol、Qwen4-Max，以及决策、转写、图片和视频条目。地域权限、订阅 Credits 和参考价请查对应 Provider。标记为 `call_support=unsupported` 的型号可在目录中查找，暂不能发布为启用线路。

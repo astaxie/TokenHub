@@ -15,7 +15,8 @@ test("Gemini 4 reference prices and the supported chat modalities stay provider 
   assert.deepEqual(neon.modalities.input, ["text", "image"]);
   assert.equal(carbon.metadata.max_output_tokens_non_streaming, "32768");
   assert.equal(carbon.limit.output, 65536);
-  assert.equal(JSON.parse(carbon.metadata.future_pricing).effective_from, "2026-12-01");
+  assert.equal(carbon.metadata.pricing_effective_from, "2026-12-01");
+  assert.equal(JSON.parse(carbon.metadata.reference_token_prices).input, 4);
   for (const model of [neon, carbon, offer("google", "gemini-4-hydrogen")]) {
     assert.equal(model.cost, undefined);
     assert.equal(model.metadata.pricing_status, "unverified");
@@ -44,9 +45,11 @@ test("native operations and subscription prices cannot become active token-price
     const alias = offer(provider, "qwen4.0-max-preview");
     const ga = offer(provider, "qwen4-max");
     assert.equal(preview.metadata.billing_unit, "credits");
-    assert.equal(preview.metadata.lifecycle_status, "deprecated");
-    assert.equal(preview.metadata.shutdown_at, "2026-11-26T00:00:00+08:00");
-    assert.equal(alias.metadata.shutdown_at, preview.metadata.shutdown_at);
+    assert.equal(preview.metadata.lifecycle_status, "redirected");
+    assert.equal(preview.metadata.redirect_at, "2026-11-25T10:00:00+08:00");
+    assert.equal(preview.metadata.shutdown_at, undefined);
+    assert.equal(alias.metadata.redirect_at, preview.metadata.redirect_at);
+    assert.equal(alias.metadata.shutdown_at, undefined);
     assert.equal(ga.metadata.shutdown_at, undefined);
     assert.equal(ga.cost, undefined);
   }
