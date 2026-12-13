@@ -9,15 +9,21 @@ import (
 // speech-synthesis or reranker upstreams as chat. Preserve routing, pricing,
 // credentials and unrelated model configuration.
 func reconcileLegacyRetrievalInventory(store Store) {
+	providerModalities := map[string]string{}
+	providerOverrides := map[string]bool{}
 	for _, model := range store.ListProviderModels() {
 		modality := strings.ToLower(strings.TrimSpace(model.Modality))
 		next := modality
 		inferred := normalizeModelModality(model.UpstreamModel)
-		if modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && inferred == "rerank") {
+		explicit := model.Metadata[providerModelModalityOverrideKey] == "true"
+		if !explicit && (modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && inferred == "rerank")) {
 			next = "rerank"
-		} else if (modality == "chat" || modality == "") && isSpeechSynthesisModelName(strings.ToLower(strings.TrimSpace(model.UpstreamModel))) && model.Metadata[providerModelModalityOverrideKey] != "true" {
+		} else if !explicit && (modality == "chat" || modality == "") && isSpeechSynthesisModelName(strings.ToLower(strings.TrimSpace(model.UpstreamModel))) {
 			next = "audio"
 		}
+		key := providerModelRouteKey(model.ProviderID, model.UpstreamModel, "")
+		providerModalities[key] = next
+		providerOverrides[key] = explicit
 		if next != modality {
 			model.Modality = next
 			if _, err := store.UpdateProviderModel(model.ID, model); err != nil {
@@ -29,21 +35,31 @@ func reconcileLegacyRetrievalInventory(store Store) {
 	// are recognizable rerankers. Mixed-purpose aliases remain administrator-owned.
 	routes := store.ListRoutes()
 	for _, model := range store.ListModels() {
-		if model.Modality != "chat" && model.Modality != "reranker" {
-			continue
-		}
-		matched, onlyRerank := false, true
+		matched, onlyRerank, onlyExplicitChat := false, true, true
 		for _, route := range routes {
 			if route.ModelName != model.Name {
 				continue
 			}
 			matched = true
-			if normalizeModelModality(route.ProviderModel) != "rerank" {
+			key := providerModelRouteKey(route.ProviderID, route.ProviderModel, "")
+			effective := providerModalities[key]
+			if effective == "" {
+				effective = normalizeModelModality(route.ProviderModel)
+			}
+			if canonicalProviderModality(effective) != "rerank" {
 				onlyRerank = false
+			}
+			if canonicalProviderModality(effective) != "chat" || !providerOverrides[key] {
+				onlyExplicitChat = false
 			}
 		}
 		if model.Modality == "reranker" || (matched && onlyRerank) {
 			model.Modality = "rerank"
+			if _, err := store.UpdateModel(model.Name, model); err != nil {
+				log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
+			}
+		} else if matched && onlyExplicitChat && model.Modality == "rerank" {
+			model.Modality = "chat"
 			if _, err := store.UpdateModel(model.Name, model); err != nil {
 				log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
 			}

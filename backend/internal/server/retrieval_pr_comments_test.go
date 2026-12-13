@@ -35,6 +35,30 @@ func TestPRRetrievalLegacyInventoryReconciliation(t *testing.T) {
 	}
 }
 
+func TestPRProviderModelExplicitChatOverrideSurvivesSecondStartup(t *testing.T) {
+	store := NewMemoryStore()
+	store.AddModel(Model{Name: "chat-with-rerank", Modality: "chat"})
+	providerModel := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "chat-with-rerank", Modality: "rerank"})
+	store.AddRoute(ModelRoute{ModelName: "chat-with-rerank", ProviderID: "p", ProviderModel: "chat-with-rerank", Status: StatusActive})
+	app := New(store)
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+providerModel.ID, map[string]string{"modality": "chat"}, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("save explicit chat override: %d %s", response.Code, response.Body)
+	}
+
+	for startup := 0; startup < 2; startup++ {
+		backfillProviderModelsFromRoutes(store)
+		got := store.ListProviderModels()[0]
+		if got.Modality != "chat" || got.Metadata[providerModelModalityOverrideKey] != "true" {
+			t.Fatalf("startup %d discarded the explicit chat override: %+v", startup+1, got)
+		}
+		if model := store.ListModels()[0]; model.Modality != "chat" {
+			t.Fatalf("startup %d inferred the public alias from its name: %+v", startup+1, model)
+		}
+	}
+}
+
 func TestPRProviderModelSpeechSynthesisReconciliation(t *testing.T) {
 	store := NewMemoryStore()
 	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.8-hd", Modality: "chat"})
