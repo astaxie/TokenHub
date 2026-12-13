@@ -329,14 +329,6 @@ func (s *Server) queryOpenAICodexModels(ctx context.Context, resourceID string) 
 	return s.queryProviderResourceModels(ctx, resourceID)
 }
 
-func codexResourceCachedModels(resource *ProviderResource) ([]string, time.Time, bool) {
-	return providerResourceCachedModels(resource)
-}
-
-func codexModelInList(modelName string, models []string) bool {
-	return providerResourceModelInList(modelName, models)
-}
-
 func providerResourceModelOptionLegacyKeys(key string) []string {
 	switch key {
 	case providerResourceSupportedModelsOption:

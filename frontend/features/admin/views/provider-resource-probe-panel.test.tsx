@@ -105,6 +105,7 @@ describe("ProviderResourceProbePanel", () => {
           capability: "probe.run",
           subject: "openai_codex",
           metadata: {
+            ui_default_model: "gpt-5.6-luna",
             probe_fields: "model,reasoning_effort,prompt",
             probe_reasoning_efforts: "none,minimal,low,medium,high,xhigh,max",
             provider_resource_type: account.resource_type,
@@ -125,6 +126,7 @@ describe("ProviderResourceProbePanel", () => {
         selectedAccountResources={[account]}
       />,
     );
+    expect(screen.getByLabelText("模型")).toHaveValue("gpt-6.3-astra");
     expect(screen.queryByRole("option", { name: "persistent" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "ultra" })).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("推理强度"), "max");

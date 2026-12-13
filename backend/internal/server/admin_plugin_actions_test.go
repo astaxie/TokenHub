@@ -836,7 +836,8 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 		Status:       StatusActive,
 		Healthy:      true,
 		Options: map[string]string{
-			providerResourceModelCatalogOption: `[{"id":"` + openAICodexDefaultProbeModel + `","metadata":{"supported_reasoning_levels":"low"}}]`,
+			providerResourceSupportedModelsOption: `["gpt-6.3-astra"]`,
+			providerResourceModelCatalogOption:    `[{"id":"gpt-6.3-astra","metadata":{"supported_reasoning_levels":"low"}}]`,
 		},
 		Credentials: &ProviderResourceCredentials{AccessToken: "plugin-provider-probe-secret", AccountID: "plugin-provider-probe-account"},
 	}); err != nil {
@@ -848,7 +849,7 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 			t.Fatal(err)
 		}
-		if payload["model"] != openAICodexDefaultProbeModel || mapFromAny(payload["reasoning"])["effort"] != "low" {
+		if payload["model"] != "gpt-6.3-astra" || mapFromAny(payload["reasoning"])["effort"] != "low" {
 			t.Fatalf("unexpected provider probe payload: %#v", payload)
 		}
 		stream := strings.Join([]string{
@@ -901,6 +902,12 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body, `"reasoning_effort":"low"`) {
 		t.Fatalf("provider-list probe failed: %d %s", response.Code, response.Body)
 	}
+	defaults["model"] = openAICodexDefaultProbeModel
+	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body, "codex_model_invalid") {
+		t.Fatalf("explicit model was silently replaced: %d %s", response.Code, response.Body)
+	}
+	defaults["model"] = "gpt-6.3-astra"
 	defaults["reasoning_effort"] = "medium"
 	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body, "codex_reasoning_effort_invalid") {

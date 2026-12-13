@@ -226,7 +226,7 @@ function probePanelFields(action?: PluginActionDescriptor) {
 function probePanelDefaults(action?: PluginActionDescriptor): ProviderResourceProbeValues {
   const payload = providerPluginActionDefaultPayload(action);
   return {
-    model: stringPayload(payload.model),
+    model: stringPayload(payload.model) || stringPayload(action?.metadata?.ui_default_model),
     reasoning_effort: stringPayload(payload.reasoning_effort) || "medium",
     speed: stringPayload(payload.speed) || "standard",
     prompt: stringPayload(action?.metadata?.ui_default_prompt),

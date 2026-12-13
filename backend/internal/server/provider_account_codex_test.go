@@ -270,13 +270,38 @@ func TestCodexProbeRespectsAccountReasoningLevels(t *testing.T) {
 			t.Fatalf("expected %q to be refused before calling upstream, got %v", rejected, err)
 		}
 	}
-	if codexProbeEffort(resource, "limited", "low") != "low" ||
-		codexProbeEffort(resource, "limited", "") != "low" ||
-		codexProbeEffort(resource, "default-only", "") != "low" ||
-		codexProbeEffort(resource, "default-only", "max") != "" ||
-		codexProbeEffort(resource, "persistent-only", "") != "" ||
-		codexProbeEffort(resource, "legacy", "") != "medium" {
-		t.Fatal("probe rejected a listed effort or the legacy default")
+	for _, tc := range []struct{ model, effort, want string }{
+		{"limited", "low", "low"}, {"limited", "", "low"}, {"default-only", "", "low"},
+		{"default-only", "max", ""}, {"persistent-only", "", ""}, {"legacy", "", "medium"},
+	} {
+		_, got, err := codexProbeTarget(&resource, tc.model, tc.effort)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Errorf("probe %q with %q: got %q, %v", tc.model, tc.effort, got, err)
+		}
+	}
+}
+
+func TestCodexAutomaticProbeSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options map[string]string
+		want    string
+	}{
+		{"undiscovered", nil, openAICodexDefaultProbeModel},
+		{"legacy IDs", codexCapabilityOptionsForTest("astra"), "astra"},
+		{"prefer Luna", codexCapabilityOptionsForTest("astra", openAICodexDefaultProbeModel), openAICodexDefaultProbeModel},
+		{"empty account", map[string]string{providerResourceSupportedModelsOption: "[]"}, ""},
+		{"skip incompatible models in discovery order", map[string]string{
+			providerResourceSupportedModelsOption: `["a","b","gpt-5.6-luna"]`,
+			providerResourceModelCatalogOption:    `[{"id":"removed"},{"id":"gpt-5.6-luna","metadata":{"supported_reasoning_levels":"persistent"}},{"id":"b"},{"id":"a"}]`,
+		}, "b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _, err := codexProbeTarget(&ProviderResource{Options: tc.options}, "", "")
+			if got != tc.want || (err != nil) != (tc.want == "") {
+				t.Fatalf("automatic model = %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -535,7 +560,7 @@ func TestCodexRouteFilteringUsesPersistedAccountCatalog(t *testing.T) {
 		t.Fatalf("request routing must not refresh remote models, got %d total model requests", modelRequests)
 	}
 	for _, resource := range store.ListProviderResources() {
-		models, fetchedAt, cached := codexResourceCachedModels(&resource)
+		models, fetchedAt, cached := providerResourceCachedModels(&resource)
 		if !cached || fetchedAt.IsZero() || len(models) != 1 {
 			t.Fatalf("account catalog was not persisted for %s: models=%v fetched_at=%s", resource.ID, models, fetchedAt)
 		}
@@ -558,7 +583,12 @@ func TestCodexUnsupportedModelFailsOverAndUpdatesAccountModels(t *testing.T) {
 		ResourceType: ProviderResourceOpenAISubscription,
 		Status:       StatusActive,
 		Healthy:      true,
-		Options:      codexCapabilityOptionsForTest("gpt-5.6-sol"),
+		Options: map[string]string{
+			providerResourceSupportedModelsOption: `["gpt-5.6-sol","gpt-6.3-astra"]`,
+			providerResourceModelsETagOption:      "before",
+			codexResourceModelsETagOption:         "legacy",
+			providerResourceModelCatalogOption:    `[{"id":"gpt-5.6-sol"},{"id":"gpt-6.3-astra","context_window":272000,"metadata":{"models_etag":"before","supported_reasoning_levels":"low"}}]`,
+		},
 		Credentials: &ProviderResourceCredentials{
 			AccessToken: "access_unsupported",
 			AccountID:   "account_unsupported",
@@ -650,9 +680,24 @@ func TestCodexUnsupportedModelFailsOverAndUpdatesAccountModels(t *testing.T) {
 	if !ok {
 		t.Fatal("unsupported account disappeared")
 	}
-	models, _, cached := codexResourceCachedModels(&updated)
-	if !cached || codexModelInList("gpt-5.6-sol", models) {
+	models, _, cached := providerResourceCachedModels(&updated)
+	if !cached || providerResourceModelInList("gpt-5.6-sol", models) {
 		t.Fatalf("unsupported model was not removed from account capabilities: %v", models)
+	}
+	catalog, ok := providerResourceCachedCatalog(provider, &updated)
+	if !ok || len(catalog.Models) != 1 || catalog.Models[0].ID != "gpt-6.3-astra" ||
+		catalog.Models[0].ContextWindow != 272000 || catalog.Models[0].Metadata["supported_reasoning_levels"] != "low" {
+		t.Fatalf("lost surviving model details: %+v", catalog.Models)
+	}
+	if catalog.ETag != "" || catalog.Models[0].Metadata["models_etag"] != "" {
+		t.Fatal("a pruned catalog must not reuse the original validator")
+	}
+	modelID, effort, err := codexProbeTarget(&updated, "", "")
+	if err != nil || modelID != "gpt-6.3-astra" || effort != "low" {
+		t.Fatalf("probe after failover: %q %q %v", modelID, effort, err)
+	}
+	if _, _, err := codexProbeTarget(&updated, modelID, "high"); err == nil {
+		t.Fatal("pruning another model must not authorize high effort")
 	}
 	if updated.FailureCount != 0 {
 		t.Fatalf("model entitlement mismatch should not degrade account health: %+v", updated)
