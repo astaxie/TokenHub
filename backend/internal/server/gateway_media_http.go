@@ -160,11 +160,15 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 			textEvidence = captureTextEvidence(upstream.Fields, metric)
 			if snapshot := route.MeteringSnapshot; snapshot != nil && snapshot.LegacyModel != nil {
 				metric, _ = textPriceMetric(snapshot.LegacyModel.Metadata)
-				providerEvidence = captureTextEvidence(upstream.Fields, metric)
+				if evidence := captureTextEvidence(upstream.Fields, metric); evidence != nil {
+					providerEvidence = evidence
+				}
 			}
 		}
 		result, usage, err = s.invokeMediaRoute(ctx, routed.Call, prepared, endpoint, upstream)
-		usage.providerTextEvidence = providerEvidence
+		if mediaProviderTextEvidenceBillable(err) {
+			usage.providerTextEvidence = providerEvidence
+		}
 		result.BindingRoute = &prepared
 		if request.Task != nil {
 			usage = Usage{}
@@ -225,6 +229,21 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(result.Status)
 	_, _ = w.Write(result.Body)
+}
+
+// Only a successful invocation or an ambiguous outcome can represent text the
+// provider may have accepted. Local policy/client rejections and known egress
+// failures happen before a billable request reaches the upstream.
+func mediaProviderTextEvidenceBillable(err error) bool {
+	if err == nil {
+		return true
+	}
+	switch providerErrorDisposition(err) {
+	case ProviderErrorOutcomeUnknown, ProviderErrorStreamCommitted:
+		return true
+	default:
+		return false
+	}
 }
 
 func (m *mediaRequest) applyPatch(data json.RawMessage) error {

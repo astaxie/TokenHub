@@ -3,9 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +74,112 @@ func TestSpeechBillsInputTextByCharacterQuantum(t *testing.T) {
 	provider := settlement.Attempts[0].Charge
 	if e := provider.TextEvidence; e == nil || e.Quantity == nil || *e.Quantity != 6 || e.Metric != textMetricCJKDouble {
 		t.Fatalf("lost provider text evidence: %+v", e)
+	}
+}
+
+func TestSpeechProviderTextEvidenceSkipsRequestsThatNeverLeftTheGateway(t *testing.T) {
+	server, store, key := newMediaGatewayFixture(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("failed transport reached the fixture upstream")
+	}, "audio")
+	textPrice := map[string]string{textPriceKey: "3.5", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}
+	model := store.ListModels()[0]
+	model.Metadata = textPrice
+	if _, err := store.UpdateModel(model.Name, model); err != nil {
+		t.Fatal(err)
+	}
+	providerModels := store.ListProviderModels()
+	if len(providerModels) == 0 {
+		store.AddProviderModel(ProviderModel{ProviderID: "media-provider", UpstreamModel: "vendor-media", Modality: "audio", Metadata: cloneStringMap(textPrice)})
+	}
+	for _, providerModel := range providerModels {
+		providerModel.Metadata = cloneStringMap(textPrice)
+		if _, err := store.UpdateProviderModel(providerModel.ID, providerModel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failure := newProviderProxyTransportError("connect", errors.New("fixture proxy failure"))
+	adapter := OpenAICompatibleAdapter{Client: &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, failure
+	})}}
+	server.adapterRegistry.Register(ProviderOpenAICompatible, adapter, AdapterCapabilityMedia)
+	response := doJSON(t, server.Handler(), http.MethodPost, "/v1/audio/speech", map[string]any{
+		"model": "public-media", "input": strings.Repeat("a", 10000),
+	}, key)
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("proxy failure status=%d body=%s", response.Code, response.Body)
+	}
+	rows := store.ListUsageRecords()
+	for _, row := range rows {
+		if row.ProviderCostUSD != 0 || row.CostUSD != 0 || row.TotalTokens != 0 {
+			t.Fatalf("pre-send failure was billed: %+v", rows)
+		}
+	}
+}
+
+func TestSpeechProviderTextEvidenceUsesOnlyTheAcceptedFailoverAttempt(t *testing.T) {
+	calls := 0
+	backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = io.WriteString(w, "audio-bytes")
+	}))
+	defer backup.Close()
+	server, store, key := newMediaGatewayFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"error":{"message":"rejected"}}`)
+	}, "audio")
+	textPrice := map[string]string{textPriceKey: "3.5", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}
+	model := store.ListModels()[0]
+	model.Metadata = textPrice
+	if _, err := store.UpdateModel(model.Name, model); err != nil {
+		t.Fatal(err)
+	}
+	providerModels := store.ListProviderModels()
+	if len(providerModels) == 0 {
+		store.AddProviderModel(ProviderModel{ProviderID: "media-provider", UpstreamModel: "vendor-media", Modality: "audio",
+			Metadata: map[string]string{textPriceKey: "7", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}})
+	}
+	for _, providerModel := range providerModels {
+		providerModel.Metadata = map[string]string{textPriceKey: "7", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}
+		if _, err := store.UpdateProviderModel(providerModel.ID, providerModel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backupProvider := store.AddProvider(Provider{ID: "backup-media-provider", Type: ProviderOpenAICompatible, BaseURL: backup.URL + "/v1", Status: StatusActive, Healthy: true})
+	store.AddProviderModel(ProviderModel{ProviderID: backupProvider.ID, UpstreamModel: "backup-media", Modality: "audio",
+		Metadata: map[string]string{textPriceKey: "3.5", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}})
+	store.AddRoute(ModelRoute{ID: "backup-media-route", ModelName: "public-media", ProviderID: backupProvider.ID, ProviderModel: "backup-media", Status: StatusActive, Priority: 2, Weight: 100})
+
+	response := doJSON(t, server.Handler(), http.MethodPost, "/v1/audio/speech", map[string]any{
+		"model": "public-media", "input": strings.Repeat("a", 10000),
+	}, key)
+	if response.Code != http.StatusOK || calls != 1 {
+		t.Fatalf("failover did not accept the backup: status=%d calls=%d body=%s", response.Code, calls, response.Body)
+	}
+	rows := store.ListUsageRecords()
+	if len(rows) != 1 || math.Abs(rows[0].ProviderCostUSD-3.5) > 1e-12 || math.Abs(rows[0].CostUSD-3.5) > 1e-12 {
+		t.Fatalf("rejected attempt contributed provider cost: %+v", rows)
+	}
+}
+
+func TestMediaProviderTextEvidenceBillableOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"success", nil, true},
+		{"ambiguous timeout", &ProviderInvocationError{Err: context.DeadlineExceeded, Disposition: ProviderErrorOutcomeUnknown}, true},
+		{"committed stream", &ProviderInvocationError{Err: io.ErrUnexpectedEOF, Disposition: ProviderErrorStreamCommitted}, true},
+		{"known egress failure", &ProviderInvocationError{Err: errors.New("connect failed"), Disposition: ProviderErrorEgress}, false},
+		{"policy rejection", &ProviderInvocationError{Err: errors.New("rejected"), Disposition: ProviderErrorPolicy}, false},
+		{"provider rejection", NewHTTPError(http.StatusUnauthorized, "provider_auth_error", "rejected"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := mediaProviderTextEvidenceBillable(tc.err); got != tc.want {
+				t.Fatalf("billable=%v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
