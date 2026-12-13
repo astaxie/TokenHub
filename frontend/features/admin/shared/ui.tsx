@@ -226,6 +226,7 @@ export function FieldInput({
             onChange={onChange}
             options={options}
             placeholder={field.placeholder}
+            required={field.required}
             value={value}
           />
         </div>
