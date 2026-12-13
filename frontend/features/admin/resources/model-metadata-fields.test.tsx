@@ -45,6 +45,16 @@ describe("model metadata editable fields", () => {
     })).toThrow(/思考强度档位不允许空格/);
   });
 
+  it("keeps a default effort when the options field was never touched", () => {
+    const untouched = modelPayload({ name: "public-chat", modality: "chat", reasoning_effort_default: "high" });
+    expect((untouched.metadata as Record<string, string>).reasoning_effort_default).toBe("high");
+
+    expect(() => modelPayload(
+      { name: "public-chat", modality: "chat", reasoning_effort_default: "ultra" },
+      { reasoning_effort_options: "none,low,high" },
+    )).toThrow(/默认思考强度必须是档位列表中的一项/);
+  });
+
   it("keeps upstream metadata when the form never offered the fields", () => {
     const payload = modelPayload(
       { name: "imported-chat", modality: "chat" },
@@ -61,6 +71,21 @@ describe("model metadata editable fields", () => {
       description: "Upstream description",
       reasoning_effort_options: "none,low,high,max",
     });
+  });
+
+  it("does not submit hidden reasoning fields for a non-chat model", () => {
+    const payload = modelPayload(
+      {
+        name: "public-embedding",
+        modality: "embedding",
+        reasoning_effort_options: "low,high",
+        reasoning_effort_default: "high",
+      },
+      { reasoning_effort_options: "none,low", reasoning_effort_default: "low" },
+    );
+    const metadata = payload.metadata as Record<string, string>;
+    expect(metadata.reasoning_effort_options).toBeUndefined();
+    expect(metadata.reasoning_effort_default).toBeUndefined();
   });
 
   it("round-trips the three editable fields through the model form", () => {

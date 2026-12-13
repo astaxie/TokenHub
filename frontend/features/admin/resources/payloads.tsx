@@ -300,19 +300,28 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     if (description) pricingMetadata.description = description;
     else delete pricingMetadata.description;
   }
-  if (values.reasoning_effort_options !== undefined) {
-    const effortOptions = values.reasoning_effort_options.trim();
-    const effortDefault = (values.reasoning_effort_default ?? "").trim();
-    if (effortOptions.includes(" ")) throw new Error(tx("思考强度档位不允许空格，用逗号分隔，如 none,low,high,max"));
-    if (effortDefault && effortOptions && !effortOptions.split(",").map((item) => item.trim()).includes(effortDefault)) {
-      throw new Error(tx("默认思考强度必须是档位列表中的一项"));
-    }
+  const reasoningFieldsActive = values.modality === undefined || values.modality === "chat";
+  const effortOptionsProvided = reasoningFieldsActive && values.reasoning_effort_options !== undefined;
+  const effortOptions = effortOptionsProvided
+    ? values.reasoning_effort_options.trim()
+    : (existingMetadata?.reasoning_effort_options ?? "").trim();
+  const effortDefault = (values.reasoning_effort_default ?? "").trim();
+  if (effortOptionsProvided && effortOptions.includes(" ")) {
+    throw new Error(tx("思考强度档位不允许空格，用逗号分隔，如 none,low,high,max"));
+  }
+  if (reasoningFieldsActive && effortDefault && effortOptions && !effortOptions.split(",").map((item) => item.trim()).includes(effortDefault)) {
+    throw new Error(tx("默认思考强度必须是档位列表中的一项"));
+  }
+  if (effortOptionsProvided) {
     if (effortOptions) pricingMetadata.reasoning_effort_options = effortOptions;
     else delete pricingMetadata.reasoning_effort_options;
-    if (values.reasoning_effort_default !== undefined) {
-      if (effortDefault) pricingMetadata.reasoning_effort_default = effortDefault;
-      else delete pricingMetadata.reasoning_effort_default;
-    }
+  }
+  if (reasoningFieldsActive && values.reasoning_effort_default !== undefined) {
+    if (effortDefault) pricingMetadata.reasoning_effort_default = effortDefault;
+    else delete pricingMetadata.reasoning_effort_default;
+  } else if (!reasoningFieldsActive) {
+    delete pricingMetadata.reasoning_effort_options;
+    delete pricingMetadata.reasoning_effort_default;
   }
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);

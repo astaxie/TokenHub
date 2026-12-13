@@ -77,6 +77,9 @@ export function externalModelTemplateValues(model: ReferenceModelTemplate): Reco
     supported_parameters: (model.supported_parameters ?? []).join(", "),
     input_modalities: (model.input_modalities?.length ? model.input_modalities : ["text"]).join(", "),
     output_modalities: (model.output_modalities ?? []).join(", "),
+    description: model.metadata?.description ?? "",
+    reasoning_effort_options: model.modality === "chat" ? model.metadata?.reasoning_effort_options ?? "" : "",
+    reasoning_effort_default: model.modality === "chat" ? model.metadata?.reasoning_effort_default ?? "" : "",
     initial_provider_models: "",
     status: "active",
   };
