@@ -10,6 +10,12 @@ OpenAI API 目录新增 `gpt-6.3-astra`。上下文为 1,050,000 token，输入�
 
 要查看订阅账号可用的模型，刷新已连接的 Codex 账号模型列表。TokenHub 使用 Codex 客户端版本 0.177.3，版本变更后首次刷新会拉取完整目录，后续刷新可复用新目录的 ETag。上下文和推理档位以账号返回值为准。真实请求测试只列出探测接口与所选账号共同支持的固定推理档位。没有共同档位时，可改选单个账号或其他模型。ChatGPT 直连订阅仍通过自己的账号 API 发现模型。[Codex 版本说明和内置目录](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
 
+## 2026-12-07 更新
+
+Gemini Developer API 已将 Gemini 2.5 Pro 和 Flash 的旧 ID 分别转发至 Gemini 3.8 Flash 和 Gemini 3.5 Flash-Lite。Argon 计划于 12 月 15 日转发至 Carbon。原厂 API 按目标模型计价，Vertex 部署按其公布的退役日期处理。新建线路请使用替代 ID。迁移前请核对存量线路、请求参数和已配置成本。 [Google](https://aistudio.google.com/docs/changelog#12-01-2026) · [Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions)
+
+目录记录腾讯 Hy4 Preview 和 DeepSeek 原厂直供的迁移条件、Claude Sonnet 4.5 退役及百炼地区套餐的别名。管理界面会显示公告中的转发时间和适用条件。新增 Gemini Live、MiniMax M4、GLM-5.4、Qwen4 35B A3B、Step 5 和 Amazon Ergo 候选。发布启用线路前，需单独验证相应接口和账号。套餐积分与原币价格均保留各自适用范围。
+
 ## 2026-11-19 更新
 
 目录新增 Gemini 4 Carbon、Hydrogen 和 Neon、GPT-6.2 Astra 和 Sol、Qwen4-Max，以及决策、转写、图片和视频条目。地域权限、订阅 Credits 和参考价请查对应 Provider。标记为 `call_support=unsupported` 的型号可在目录中查找，暂不能发布为启用线路。

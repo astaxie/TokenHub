@@ -10,6 +10,12 @@ The OpenAI API catalog lists `gpt-6.3-astra` with a 1,050,000-token context wind
 
 Refresh the connected Codex account's model list to discover Astra if the account is eligible. TokenHub uses Codex client version 0.177.3. The first refresh after a version change fetches the full list and later refreshes reuse its ETag. Codex reports its own limits and reasoning levels. The account test offers only fixed reasoning levels supported by the probe and all selected accounts. If the accounts have no common level, select a single account or another model. The ChatGPT direct-token connection continues to discover models through its account API. [Codex release and bundled catalog](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
 
+## 2026-12-07 update
+
+Gemini Developer API now redirects the Gemini 2.5 Pro and Flash IDs to Gemini 3.8 Flash and Gemini 3.5 Flash-Lite. Argon is scheduled to redirect to Carbon on December 15. The Developer API aliases use the destination rates. Vertex retirement dates apply to Vertex deployments. Publish new routes using the replacement IDs. Review existing routes, request parameters, and configured costs before migration. [Google](https://aistudio.google.com/docs/changelog#12-01-2026) · [Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions)
+
+The catalog records the Tencent Hy4 Preview and DeepSeek direct-supply migration conditions, Claude Sonnet 4.5 retirement, and regional Alibaba Token Plan aliases. The admin console shows the announced redirect time and the provider’s eligibility conditions. New Gemini Live, MiniMax M4, GLM-5.4, Qwen4 35B A3B, Step 5, and Amazon Ergo offers are visible as catalog candidates. The new entries require separate endpoint and account validation before active route publication. Subscription credits and regional currency rates remain attached to their offers.
+
 ## 2026-11-19 update
 
 The catalog adds Gemini 4 Carbon, Hydrogen, and Neon, GPT-6.2 Astra and Sol, Qwen4-Max, and new decision, transcription, image, and video entries. Check the Provider entry for regional access, subscription credits, and current reference prices. Models marked `call_support=unsupported` can be discovered in the catalog and cannot be published as active routes.

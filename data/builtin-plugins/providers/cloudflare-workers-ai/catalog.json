@@ -78,6 +78,14 @@
         "reasoning": {
           "supported": true
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
       }
     },
     {
@@ -142,6 +150,14 @@
           "summaries": true,
           "visibility": "summary"
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
       }
     },
     {
@@ -382,6 +398,14 @@
           "supported": true,
           "interleaved": true
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
       }
     },
     {
@@ -480,7 +504,15 @@
         "output": 4.881
       },
       "display_name": "Deepseek R1 Distill Qwen 32B",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
+      }
     },
     {
       "id": "@cf/qwen/qwen3-30b-a3b-fp8",
@@ -527,7 +559,15 @@
         "output": 0.335
       },
       "display_name": "Qwen3 30B A3b fp8",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
+      }
     },
     {
       "id": "@cf/qwen/qwen2.5-coder-32b-instruct",
@@ -606,6 +646,14 @@
             "thinking_blocks"
           ]
         }
+      },
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
       }
     },
     {
@@ -639,7 +687,15 @@
         "output": 0.201
       },
       "display_name": "Llama 3.2 1B Instruct",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
+      }
     },
     {
       "id": "@cf/meta/llama-3.2-11b-vision-instruct",
@@ -808,7 +864,15 @@
         "output": 0.287
       },
       "display_name": "Llama 3.1 8B Instruct fp8",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
+      }
     },
     {
       "id": "@cf/meta/llama-3.2-3b-instruct",
@@ -841,7 +905,15 @@
         "output": 0.335
       },
       "display_name": "Llama 3.2 3B Instruct",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/",
+        "shutdown_date": "2026-11-20",
+        "lifecycle_note": "Cloudflare Workers AI returns HTTP 410 for this offer."
+      }
     },
     {
       "id": "@cf/aisingapore/gemma-sea-lion-v4-27b-it",

@@ -46,8 +46,23 @@ func TestMagpiePlanCatalogPreservesVersionedURLsAndUnknownPrices(t *testing.T) {
 			t.Fatalf("%s changed its versioned inference URL or authentication", entry.ID)
 		}
 		for _, model := range entry.Models {
-			if model.Metadata["pricing_status"] != "unverified" || model.Metadata["upstream_commit"] != "d7ad3f2a3eea4fadc6f7131bf8b0957024892ba1" {
+			if model.Metadata["pricing_status"] != "unverified" {
 				t.Fatalf("%s/%s lost unknown-price provenance: %+v", entry.ID, model.ID, model.Metadata)
+			}
+			if model.ID == "kimi-k3.1-pro" {
+				// The Ark review added this offer after the pinned Magpie inventory.
+				notice := map[string]string{
+					"volcengine-coding-plan": "https://docs.volcengine.com/docs/ark/coding-plan-personal-model-deprecation?lang=zh",
+					"volcengine-agent-plan":  "https://docs.volcengine.com/docs/ark/agent-plan-personal-model-deprecation-announcement?lang=zh",
+				}[entry.ID]
+				if notice == "" || model.Metadata["upstream_source"] != notice || model.Metadata["upstream_commit"] != "" ||
+					model.Metadata["call_support"] != "unsupported" {
+					t.Fatalf("%s/%s lost official offer provenance or publication restrictions: %+v", entry.ID, model.ID, model.Metadata)
+				}
+				continue
+			}
+			if model.Metadata["upstream_commit"] != "d7ad3f2a3eea4fadc6f7131bf8b0957024892ba1" {
+				t.Fatalf("%s/%s lost pinned inventory provenance: %+v", entry.ID, model.ID, model.Metadata)
 			}
 		}
 		delete(want, entry.ID)
