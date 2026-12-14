@@ -241,13 +241,19 @@ TokenHub grows through product feedback, gateway integrations, documentation, te
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/misswell">
+        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
+        <br /><sub><b>misswell</b></sub>
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/wozhenbang2004">
         <img src="https://avatars.githubusercontent.com/u/113896798?v=4" width="80px" alt="wozhenbang2004" />
         <br /><sub><b>wozhenbang2004</b></sub>
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/myssl">
         <img src="https://avatars.githubusercontent.com/u/27838738?v=4" width="80px" alt="myssl" />
@@ -282,12 +288,6 @@ TokenHub grows through product feedback, gateway integrations, documentation, te
       <a href="https://github.com/ocass-chen">
         <img src="https://avatars.githubusercontent.com/u/172055494?v=4" width="80px" alt="ocass-chen" />
         <br /><sub><b>ocass-chen</b></sub>
-      </a>
-    </td>
-    <td align="center" valign="top" width="12.5%">
-      <a href="https://github.com/misswell">
-        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
-        <br /><sub><b>misswell</b></sub>
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
