@@ -59,6 +59,34 @@ func TestPRProviderModelExplicitChatOverrideSurvivesSecondStartup(t *testing.T) 
 	}
 }
 
+func TestPRProviderModelOverridePreservesPublicModalityOnRestart(t *testing.T) {
+	for _, tc := range []struct{ public, upstream string }{
+		{"embedding", "rerank"},
+		{"audio", "rerank"},
+		{"rerank", "chat"},
+	} {
+		t.Run(tc.public, func(t *testing.T) {
+			store := NewMemoryStore()
+			store.AddModel(Model{Name: "public", Modality: tc.public})
+			providerModel := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "vendor", Modality: tc.public})
+			store.AddRoute(ModelRoute{ModelName: "public", ProviderID: "p", ProviderModel: "vendor", Status: StatusActive})
+			app := New(store)
+			t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+			response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+providerModel.ID, map[string]string{"modality": tc.upstream}, "")
+			if response.Code != http.StatusOK {
+				t.Fatalf("save upstream override: %d %s", response.Code, response.Body)
+			}
+			backfillProviderModelsFromRoutes(store)
+			if got := store.ListModels()[0].Modality; got != tc.public {
+				t.Fatalf("restart changed public modality from %s to %s", tc.public, got)
+			}
+			if got := store.ListProviderModels()[0].Modality; got != tc.upstream {
+				t.Fatalf("restart changed upstream modality from %s to %s", tc.upstream, got)
+			}
+		})
+	}
+}
+
 func TestPRProviderModelSpeechSynthesisReconciliation(t *testing.T) {
 	store := NewMemoryStore()
 	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.8-hd", Modality: "chat"})

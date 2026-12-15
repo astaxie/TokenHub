@@ -35,6 +35,9 @@ func reconcileLegacyRetrievalInventory(store Store) {
 	// are recognizable rerankers. Mixed-purpose aliases remain administrator-owned.
 	routes := store.ListRoutes()
 	for _, model := range store.ListModels() {
+		if model.Modality != "chat" && model.Modality != "reranker" && model.Modality != "rerank" {
+			continue
+		}
 		matched, onlyRerank, onlyExplicitChat := false, true, true
 		for _, route := range routes {
 			if route.ModelName != model.Name {
@@ -49,23 +52,22 @@ func reconcileLegacyRetrievalInventory(store Store) {
 			if canonicalProviderModality(effective) != "rerank" {
 				onlyRerank = false
 			}
-			if canonicalProviderModality(effective) != "chat" || !providerOverrides[key] {
+			// Undo only a name-based rerank inference contradicted by explicit chat overrides.
+			if !providerOverrides[key] || effective != "chat" || normalizeModelModality(route.ProviderModel) != "rerank" {
 				onlyExplicitChat = false
 			}
 		}
-		if model.Modality == "reranker" || (matched && onlyRerank) {
+		if model.Modality == "reranker" || (model.Modality == "chat" && matched && onlyRerank) {
 			model.Modality = "rerank"
-			if _, err := store.UpdateModel(model.Name, model); err != nil {
-				log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
-			}
 		} else if matched && onlyExplicitChat && model.Modality == "rerank" {
 			model.Modality = "chat"
-			if _, err := store.UpdateModel(model.Name, model); err != nil {
-				log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
-			}
+		} else {
+			continue
+		}
+		if _, err := store.UpdateModel(model.Name, model); err != nil {
+			log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
 		}
 	}
-
 }
 
 func usesCompatibleRetrievalProtocol(kind string) bool {
