@@ -217,6 +217,13 @@ func providerResourceModelsFetchedAt(resource *ProviderResource) string {
 }
 
 func providerResourceModelsETag(resource *ProviderResource) string {
+	// A cleared validator belongs to the new snapshot. Do not resurrect an
+	// older Codex-specific ETag after pruning or an unconditional refresh.
+	if resource != nil {
+		if value, present := resource.Options[providerResourceModelsETagOption]; present {
+			return strings.TrimSpace(value)
+		}
+	}
 	return providerResourceModelOption(resource, providerResourceModelsETagOption)
 }
 
@@ -280,6 +287,39 @@ func (s *Server) filterProviderAccountRoutesByModel(modelName string, routes []R
 	)
 }
 
+// Keep discovery order and metadata, using the supported-ID list as the
+// membership boundary. Older accounts may have saved only IDs or only rows.
+func providerResourceModelSnapshot(resource *ProviderResource) ([]ProviderCatalogModel, bool) {
+	ids, _, hasIDs := providerResourceCachedModels(resource)
+	var rows []ProviderCatalogModel
+	if json.Unmarshal([]byte(providerResourceModelCatalogJSON(resource)), &rows) != nil {
+		rows = nil
+	}
+	if !hasIDs {
+		return rows, rows != nil
+	}
+	remaining := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		remaining[normalizeModelLookupName(id)] = true
+	}
+	result := make([]ProviderCatalogModel, 0, len(ids))
+	for _, row := range rows {
+		key := normalizeModelLookupName(row.ID)
+		if remaining[key] {
+			result = append(result, row)
+			delete(remaining, key)
+		}
+	}
+	for _, id := range ids {
+		key := normalizeModelLookupName(id)
+		if remaining[key] {
+			result = append(result, ProviderCatalogModel{ID: id})
+			delete(remaining, key)
+		}
+	}
+	return result, true
+}
+
 func (s *Server) removeProviderResourceModel(ctx context.Context, route RouteSelection) {
 	if route.Resource == nil {
 		return
@@ -289,21 +329,21 @@ func (s *Server) removeProviderResourceModel(ctx context.Context, route RouteSel
 	if !ok || !sameProviderAccountSnapshot(resource, *route.Resource) {
 		return
 	}
-	models, _, cached := providerResourceCachedModels(&resource)
+	models, cached := providerResourceModelSnapshot(&resource)
 	if !cached {
 		return
 	}
-	filtered := make([]string, 0, len(models))
-	for _, candidate := range models {
-		if normalizeModelLookupName(candidate) != normalizeModelLookupName(route.ProviderModel) {
-			filtered = append(filtered, candidate)
+	rejected := normalizeModelLookupName(route.ProviderModel)
+	kept := make([]ProviderCatalogModel, 0, len(models))
+	for _, model := range models {
+		if normalizeModelLookupName(model.ID) != rejected {
+			delete(model.Metadata, "models_etag")
+			kept = append(kept, model)
 		}
 	}
-	catalogModels := make([]ProviderCatalogModel, 0, len(filtered))
-	for _, modelID := range filtered {
-		catalogModels = append(catalogModels, ProviderCatalogModel{ID: modelID})
+	if len(kept) != len(models) {
+		_ = s.persistProviderResourceModelsIfCurrent(ctx, resourceID, kept, time.Now().UTC(), resource)
 	}
-	_ = s.persistProviderResourceModelsIfCurrent(ctx, resourceID, catalogModels, time.Now().UTC(), resource)
 }
 
 func cloneStringMap(values map[string]string) map[string]string {

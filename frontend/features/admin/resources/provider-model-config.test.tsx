@@ -826,8 +826,6 @@ describe("providerResourceConfig", () => {
       subject: "openai_codex",
       metadata: {
         default_payload_json: JSON.stringify({
-          model: "gpt-5.6-luna",
-          reasoning_effort: "medium",
           speed: "standard",
           prompt: "Please respond with one short sentence confirming the Codex connection works.",
         }),
@@ -843,11 +841,12 @@ describe("providerResourceConfig", () => {
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://localhost:8080/api/admin/plugins/tokenhub.provider.openai-codex/actions/openai_codex.probe.run");
-    expect(JSON.parse(String(init.body))).toMatchObject({
+    const payload = JSON.parse(String(init.body));
+    expect(payload).not.toHaveProperty("model");
+    expect(payload).not.toHaveProperty("reasoning_effort");
+    expect(payload).toMatchObject({
       provider_id: "prv_codex",
       resource_id: "rsrc_codex",
-      model: "gpt-5.6-luna",
-      reasoning_effort: "medium",
       speed: "standard",
     });
   });
