@@ -320,18 +320,19 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     else delete pricingMetadata.description;
   }
   const reasoningFieldsActive = values.modality === undefined || values.modality === "chat";
-  const effortOptionsProvided = reasoningFieldsActive && values.reasoning_effort_options !== undefined;
-  const effortOptions = effortOptionsProvided
+  const effortOptionsChanged = reasoningFieldsActive && values.reasoning_effort_options !== undefined
+    && values.reasoning_effort_options !== existingMetadata?.reasoning_effort_options;
+  const effortOptions = effortOptionsChanged
     ? values.reasoning_effort_options.trim()
     : (existingMetadata?.reasoning_effort_options ?? "").trim();
   const effortDefault = (values.reasoning_effort_default ?? "").trim();
-  if (effortOptionsProvided && effortOptions.includes(" ")) {
+  if (effortOptionsChanged && effortOptions.includes(" ")) {
     throw new Error(tx("思考强度档位不允许空格，用逗号分隔，如 none,low,high,max"));
   }
   if (reasoningFieldsActive && effortDefault && effortOptions && !effortOptions.split(",").map((item) => item.trim()).includes(effortDefault)) {
     throw new Error(tx("默认思考强度必须是档位列表中的一项"));
   }
-  if (effortOptionsProvided) {
+  if (effortOptionsChanged) {
     if (effortOptions) pricingMetadata.reasoning_effort_options = effortOptions;
     else delete pricingMetadata.reasoning_effort_options;
   }
