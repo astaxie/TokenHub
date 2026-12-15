@@ -42,6 +42,9 @@ func TestPRProviderModelExplicitChatOverrideSurvivesSecondStartup(t *testing.T) 
 	store.AddRoute(ModelRoute{ModelName: "chat-with-rerank", ProviderID: "p", ProviderModel: "chat-with-rerank", Status: StatusActive})
 	app := New(store)
 	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	if model := store.ListModels()[0]; model.Modality != "rerank" || model.Metadata[inferredRerankKey] != "true" {
+		t.Fatalf("expected a tracked legacy promotion: %+v", model)
+	}
 	response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+providerModel.ID, map[string]string{"modality": "chat"}, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("save explicit chat override: %d %s", response.Code, response.Body)
@@ -53,23 +56,27 @@ func TestPRProviderModelExplicitChatOverrideSurvivesSecondStartup(t *testing.T) 
 		if got.Modality != "chat" || got.Metadata[providerModelModalityOverrideKey] != "true" {
 			t.Fatalf("startup %d discarded the explicit chat override: %+v", startup+1, got)
 		}
-		if model := store.ListModels()[0]; model.Modality != "chat" {
+		if model := store.ListModels()[0]; model.Modality != "chat" || model.Metadata[inferredRerankKey] != "" {
 			t.Fatalf("startup %d inferred the public alias from its name: %+v", startup+1, model)
 		}
 	}
 }
 
 func TestPRProviderModelOverridePreservesPublicModalityOnRestart(t *testing.T) {
-	for _, tc := range []struct{ public, upstream string }{
-		{"embedding", "rerank"},
-		{"audio", "rerank"},
-		{"rerank", "chat"},
+	for _, tc := range []struct{ public, upstream, name string }{
+		{"embedding", "rerank", "vendor"},
+		{"audio", "rerank", "vendor"},
+		{"rerank", "chat", "vendor"},
+		{"rerank", "chat", "bge-reranker-v2-m3"},
+		{"chat", "rerank", "vendor"},
 	} {
-		t.Run(tc.public, func(t *testing.T) {
+		t.Run(tc.public+"/"+tc.name, func(t *testing.T) {
 			store := NewMemoryStore()
-			store.AddModel(Model{Name: "public", Modality: tc.public})
-			providerModel := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "vendor", Modality: tc.public})
-			store.AddRoute(ModelRoute{ModelName: "public", ProviderID: "p", ProviderModel: "vendor", Status: StatusActive})
+			providerModel := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: tc.name, Modality: tc.public})
+			route := ModelRoute{ModelName: "public", ProviderID: "p", ProviderModel: tc.name, Status: StatusActive}
+			if _, err := store.CreateModelWithRoutes(Model{Name: "public", Modality: tc.public}, []ModelRoute{route}, ModelCreateOptions{CreateOnly: true}); err != nil {
+				t.Fatal(err)
+			}
 			app := New(store)
 			t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
 			response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+providerModel.ID, map[string]string{"modality": tc.upstream}, "")

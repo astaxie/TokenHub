@@ -47,12 +47,15 @@ describe("Provider inventory cost confirmation", () => {
     />);
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole("combobox", { name: "能力: speech-2.8-hd" }), "audio");
+    await user.type(screen.getByLabelText("文本价格（按计价单位）"), "3.5");
+    await user.type(screen.getByLabelText("文本计价单位（字符数）"), "10000");
+    await user.selectOptions(screen.getByLabelText("文本计数规则"), "cjk_double");
     await user.click(screen.getByRole("button", { name: "保存成本" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const init = fetchMock.mock.calls[0]?.[1];
     expect(JSON.parse(String(init?.body))).toMatchObject({
       modality: "audio",
-      metadata: { endpoints: "audio/speech", pricing_status: "configured" },
+      metadata: { endpoints: "audio/speech", pricing_status: "configured", text_price_unit: "character", text_price_usd: "3.5", text_price_quantum: "10000", text_price_metric: "cjk_double" },
     });
   });
 });

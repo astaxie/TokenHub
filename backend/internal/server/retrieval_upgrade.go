@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const inferredRerankKey = "inferred_rerank_from_chat"
+
 // Reconcile only retrieval aliases and the historical inference that stored
 // speech-synthesis or reranker upstreams as chat. Preserve routing, pricing,
 // credentials and unrelated model configuration.
@@ -35,7 +37,8 @@ func reconcileLegacyRetrievalInventory(store Store) {
 	// are recognizable rerankers. Mixed-purpose aliases remain administrator-owned.
 	routes := store.ListRoutes()
 	for _, model := range store.ListModels() {
-		if model.Modality != "chat" && model.Modality != "reranker" && model.Modality != "rerank" {
+		inferredRerank := model.Modality == "rerank" && model.Metadata[inferredRerankKey] == "true"
+		if model.Modality != "chat" && model.Modality != "reranker" && !inferredRerank {
 			continue
 		}
 		matched, onlyRerank, onlyExplicitChat := false, true, true
@@ -49,17 +52,24 @@ func reconcileLegacyRetrievalInventory(store Store) {
 			if effective == "" {
 				effective = normalizeModelModality(route.ProviderModel)
 			}
-			if canonicalProviderModality(effective) != "rerank" {
+			if providerOverrides[key] || canonicalProviderModality(effective) != "rerank" || normalizeModelModality(route.ProviderModel) != "rerank" {
 				onlyRerank = false
 			}
-			// Undo only a name-based rerank inference contradicted by explicit chat overrides.
-			if !providerOverrides[key] || effective != "chat" || normalizeModelModality(route.ProviderModel) != "rerank" {
+			if !providerOverrides[key] || effective != "chat" {
 				onlyExplicitChat = false
 			}
 		}
-		if model.Modality == "reranker" || (model.Modality == "chat" && matched && onlyRerank) {
+		if model.Modality == "reranker" {
 			model.Modality = "rerank"
-		} else if matched && onlyExplicitChat && model.Modality == "rerank" {
+		} else if model.Modality == "chat" && matched && onlyRerank {
+			// Only this migration may undo its own automatic promotion on a later startup.
+			if model.Metadata == nil {
+				model.Metadata = map[string]string{}
+			}
+			model.Metadata[inferredRerankKey] = "true"
+			model.Modality = "rerank"
+		} else if inferredRerank && matched && onlyExplicitChat {
+			delete(model.Metadata, inferredRerankKey)
 			model.Modality = "chat"
 		} else {
 			continue
