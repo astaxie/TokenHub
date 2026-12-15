@@ -35,6 +35,10 @@ export function validProviderImportDraft(draft?: ProviderImportDraft, modality?:
 
 export function providerImportValues(model: ProviderModel, draft: ProviderImportDraft): Record<string, string> {
   const values = externalModelTemplateValues({ ...model, name: model.upstream_model, family: model.family || model.category || model.upstream_model, modality: model.modality || "chat" });
+  // The import dialog carries these through providerImportMetadata without editing them.
+  delete values.description;
+  delete values.reasoning_effort_options;
+  delete values.reasoning_effort_default;
   // Provider costs never become public prices, including cache and time-of-day rates.
   for (const key of Object.keys(values)) {
     if (key.includes("price") || key === "pricing_periods") values[key] = "";
@@ -53,7 +57,7 @@ export function providerImportValues(model: ProviderModel, draft: ProviderImport
 
 export function providerImportMetadata(model: ProviderModel, draft?: ProviderImportDraft): Record<string, string> {
   const metadata: Record<string, string> = { source: "provider-model-import", directory_role: "external", pricing_status: "configured" };
-  for (const key of ["description", "documentation_url", "model_version", "knowledge_cutoff", "endpoints", "max_output_tokens", "reasoning_effort_options", "reasoning_effort_supported", "reasoning_default", "dimensions", "supported_dimensions", "default_dimensions", "encoding_formats"]) {
+  for (const key of ["description", "documentation_url", "model_version", "knowledge_cutoff", "endpoints", "max_output_tokens", "reasoning_effort_options", "reasoning_effort_default", "reasoning_effort_supported", "reasoning_default", "dimensions", "supported_dimensions", "default_dimensions", "encoding_formats"]) {
     if (model.metadata?.[key]) metadata[key] = model.metadata[key];
   }
   if (model.modality === "audio" && draft && validImportPrice(draft.audioSecond ?? "")) metadata.audio_price_usd_per_second = draft.audioSecond!.trim();

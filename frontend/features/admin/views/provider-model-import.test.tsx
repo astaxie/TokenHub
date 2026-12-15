@@ -26,6 +26,22 @@ async function selectAndPrice(user: ReturnType<typeof userEvent.setup>, input = 
 }
 
 describe("Provider model import dialog", () => {
+  it("imports spaced reasoning levels without validating them as manual edits", async () => {
+    const data = fixture();
+    const metadata = { description: "Imported model", reasoning_effort_options: "none, low, medium", reasoning_effort_default: "low" };
+    data.providerModels = [{ ...data.providerModels[0], metadata }];
+    const fetch = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    render(modal(data));
+    const user = userEvent.setup();
+    await selectAndPrice(user);
+    await user.click(screen.getByRole("button", { name: "引入所选模型" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const request = fetch.mock.calls[0][1];
+    expect(request.method).toBe("POST");
+    expect(JSON.parse(request.body).metadata).toMatchObject(metadata);
+  });
+
   it("closes after every selected model is imported and the directory refresh finishes", async () => {
     let finishReload: () => void = () => undefined;
     const reload = vi.fn(() => new Promise<void>((resolve) => { finishReload = resolve; }));
