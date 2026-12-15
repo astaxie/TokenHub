@@ -1362,6 +1362,7 @@ export type FieldConfig = {
   key: string;
   label: string;
   type?: FieldType;
+  step?: number | "any";
   options?: string[];
   optionsFromData?: (data: AppData, currentUser?: AdminUser | null, values?: Record<string, string>) => Array<{ value: string; label: string }>;
   placeholder?: string;
@@ -1369,6 +1370,7 @@ export type FieldConfig = {
   required?: boolean;
   help?: string;
   readOnlyOnEdit?: boolean;
+  searchable?: boolean;
   multiSelectOnEdit?: boolean;
   createOnly?: boolean;
   emptyOptionsText?: string;

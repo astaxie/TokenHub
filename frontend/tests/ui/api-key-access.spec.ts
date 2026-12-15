@@ -109,7 +109,8 @@ test("api-key-access creation opens setup and closing clears the full key", asyn
   await openKeys(page);
   await page.getByRole("button", { name: "发放 Key", exact: true }).click();
   await page.getByRole("button", { name: new RegExp(project.name) }).click();
-  await page.getByLabel("归属用户").selectOption(user.id);
+  await page.getByLabel("归属用户").fill(user.email);
+  await page.getByLabel("归属用户").press("Enter");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByLabel("Key 名称").fill("UI Created Key");
   for (let step = 0; step < 3; step++) await page.getByRole("button", { name: "下一步" }).click();
@@ -137,7 +138,8 @@ test("api-key-access selected model allowlist persists restricted scope", async 
   await openKeys(page);
   await page.getByRole("button", { name: "发放 Key", exact: true }).click();
   await page.getByRole("button", { name: new RegExp(project.name) }).click();
-  await page.getByLabel("归属用户").selectOption(user.id);
+  await page.getByLabel("归属用户").fill(user.email);
+  await page.getByLabel("归属用户").press("Enter");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByLabel("Key 名称").fill("UI Restricted Key");
   await page.getByRole("button", { name: "下一步" }).click();

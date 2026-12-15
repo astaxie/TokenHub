@@ -6,7 +6,7 @@ import { formatNumber } from "../domain/formatting";
 import { approvalTriggerLabel } from "../domain/labels";
 import { countWithUnit, tx } from "../i18n/runtime";
 import { adminFetch, pendingProjectQuotaApproval, projectQuotaIssue, projectQuotaPolicy, projectQuotaValues, readAdminError, requestProjectQuotaIncrease, saveProjectQuota } from "../resources/payloads";
-import { StatusPill } from "../shared/ui";
+import { SearchableSelect, StatusPill } from "../shared/ui";
 import { projectQuotaFields, type ProjectQuotaValues } from "../domain/project-quota";
 import { ProjectMemberRow } from "./crud-projects";
 
@@ -275,14 +275,14 @@ export function ProjectWorkspace({
                     <option value="disabled">{tx("停用")}</option>
                   </select>
                 </label>
-                <label className="field">
-                  <span>{tx("项目负责人")}</span>
-                  <select value={draft.owner_user_id} onChange={(event) => setDraft((current) => ({ ...current, owner_user_id: event.target.value }))}>
-                    <option value="">{tx("请选择")}</option>
-                    {userSelectOptions(data).map((option) => <option key={option.value} value={option.value}>{tx(option.label)}</option>)}
-                  </select>
-                  <small>{tx("负责人默认拥有该项目的 Key 管理权限。")}</small>
-                </label>
+                <SearchableSelect
+                  help="负责人默认拥有该项目的 Key 管理权限。"
+                  id="tokenhub-project-owner"
+                  label="项目负责人"
+                  onChange={(ownerID) => setDraft((current) => ({ ...current, owner_user_id: ownerID }))}
+                  options={userSelectOptions(data)}
+                  value={draft.owner_user_id}
+                />
                 <label className="field">
                   <span>{tx("成本中心")}</span>
                   <select value={draft.cost_center} onChange={(event) => setDraft((current) => ({ ...current, cost_center: event.target.value }))}>

@@ -9,12 +9,15 @@ import { type ApiContext, type ProviderModel } from "../core/types";
 import { configuredPriceFormValue } from "../domain/configured-pricing";
 import { pricingPeriodDrafts, serializePricingPeriodDrafts, type PricingPeriodDraft } from "../domain/pricing-period-draft";
 import { languageLocale, tx } from "../i18n/runtime";
-import { adminFetch, readAdminError } from "../resources/payloads";
+import { adminFetch, applyTextPriceFields, readAdminError } from "../resources/payloads";
 import { StatusPill } from "../shared/ui";
 
 type CostDraft = {
   dirty: boolean;
   searchUnit: string;
+  text_price_usd: string;
+  text_price_quantum: string;
+  text_price_metric: string;
   input: string;
   cache: string;
   cacheWrite: string;
@@ -28,6 +31,9 @@ function costDraft(model: ProviderModel): CostDraft {
   return {
     dirty: false,
     searchUnit: model.metadata?.search_unit_price_usd ?? "",
+    text_price_usd: model.metadata?.text_price_usd ?? "",
+    text_price_quantum: model.metadata?.text_price_quantum ?? "",
+    text_price_metric: model.metadata?.text_price_metric || "codepoint",
     input: String(model.input_price_usd_per_1m ?? 0),
     cache: String(model.cache_read_price_usd_per_1m ?? 0),
     cacheWrite: configuredPriceFormValue(model.cache_write_price_usd_per_1m, model.cache_write_price_configured),
@@ -92,10 +98,12 @@ export function ProviderModelInventory({
         }
         throw new Error(tx("分时价格无效：请检查时区、时间、生效日期和非负价格，最多 64 个时段。"));
       }
+      const metadata = { ...model.metadata, pricing_status: "configured", ...(model.modality === "rerank" || model.modality === "embedding" ? { retrieval_pricing_confirmed: "true", search_unit_price_usd: draft.searchUnit.trim() } : {}) };
+      if (model.modality === "audio") applyTextPriceFields(metadata, model.modality, draft);
       const resp = await adminFetch(api, `/api/admin/provider-models/${encodeURIComponent(model.id)}`, {
         method: "PATCH",
         body: JSON.stringify({
-          metadata: { ...model.metadata, pricing_status: "configured", ...(model.modality === "rerank" || model.modality === "embedding" ? { retrieval_pricing_confirmed: "true", search_unit_price_usd: draft.searchUnit.trim() } : {}) },
+          metadata,
           input_price_usd_per_1m: costs.input,
           cache_read_price_usd_per_1m: costs.cache,
           cache_write_price_usd_per_1m: costs.cacheWrite,
@@ -182,6 +190,13 @@ export function ProviderModelInventory({
                 <tr key={model.id}>
                   <td><strong>{model.display_name || model.upstream_model}</strong><span>{model.upstream_model}</span><ModelCatalogNotices metadata={model.metadata} />{model.call_supported === false ? <span>{tx("当前渠道暂不支持此模型调用")}</span> : null}
                     <button className="text-button provider-pricing-schedule-toggle" type="button" aria-expanded={scheduleID === model.id} onClick={() => setScheduleID(scheduleID === model.id ? "" : model.id)}><Clock3 size={13} />{tx("分时价格")}<span>{new Intl.NumberFormat(languageLocale()).format(draft.periods.length)}</span></button>
+                    {model.modality === "audio" ? <div className="retrieval-cost-fields">
+                      <label><span>{tx("文本价格（按计价单位）")}</span><input type="number" min="0" step="any" value={draft.text_price_usd} onChange={event => update(model.id, "text_price_usd", event.target.value)} /></label>
+                      <label><span>{tx("文本计价单位（字符数）")}</span><input type="number" min="1" step="1" value={draft.text_price_quantum} onChange={event => update(model.id, "text_price_quantum", event.target.value)} /></label>
+                      <label><span>{tx("文本计数规则")}</span><select value={draft.text_price_metric} onChange={event => update(model.id, "text_price_metric", event.target.value)}>
+                        {["codepoint", "cjk_double", "utf8_bytes"].map(metric => <option key={metric} value={metric}>{metric}</option>)}
+                      </select></label>
+                    </div> : null}
                   </td>
                   {(["input", "cache", "cacheWrite", "cacheWrite5m", "cacheWrite1h", "output"] as const).map((key) => (
                     <td key={key}>

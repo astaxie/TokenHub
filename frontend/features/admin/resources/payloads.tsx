@@ -227,6 +227,25 @@ export function providerResourceSystemPromptTransformPolicyPayload(resource: Pro
   };
 }
 
+export function applyTextPriceFields(metadata: Record<string, string>, modality: string, values: Partial<Record<"text_price_usd" | "text_price_quantum" | "text_price_metric", string>>) {
+  if (values.text_price_usd === undefined) return;
+  const rate = values.text_price_usd.trim();
+  if (modality !== "audio" || rate === "") {
+    delete metadata.text_price_unit;
+    delete metadata.text_price_usd;
+    delete metadata.text_price_quantum;
+    delete metadata.text_price_metric;
+    return;
+  }
+  metadata.text_price_unit = "character";
+  metadata.text_price_usd = rate;
+  for (const key of ["text_price_quantum", "text_price_metric"] as const) {
+    const value = values[key]?.trim();
+    if (value) metadata[key] = value;
+    else if (value === "") delete metadata[key];
+  }
+}
+
 export function modelPayload(values: Record<string, string>, existingMetadata?: Record<string, string>) {
   const payload = numberPayload(
     {
@@ -323,6 +342,7 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     delete pricingMetadata.reasoning_effort_options;
     delete pricingMetadata.reasoning_effort_default;
   }
+  applyTextPriceFields(pricingMetadata, values.modality, values);
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);
   if (routes.length > 0) payload.routes = routes;
