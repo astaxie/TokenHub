@@ -50,7 +50,8 @@ test("conditional and native-unit prices cannot become universal token rates", (
   assert.equal(argon.limit.context, 1048576);
   assert.equal(argon.cost, undefined);
   assert.equal(argon.metadata.pricing_status, "unverified");
-  assert.equal(JSON.parse(argon.metadata.future_pricing).effective_from, "2026-12-01");
+  assert.equal(argon.metadata.pricing_effective_from, "2026-12-01");
+  assert.equal(JSON.parse(argon.metadata.reference_token_prices).output, 20);
   const sol = model("openai", "gpt-6.1-sol");
   assert.equal(sol.cost.input, 2, "Ultrafast must not overwrite Standard reference pricing");
   assert.equal(JSON.parse(sol.metadata.ultrafast_reference_prices).short.input, 12);
