@@ -431,6 +431,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_MAX_JSON_REQUEST_BYTES` | `8388608`（8 MiB） | `/v1` 接口的 JSON 请求体上限。可填原始字节数或二进制单位（`8m`、`8mib`、`512k`）。超过 512 MiB 会被截断到上限 |
 | `TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` | `33554432`（32 MiB） | 多模态对话接口（`/v1/chat/completions`、`/v1/responses`、`/v1/messages`、playground）的更高请求体上限。`/v1/responses` 会先读到 128 MiB，或该值（取较大者），并且不超过 512 MiB。OpenAI 和 Azure 路由在去掉上游已保存的历史项之后，转发正文仍超过该值时会被拒绝。ChatGPT 订阅和 Codex 订阅路由会把完整记录转发到这个读取上限，因为这些 API 拒绝 `store: true`。故障切换里只要还有其他类型的 Provider，就仍使用该值。请把反向代理的 `client_max_body_size` 至少设成这个读取大小。内置 nginx 在提高 `TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE` 之前保持 `32m` |
 | `TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE` | `32m` | 仅内置的多实例 nginx 负载均衡器读取该值。它使用 nginx 尺寸语法（`32m`、`512k`），不是后端的字节格式。请把它至少设成 `/v1/responses` 的读取大小（默认 128 MiB，或 `TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` 更大时取该值）。默认的 `32m` 会在更大的正文到达 TokenHub 之前拒绝它 |
+| `TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` | `256` | 审计快照路径愿意渲染并脱敏的请求体上限（KiB）。超过的请求体会被记成 `{"omitted":"payload_exceeds_audit_limit","scan_kb":256,"adjust":"TOKENHUB_AUDIT_PAYLOAD_SCAN_KB"}`。默认值已覆盖编码类 agent 请求——其工具声明与历史通常超过 64 KiB。更大的多模态请求体可继续调高，硬上限为 4096。 安装了包含该功能的版本之后，回退到上一版本需要先发布一个认识 schema 版本 21 的桥接版本：直接回退二进制会以 `unknown_applied_version (version 21)` 拒绝启动，托管回滚的预检也会把数据库状态报告为 incompatible。|
+| `TOKENHUB_AUDIT_PAYLOAD_MAX_KB` | `64` | 请求/响应快照内联列的预览大小（KiB）。超过预览的快照会以内容寻址分块去重的方式存储一次，打开请求详情时再拼装完整内容，因此这个上限只约束行宽，不会丢回放能力。大于 `TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` 的值会被折回该值 |
 | `TOKENHUB_IN_FLIGHT_LEASE_TTL_SECONDS` | `300` | 集群并发租约的过期时间及续租周期基准 |
 | `TOKENHUB_CLUSTER_LOCK_TTL_SECONDS` | `180` | 集群协调锁的过期时间及续租周期基准 |
 | `TOKENHUB_BILLING_REDIS_URL` | 空 | 可选 Redis URL，用于高并发计费准入。设置后，Redis 处理每分钟 RPM/TPM 预留以及 API Key/用户并发租约；数据库仍是持久计费账本 |
@@ -569,4 +571,5 @@ Kronk 默认监听明文 HTTP。远程部署时应使用可信私网或 TLS 反�
 | `TOKENHUB_SEMANTIC_ROUTING_PROJECTS` | 空 | 允许外发用户文本的精确项目 ID，以逗号分隔；空名单全部拒绝。 |
 | `TOKENHUB_TYPESAFE_API_KEY` | 空 | 仅供服务端使用的 TypeSafe 凭据。 |
 | `TOKENHUB_TYPESAFE_MODEL` | `jev-1.13.0` | 明确的评估模型版本。 |
+| `TOKENHUB_TYPESAFE_BASE_URL` | `https://api.typesafe.ai/v1` | 决策 API 根地址；评估器请求 `<base>/systemone`。当部署无法访问公网时，可指向内网的 System One 兼容分类服务。 |
 | `TOKENHUB_SEMANTIC_ROUTING_TIMEOUT_MS` | `1000` | 目录查询与评估超时，范围为 1–10000 ms。 |
