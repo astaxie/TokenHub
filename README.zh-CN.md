@@ -217,6 +217,12 @@ TokenHub 的演进离不开真实企业场景里的使用反馈、网关集成�
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/misswell">
+        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
+        <br /><sub><b>misswell</b></sub>
+      </a>
+    </td>
+    <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/FaustMont">
         <img src="https://avatars.githubusercontent.com/u/9304306?v=4" width="80px" alt="FaustMont" />
         <br /><sub><b>FaustMont</b></sub>
@@ -232,12 +238,6 @@ TokenHub 的演进离不开真实企业场景里的使用反馈、网关集成�
       <a href="https://github.com/jackiesre721">
         <img src="https://avatars.githubusercontent.com/u/8868514?v=4" width="80px" alt="jackiesre721" />
         <br /><sub><b>jackiesre721</b></sub>
-      </a>
-    </td>
-    <td align="center" valign="top" width="12.5%">
-      <a href="https://github.com/misswell">
-        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
-        <br /><sub><b>misswell</b></sub>
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
