@@ -26,10 +26,11 @@ const (
 // TextUsageEvidence stores only the measured count, never the request text.
 // Nil Quantity means the input could not be measured, not measured zero.
 type TextUsageEvidence struct {
-	Quantity *int64 `json:"quantity,omitempty"`
-	Unit     string `json:"unit"`
-	Metric   string `json:"metric,omitempty"`
-	Source   string `json:"source"`
+	Quantity    *int64 `json:"quantity,omitempty"`
+	Unit        string `json:"unit"`
+	Metric      string `json:"metric,omitempty"`
+	Source      string `json:"source"`
+	Unconfirmed bool   `json:"unconfirmed,omitempty"`
 }
 
 func validateTextPriceMetadata(metadata map[string]string) error {
@@ -149,6 +150,9 @@ func priceTextEvidence(evidence *TextUsageEvidence, rate, quantum string) (meter
 	if evidence == nil || evidence.Quantity == nil || *evidence.Quantity < 0 {
 		return metering.Charge{}, errTextQuantityUnreported
 	}
+	if evidence.Unconfirmed {
+		return metering.Charge{}, errTextSubmissionUnconfirmed
+	}
 	// The model metadata rate is always in USD, even on a non-USD token card.
 	return metering.PriceTextCharacters(*evidence.Quantity, textPriceQuantum(map[string]string{textPriceQuantumKey: quantum}), rate, "USD", "")
 }
@@ -178,6 +182,10 @@ func shadowTextPrice(result meteringShadowCharge, usage Usage, price *meteringPr
 		return result
 	}
 	charge, err := priceTextEvidence(evidence, price.TextPrice, price.TextPriceQuantum)
+	if err == errTextSubmissionUnconfirmed {
+		result.Reason = "possibly_sent"
+		return result
+	}
 	if err != nil {
 		result.Reason = "native_unit_price_required"
 		return result
@@ -203,7 +211,8 @@ func priceTextUsage(model Model, usage Usage) (Usage, bool) {
 }
 
 var (
-	errTextQuantityUnreported = &textPricingError{"text quantity unreported"}
+	errTextQuantityUnreported    = &textPricingError{"text quantity unreported"}
+	errTextSubmissionUnconfirmed = &textPricingError{"text submission unconfirmed"}
 )
 
 type textPricingError struct{ message string }

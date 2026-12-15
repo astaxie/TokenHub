@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -162,7 +164,7 @@ func TestSpeechProviderTextEvidenceUsesOnlyTheAcceptedFailoverAttempt(t *testing
 	}
 }
 
-func TestMediaProviderTextEvidenceBillableOutcomes(t *testing.T) {
+func TestMediaProviderTextEvidenceOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -176,8 +178,73 @@ func TestMediaProviderTextEvidenceBillableOutcomes(t *testing.T) {
 		{"provider rejection", NewHTTPError(http.StatusUnauthorized, "provider_auth_error", "rejected"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := mediaProviderTextEvidenceBillable(tc.err); got != tc.want {
-				t.Fatalf("billable=%v, want %v", got, tc.want)
+			got := mediaProviderTextEvidence(&TextUsageEvidence{}, tc.err)
+			if (got != nil) != tc.want || got != nil && got.Unconfirmed != (tc.err != nil) {
+				t.Fatalf("unexpected evidence for %v: %+v", tc.err, got)
+			}
+		})
+	}
+}
+
+func TestSpeechUnconfirmedAttemptsKeepCountsWithoutProviderCharges(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+	}{
+		{name: "connection refused", err: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}},
+		{name: "timeout", err: context.DeadlineExceeded},
+		{name: "request timeout", status: http.StatusRequestTimeout},
+		{name: "unavailable", status: http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server, store, key := newMediaGatewayFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+				if tc.err != nil {
+					t.Error("transport failure reached the upstream")
+					return
+				}
+				w.WriteHeader(tc.status)
+			}, "audio")
+			store.AddProviderModel(ProviderModel{ProviderID: "media-provider", UpstreamModel: "vendor-media", Modality: "audio",
+				Metadata: map[string]string{textPriceKey: "3.5", textPriceQuantumKey: "10000", textPriceUnitKey: "character"}})
+			if tc.err != nil {
+				adapter := OpenAICompatibleAdapter{Client: &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+					return nil, tc.err
+				})}}
+				server.adapterRegistry.Register(ProviderOpenAICompatible, adapter, AdapterCapabilityMedia)
+			}
+			response := doJSON(t, server.Handler(), http.MethodPost, "/v1/audio/speech", map[string]any{
+				"model": "public-media", "input": strings.Repeat("a", 10000),
+			}, key)
+			if response.Code < 400 {
+				t.Fatalf("expected failed speech response, got %d", response.Code)
+			}
+			rows := store.ListUsageRecords()
+			if len(rows) != 1 || rows[0].ProviderCostUSD != 0 || rows[0].CostUSD != 0 {
+				t.Fatalf("expected a usage record without charges: %+v", rows)
+			}
+			var entry meteringEntry
+			if err := store.db.First(&entry, "id = ?", rows[0].RequestID+":shadow").Error; err != nil {
+				t.Fatal(err)
+			}
+			var settlement struct{ Attempts []meteringAttemptCharge }
+			if err := json.Unmarshal([]byte(entry.Payload), &settlement); err != nil || len(settlement.Attempts) != 1 {
+				t.Fatalf("expected one settled attempt: %v, %+v", err, settlement)
+			}
+			charge := settlement.Attempts[0].Charge
+			if e := charge.TextEvidence; e == nil || e.Quantity == nil || *e.Quantity != 10000 || charge.LegacyUSD != "" || charge.Charge != nil {
+				t.Fatalf("expected measured characters without a provider charge: %+v", charge)
+			}
+			at := rows[0].CreatedAt.UTC()
+			statement, err := store.BillingStatement(context.Background(), statementQuery{
+				Side: "provider", Timezone: "UTC", ProviderID: "media-provider",
+				From: at.AddDate(0, 0, -1).Format(time.DateOnly), To: at.AddDate(0, 0, 1).Format(time.DateOnly),
+			})
+			if err != nil || len(statement.Rows) != 1 {
+				t.Fatalf("expected one provider statement row: %v, %+v", err, statement.Rows)
+			}
+			if row := statement.Rows[0]; row.Status != "pending" || row.Reason != "possibly_sent" || row.Amount != nil || row.USD != nil || len(row.Lines) != 0 {
+				t.Fatalf("expected pending statement without an estimate: %+v", row)
 			}
 		})
 	}

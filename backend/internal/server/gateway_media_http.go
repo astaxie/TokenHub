@@ -160,15 +160,11 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 			textEvidence = captureTextEvidence(upstream.Fields, metric)
 			if snapshot := route.MeteringSnapshot; snapshot != nil && snapshot.LegacyModel != nil {
 				metric, _ = textPriceMetric(snapshot.LegacyModel.Metadata)
-				if evidence := captureTextEvidence(upstream.Fields, metric); evidence != nil {
-					providerEvidence = evidence
-				}
+				providerEvidence = captureTextEvidence(upstream.Fields, metric)
 			}
 		}
 		result, usage, err = s.invokeMediaRoute(ctx, routed.Call, prepared, endpoint, upstream)
-		if mediaProviderTextEvidenceBillable(err) {
-			usage.providerTextEvidence = providerEvidence
-		}
+		usage.providerTextEvidence = mediaProviderTextEvidence(providerEvidence, err)
 		result.BindingRoute = &prepared
 		if request.Task != nil {
 			usage = Usage{}
@@ -231,18 +227,17 @@ func (s *Server) handleAdmittedMedia(w http.ResponseWriter, r *http.Request, pro
 	_, _ = w.Write(result.Body)
 }
 
-// Only a successful invocation or an ambiguous outcome can represent text the
-// provider may have accepted. Local policy/client rejections and known egress
-// failures happen before a billable request reaches the upstream.
-func mediaProviderTextEvidenceBillable(err error) bool {
-	if err == nil {
-		return true
+func mediaProviderTextEvidence(evidence *TextUsageEvidence, err error) *TextUsageEvidence {
+	if evidence == nil || err == nil {
+		return evidence
 	}
 	switch providerErrorDisposition(err) {
 	case ProviderErrorOutcomeUnknown, ProviderErrorStreamCommitted:
-		return true
+		// A measured request is not evidence that the provider accepted it.
+		evidence.Unconfirmed = true
+		return evidence
 	default:
-		return false
+		return nil
 	}
 }
 
