@@ -1,5 +1,6 @@
 export const subscriptionTranslations = {
   en: {
+  "所选账号没有可用于测试的共同推理档位。": "The selected accounts have no common reasoning level available for this test.",
   "授权完成后，即使 localhost 页面显示无法访问，也请复制地址栏中的完整 callback URL 粘贴到这里。": "After authorization, copy the full callback URL from the browser address bar and paste it here, even if the localhost page cannot open.",
   "重新登录": "Sign in again",
   "重新登录：{name}": "Sign in again: {name}",
@@ -82,6 +83,7 @@ export const subscriptionTranslations = {
   "OAuth Client ID": "OAuth Client ID"
 },
   ja: {
+  "所选账号没有可用于测试的共同推理档位。": "選択したアカウントに共通してテストできる推論レベルがありません。",
   "授权完成后，即使 localhost 页面显示无法访问，也请复制地址栏中的完整 callback URL 粘贴到这里。": "認可後、localhost ページを開けない場合も、ブラウザーのアドレスバーから完全な callback URL をコピーしてここに貼り付けてください。",
   "重新登录": "再ログイン",
   "重新登录：{name}": "再ログイン：{name}",
@@ -164,6 +166,7 @@ export const subscriptionTranslations = {
   "OAuth Client ID": "OAuth クライアント ID"
 },
   ru: {
+  "所选账号没有可用于测试的共同推理档位。": "У выбранных аккаунтов нет общего уровня рассуждения для этого теста.",
   "客户端注册已完成。请再次点击“打开授权”并完成登录，以继续连接账号。": "Регистрация клиента завершена. Снова нажмите «Открыть авторизацию» и завершите вход, чтобы продолжить подключение аккаунта.",
   "本次授权未获同意。请重新打开授权，并在登录页同意所需权限。": "Эта авторизация не была одобрена. Откройте авторизацию снова и предоставьте необходимые разрешения на странице входа.",
   "Grok 授权缺少模型调用所需的 api:access 权限。请编辑此账号，重新授权并同意所需权限，然后保存账号。": "В авторизации Grok отсутствует разрешение api:access, необходимое для запросов к моделям. Отредактируйте этот аккаунт, повторно авторизуйте его с необходимым разрешением, затем сохраните аккаунт.",

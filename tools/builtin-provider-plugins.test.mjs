@@ -65,3 +65,18 @@ test("OpenAI Astra inventory stays synchronized with its built-in plugin", async
   assert.deepEqual(astra.reasoning_options[0].values, ["low", "medium", "high", "xhigh", "max"]);
   assert.deepEqual(astra.cost.tiers, [{ input: 20, output: 75, cache_read: 2, cache_write: 25, tier: { type: "context", size: 272000 } }]);
 });
+
+test("Astra 6.3 keeps the two Standard price bands as reference metadata", () => {
+  const model = catalog.providers.openai.models.find(entry => entry.id === "gpt-6.3-astra");
+  assert.equal(model.cost, undefined);
+  const standard = JSON.parse(model.metadata.reference_token_prices);
+  const [long] = JSON.parse(model.metadata.pricing_tiers);
+  assert.equal(long.prompt_tokens_gt, Number(model.metadata.context_price_threshold_tokens));
+  for (const [tokens, expected] of [
+    [272000, [8, 0.4, 40, 10, 20]],
+    [272001, [16, 0.8, 60, 20, 40]],
+  ]) {
+    const rates = tokens > long.prompt_tokens_gt ? long : standard;
+    assert.deepEqual([rates.input, rates.cache_read, rates.output, rates.cache_write_30m, rates.cache_write_12h], expected);
+  }
+});

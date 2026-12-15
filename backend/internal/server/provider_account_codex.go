@@ -17,8 +17,8 @@ const (
 	openAICodexBaseURL           = "https://chatgpt.com/backend-api/codex"
 	openAICodexResponsesURL      = openAICodexBaseURL + "/responses"
 	openAICodexModelsURL         = openAICodexBaseURL + "/models"
-	openAICodexVersion           = "0.159.3"
-	openAICodexUserAgent         = "codex_cli_rs/0.159.3 (Mac OS 15.0.0; arm64) xterm-256color"
+	openAICodexVersion           = "0.177.3"
+	openAICodexUserAgent         = "codex_cli_rs/" + openAICodexVersion + " (Mac OS 15.0.0; arm64) xterm-256color"
 	openAICodexDefaultProbeModel = "gpt-5.6-luna"
 	openAICodexMaxRequestRetries = 4
 	openAICodexStreamIdleTimeout = 5 * time.Minute
@@ -618,11 +618,70 @@ func codexResponseOutputText(response map[string]any) string {
 
 func (a CodexSubscriptionAdapter) DefaultProbeRequest() ProviderProbeRequest {
 	return ProviderProbeRequest{
-		Model:           openAICodexDefaultProbeModel,
-		ReasoningEffort: "medium",
-		Speed:           "standard",
-		Prompt:          "Reply with exactly one short sentence confirming that the Codex connection works.",
+		// Resolve both model and effort from the account at probe time.
+		Speed:  "standard",
+		Prompt: "Reply with exactly one short sentence confirming that the Codex connection works.",
 	}
+}
+
+// A probe sends one fixed effort. The account catalog can also advertise
+// modes that require a different request shape, such as persistent reasoning.
+var codexProbeReasoningEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+func codexProbeEffort(metadata map[string]string, requested string) string {
+	var levels []string
+	preferred := strings.TrimSpace(metadata["default_reasoning_level"])
+	if declared := strings.TrimSpace(metadata["supported_reasoning_levels"]); declared != "" {
+		levels = strings.Split(declared, ",")
+	} else if preferred != "" {
+		levels = []string{preferred}
+	}
+	// Only substitute a default when the caller omitted the effort.
+	candidates := []string{requested}
+	if requested == "" {
+		candidates = append([]string{"medium", preferred}, levels...)
+	}
+	for _, effort := range candidates {
+		if stringInList(effort, codexProbeReasoningEfforts) && (len(levels) == 0 || stringInList(effort, levels)) {
+			return effort
+		}
+	}
+	return ""
+}
+
+func codexProbeTarget(resource *ProviderResource, requestedModel, requestedEffort string) (string, string, error) {
+	models, cached := providerResourceModelSnapshot(resource)
+	if !cached {
+		models = []ProviderCatalogModel{{ID: firstNonEmpty(requestedModel, openAICodexDefaultProbeModel)}}
+	}
+	var fallback, fallbackEffort string
+	found := false
+	for _, model := range models {
+		if strings.TrimSpace(model.ID) == "" {
+			continue
+		}
+		if requestedModel != "" && normalizeModelLookupName(requestedModel) != normalizeModelLookupName(model.ID) {
+			continue
+		}
+		found = true
+		effort := codexProbeEffort(model.Metadata, requestedEffort)
+		if effort == "" {
+			continue
+		}
+		if requestedModel != "" || model.ID == openAICodexDefaultProbeModel {
+			return model.ID, effort, nil
+		}
+		if fallback == "" {
+			fallback, fallbackEffort = model.ID, effort
+		}
+	}
+	if fallback != "" {
+		return fallback, fallbackEffort, nil
+	}
+	if !found {
+		return "", "", NewHTTPError(http.StatusBadRequest, "codex_model_invalid", "Select a supported Codex model")
+	}
+	return "", "", NewHTTPError(http.StatusBadRequest, "codex_reasoning_effort_invalid", "Select a supported reasoning effort")
 }
 
 func (a CodexSubscriptionAdapter) Probe(ctx context.Context, provider Provider, resource ProviderResource, request ProviderProbeRequest) (ProviderProbeResult, error) {
@@ -631,23 +690,16 @@ func (a CodexSubscriptionAdapter) Probe(ctx context.Context, provider Provider, 
 	request.ReasoningEffort = strings.ToLower(strings.TrimSpace(request.ReasoningEffort))
 	request.Speed = strings.ToLower(strings.TrimSpace(request.Speed))
 	request.Prompt = strings.TrimSpace(request.Prompt)
-	if request.Model == "" {
-		request.Model = defaults.Model
-	}
-	if request.ReasoningEffort == "" {
-		request.ReasoningEffort = defaults.ReasoningEffort
-	}
 	if request.Speed == "" {
 		request.Speed = defaults.Speed
 	}
 	if request.Prompt == "" {
 		request.Prompt = defaults.Prompt
 	}
-	if models, _, cached := codexResourceCachedModels(&resource); cached && !codexModelInList(request.Model, models) {
-		return ProviderProbeResult{}, NewHTTPError(http.StatusBadRequest, "codex_model_invalid", "Select a supported Codex model")
-	}
-	if !stringInList(request.ReasoningEffort, []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}) {
-		return ProviderProbeResult{}, NewHTTPError(http.StatusBadRequest, "codex_reasoning_effort_invalid", "Select a supported reasoning effort")
+	var err error
+	request.Model, request.ReasoningEffort, err = codexProbeTarget(&resource, request.Model, request.ReasoningEffort)
+	if err != nil {
+		return ProviderProbeResult{}, err
 	}
 	if request.Speed != "standard" && request.Speed != "fast" {
 		return ProviderProbeResult{}, NewHTTPError(http.StatusBadRequest, "codex_speed_invalid", "Speed must be standard or fast")

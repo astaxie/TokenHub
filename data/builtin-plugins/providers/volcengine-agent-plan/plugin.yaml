@@ -27,7 +27,7 @@ capabilities:
       base_url: "https://ark.cn-beijing.volces.com/api/plan/v3"
       doc_url: "https://www.volcengine.com/docs/82379/1925114"
       categories: []
-      models_count: 15
+      models_count: 16
 permissions:
   network:
     allow: []

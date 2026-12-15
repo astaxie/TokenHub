@@ -10,6 +10,53 @@
   },
   "models": [
     {
+      "id": "glm-5-4-261123",
+      "name": "GLM-5.4",
+      "display_name": "GLM-5.4",
+      "family": "glm",
+      "category": "glm",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "last_updated": "2026-12-07",
+      "supported_parameters": [],
+      "endpoints": "chat/completions,responses,anthropic",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "endpoints": "chat/completions,responses,anthropic",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
+        "upstream_source": "https://console.volcengine.com/ark/region:cn-beijing/docs/model-list",
+        "availability_note": "Listed in the December 2026 Ark release announcement.",
+        "max_input_tokens": "1024000",
+        "max_output_tokens": "128000",
+        "max_thinking_tokens": "128000",
+        "upstream_reasoning_effort_options": "low,high,max",
+        "pricing_source": "https://console.volcengine.com/ark/region:cn-beijing/docs/model-pricing",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":8,\"cache_read\":2,\"output\":28}",
+        "pricing_note": "Ark on-demand CNY per million tokens. Cache storage is CNY 0.017 per million tokens per hour."
+      },
+      "limit": {
+        "context": 1024000,
+        "output": 128000
+      }
+    },
+    {
       "id": "doubao-seed-2-1-turbo-260628",
       "name": "Doubao Seed 2.1 Turbo",
       "display_name": "Doubao Seed 2.1 Turbo",
@@ -1268,10 +1315,11 @@
         "features": "context-cache",
         "lifecycle_status": "deprecated",
         "lifecycle_source": "https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh",
-        "catalog_reviewed_at": "2026-10-10",
-        "verified_at": "2026-10-10",
-        "replacement_model": "doubao-seed-2-1-pro-260915",
-        "shutdown_at": "2026-11-24T14:00:00+08:00"
+        "catalog_reviewed_at": "2026-12-07",
+        "verified_at": "2026-12-07",
+        "replacement_model": "doubao-seed-2-1-lite-260915",
+        "shutdown_at": "2027-01-22T14:00:00+08:00",
+        "lifecycle_note": "Applies to Ark inference. The real-time communications service has a separate lifecycle."
       }
     },
     {
@@ -1719,14 +1767,14 @@
         "source": "volcengine-docs",
         "canonical_id": "doubao-seedream-5-0",
         "detail_url": "https://console.volcengine.com/ark/region:ark+cn-beijing/model/detail?Id=doubao-seedream-5-0",
-        "section_titles": [
-          "图片生成能力"
-        ],
-        "capabilities": [
-          "图生图",
-          "文生图",
-          "生成组图"
-        ]
+        "section_titles": "图片生成能力",
+        "capabilities": "图生图,文生图,生成组图",
+        "verified_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-07",
+        "lifecycle_status": "retired",
+        "lifecycle_source": "https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh",
+        "shutdown_at": "2026-11-24T14:00:00+08:00",
+        "replacement_model": "doubao-seedream-5-0-pro-260628"
       }
     },
     {
