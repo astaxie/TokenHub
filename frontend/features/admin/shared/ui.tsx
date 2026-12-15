@@ -306,6 +306,7 @@ export function FieldInput({
         name={inputName}
         value={value}
         type={field.type === "number" ? "number" : field.type === "password" ? "password" : "text"}
+        step={field.step}
         onChange={(event) => { clearCustomValidity(event); onChange(event.target.value); }}
         onInvalid={handleRequiredFieldInvalid}
         placeholder={tx(field.placeholder)}
