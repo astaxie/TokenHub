@@ -529,6 +529,12 @@ func TestProjectMinuteLimitsApplyIndependentlyPerKeyUnderConcurrency(t *testing.
 }
 
 func TestAPIKeyRPMIsSharedAcrossCompatibleEndpoints(t *testing.T) {
+	// RPM state is bucketed by whole minutes, so a run that straddles a
+	// minute boundary would reset the counter mid-test. Wait out the boundary
+	// so the three requests land in one bucket.
+	if remaining := time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)); remaining < 2*time.Second {
+		time.Sleep(remaining + 50*time.Millisecond)
+	}
 	store, secret := newRateLimitedGateway(t, APIKey{RateLimitRPM: int64Pointer(2)})
 	store.AddModel(Model{Name: "rpm-embedding", Modality: "embedding", EmbeddingPriceUSDPer1M: 1, Status: StatusActive})
 	for _, route := range store.ListRoutes() {
