@@ -29,7 +29,7 @@ export function projectConfig(): ResourceConfig<Project> {
     fields: [
       { key: "name", label: "项目名称", required: true },
       { key: "team_id", label: "默认团队", type: "select", optionsFromData: teamSelectOptions, help: "默认团队继续承担成本、审批和责任归属；协作团队在同一个项目工作台中配置。" },
-      { key: "owner_user_id", label: "项目负责人", type: "select", optionsFromData: userSelectOptions, help: "负责人默认拥有该项目的 Key 管理权限。" },
+      { key: "owner_user_id", label: "项目负责人", type: "select", searchable: true, optionsFromData: userSelectOptions, help: "负责人默认拥有该项目的 Key 管理权限。" },
       { key: "cost_center", label: "成本中心", type: "select", optionsFromData: costCenterSelectOptions },
       { key: "model_access_mode", label: "模型访问模式", type: "select", options: ["inherit", "restricted"], required: true },
       { key: "allowed_models", label: "项目模型允许列表，逗号分隔", visible: (values) => values.model_access_mode === "restricted", help: "restricted 且留空时禁止项目访问任何模型；所有项目 Key 只能进一步收窄。" },
@@ -190,6 +190,7 @@ export function apiKeyConfig(): ResourceConfig<APIKey> {
         key: "owner_user_id",
         label: "归属用户",
         type: "select",
+        searchable: true,
         required: true,
         optionsFromData: apiKeyOwnerSelectOptions,
         help: "Key 的用量会计入该用户；平台管理员发放时请明确选择实际使用人。",

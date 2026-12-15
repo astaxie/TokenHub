@@ -1369,6 +1369,7 @@ export type FieldConfig = {
   required?: boolean;
   help?: string;
   readOnlyOnEdit?: boolean;
+  searchable?: boolean;
   multiSelectOnEdit?: boolean;
   createOnly?: boolean;
   emptyOptionsText?: string;
