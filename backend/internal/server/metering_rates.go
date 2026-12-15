@@ -30,6 +30,8 @@ type meteringPriceSnapshot struct {
 	ProviderReference   *modelPricingReference `json:"provider_reference,omitempty"`
 	Modality            string                 `json:"modality,omitempty"`
 	AudioPricePerSecond string                 `json:"audio_price_usd_per_second,omitempty"`
+	TextPrice           string                 `json:"text_price_usd,omitempty"`
+	TextPriceQuantum    string                 `json:"text_price_quantum,omitempty"`
 	SearchUnitPrice     string                 `json:"search_unit_price,omitempty"`
 	ExchangeRateVersion string                 `json:"exchange_rate_version,omitempty"`
 	ExchangeRate        string                 `json:"exchange_rate,omitempty"`

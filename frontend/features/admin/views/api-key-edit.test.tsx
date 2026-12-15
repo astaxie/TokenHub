@@ -84,6 +84,21 @@ describe("API key model access editing", () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ model_access_mode: "inherit", allowed_models: "" }));
   });
 
+  it("blocks saving an unassigned key and accepts the selected owner", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderEditor({ ...savedKey, owner_user_id: undefined, metadata: {} });
+    await user.type(screen.getByRole("textbox", { name: "Key 名称" }), " updated");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("请填写此字段");
+
+    const owner = screen.getByLabelText("归属用户");
+    await user.click(owner);
+    await user.keyboard("editor@example.test{Enter}");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ owner_user_id: admin.id }));
+  });
+
   it("shows model access but hides edit and rotation from an assigned user without management rights", () => {
     render(<EntityTable config={apiKeyConfig()} data={fixture()} items={[savedKey]} currentUser={{ ...admin, role: "user" }} onEdit={vi.fn()} onDelete={vi.fn()} onAction={vi.fn()} />);
     expect(screen.getByRole("cell", { name: "retired-model, current-model" })).toBeVisible();

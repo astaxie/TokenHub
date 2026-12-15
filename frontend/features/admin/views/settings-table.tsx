@@ -496,6 +496,7 @@ export function EditModal<T>({
     state.config.view === "identity-providers" ? identityProviderInitialFormValues(initial, !state.item, identityProviderTemplatesFromData(data)) : initial,
   );
   const [initialRouteValues] = useState(initial);
+  const [validationError, setValidationError] = useState("");
   const [confirmClose, setConfirmClose] = useState(false);
   const routeDirty = state.config.view === "routes" && Object.keys({ ...initialRouteValues, ...values }).some((key) => (initialRouteValues[key] ?? "") !== (values[key] ?? ""));
   function close() {
@@ -520,6 +521,20 @@ export function EditModal<T>({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const missingRequired = state.config.fields.find((field) =>
+      (!state.item || !field.createOnly) &&
+      field.required &&
+      (field.visible?.(values, data, currentUser) ?? true) &&
+      !(values[field.key] ?? "").trim()
+    );
+    if (missingRequired) {
+      setValidationError(tx("请填写此字段"));
+      const input = focus.ref.current?.querySelector<HTMLInputElement>(`#tokenhub-${missingRequired.key}`);
+      input?.focus();
+      input?.reportValidity();
+      return;
+    }
+    setValidationError("");
     onSave(values);
   }
 
@@ -567,6 +582,7 @@ export function EditModal<T>({
         </div>
         <div className="modal-body">
           {submitError ? <p className="inline-notice error" role="alert">{submitError}</p> : null}
+          {validationError ? <p className="inline-notice error" role="alert">{validationError}</p> : null}
           {state.config.fields.filter((field) => (!state.item || !field.createOnly) && (field.visible?.(values, data, currentUser) ?? true)).map((field) => state.config.view === "models" && field.key === "pricing_mode" ? <ModelPricingSource key={field.key} data={data} values={values} initialModel={state.item as Model} onChange={updates => setValues(current => ({ ...current, ...updates }))} /> : (
             <FieldInput
               key={field.key}
@@ -576,11 +592,14 @@ export function EditModal<T>({
               values={values}
               value={values[field.key] ?? ""}
               editing={Boolean(state.item)}
-              onChange={(value) => setValues((prev) => ({
-                ...prev,
-                [field.key]: value,
-                ...(state.config.view === "routes" && field.key === "provider_id" && prev.provider_id !== value ? { provider_model: "" } : {}),
-              }))}
+              onChange={(value) => {
+                setValidationError("");
+                setValues((prev) => ({
+                  ...prev,
+                  [field.key]: value,
+                  ...(state.config.view === "routes" && field.key === "provider_id" && prev.provider_id !== value ? { provider_model: "" } : {}),
+                }));
+              }}
             />
           ))}
           {state.config.view === "settings" && values.provider_egress_mode === "configured_proxy" ? (
