@@ -256,9 +256,11 @@ func registerBuiltinPluginActions(server *Server, actions builtinActionRegistrar
 		Capability: "probe.run",
 		Subject:    ProviderOpenAICodex,
 		Metadata: map[string]string{
-			"provider_resource_type": ProviderResourceOpenAISubscription,
-			"default_payload_json":   `{"model":"` + openAICodexDefaultProbeModel + `","reasoning_effort":"medium","speed":"standard","prompt":"Please respond with one short sentence confirming the Codex connection works."}`,
-			"probe_fields":           "model,reasoning_effort,speed,prompt",
+			"provider_resource_type":  ProviderResourceOpenAISubscription,
+			"default_payload_json":    `{"speed":"standard","prompt":"Please respond with one short sentence confirming the Codex connection works."}`,
+			"probe_fields":            "model,reasoning_effort,speed,prompt",
+			"probe_reasoning_efforts": strings.Join(codexProbeReasoningEfforts, ","),
+			"ui_default_model":        openAICodexDefaultProbeModel,
 		},
 		InputSchema: map[string]any{
 			"type":     "object",

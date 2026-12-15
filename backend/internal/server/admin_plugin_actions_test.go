@@ -311,6 +311,7 @@ func TestAdminPluginActionsListsBuiltInActions(t *testing.T) {
 		!strings.Contains(body, `"action_id":"openai_codex.oauth.start"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.oauth.exchange"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.probe.run"`) ||
+		!strings.Contains(body, `"probe_reasoning_efforts":"none,minimal,low,medium,high,xhigh,max"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.provider.probe.run"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.models.read"`) ||
 		!strings.Contains(body, `"action_id":"openai_codex.models.preview"`) ||
@@ -834,7 +835,11 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 		ResourceType: ProviderResourceOpenAISubscription,
 		Status:       StatusActive,
 		Healthy:      true,
-		Credentials:  &ProviderResourceCredentials{AccessToken: "plugin-provider-probe-secret", AccountID: "plugin-provider-probe-account"},
+		Options: map[string]string{
+			providerResourceSupportedModelsOption: `["gpt-6.3-astra"]`,
+			providerResourceModelCatalogOption:    `[{"id":"gpt-6.3-astra","metadata":{"supported_reasoning_levels":"low"}}]`,
+		},
+		Credentials: &ProviderResourceCredentials{AccessToken: "plugin-provider-probe-secret", AccountID: "plugin-provider-probe-account"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -844,7 +849,7 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 			t.Fatal(err)
 		}
-		if payload["model"] != openAICodexDefaultProbeModel {
+		if payload["model"] != "gpt-6.3-astra" || mapFromAny(payload["reasoning"])["effort"] != "low" {
 			t.Fatalf("unexpected provider probe payload: %#v", payload)
 		}
 		stream := strings.Join([]string{
@@ -879,6 +884,34 @@ func TestAdminPluginActionRunsOpenAICodexProviderProbe(t *testing.T) {
 	}
 	if events := store.ListAuditEvents(); len(events) == 0 || events[0].Action != "plugin.action.openai_codex.provider.probe.run" {
 		t.Fatalf("provider probe action audit events = %+v", events)
+	}
+
+	// The Provider list invokes the resource action with its registered defaults.
+	action, ok := server.pluginActions.Describe("tokenhub.provider.openai-codex", "openai_codex.probe.run")
+	if !ok {
+		t.Fatal("missing Codex resource probe action")
+	}
+	var defaults map[string]any
+	if err := json.Unmarshal([]byte(action.Metadata["default_payload_json"]), &defaults); err != nil {
+		t.Fatal(err)
+	}
+	defaults["resource_id"] = "rsrc_plugin_provider_probe"
+	defaults["provider_id"] = provider.ID
+	path := "/api/admin/plugins/" + action.PluginID + "/actions/" + action.ActionID
+	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body, `"reasoning_effort":"low"`) {
+		t.Fatalf("provider-list probe failed: %d %s", response.Code, response.Body)
+	}
+	defaults["model"] = openAICodexDefaultProbeModel
+	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body, "codex_model_invalid") {
+		t.Fatalf("explicit model was silently replaced: %d %s", response.Code, response.Body)
+	}
+	defaults["model"] = "gpt-6.3-astra"
+	defaults["reasoning_effort"] = "medium"
+	response = doJSON(t, server.Handler(), http.MethodPost, path, defaults, "plugin-action-admin")
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body, "codex_reasoning_effort_invalid") {
+		t.Fatalf("explicit effort was silently replaced: %d %s", response.Code, response.Body)
 	}
 }
 
