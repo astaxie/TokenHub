@@ -94,9 +94,36 @@ func TestPRProviderModelOverridePreservesPublicModalityOnRestart(t *testing.T) {
 	}
 }
 
+func TestSpeechCatalogImportAllowsImmediateAudioPublication(t *testing.T) {
+	if got := catalogModelType("chat", "tts-1"); got != "chat" {
+		t.Fatalf("explicit chat type overridden with %q", got)
+	}
+	for _, id := range []string{"tts-1", "speech-2.8-hd", "gpt-4o-mini-tts"} {
+		plugin, ok := (pluginProviderCatalogModel{ID: id}).providerCatalogModelWithCategories(nil)
+		if !ok {
+			t.Fatalf("plugin rejected %s", id)
+		}
+		for adapter, model := range map[string]ProviderCatalogModel{
+			"catalog": normalizeProviderCatalogModel(map[string]any{"id": id}),
+			"plugin":  plugin,
+		} {
+			store := NewMemoryStore()
+			upstream := store.AddProviderModel(providerModelFromCatalog("p", model))
+			server := &Server{store: store}
+			if _, compatible := server.audioRouteModelEndpoints("p", id); !compatible || upstream.Modality != "audio" {
+				t.Errorf("%s imported %s as %q, want immediately publishable audio", adapter, id, upstream.Modality)
+			}
+		}
+	}
+}
+
 func TestPRProviderModelSpeechSynthesisReconciliation(t *testing.T) {
 	store := NewMemoryStore()
 	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.8-hd", Modality: "chat"})
+	recognition := []string{"speech-to-text-1", "speech_recognition_v1", "speech-asr-v1"}
+	for _, id := range recognition {
+		store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: id, Modality: "chat"})
+	}
 	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.6-hd", Modality: ""})
 	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-4o-mini-tts", Modality: "audio"})
 	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-5.6-luna", Modality: "chat"})
@@ -116,6 +143,9 @@ func TestPRProviderModelSpeechSynthesisReconciliation(t *testing.T) {
 		"gpt-5.6-luna":         "chat",
 		"gpt-4o-audio-preview": "chat",
 		"tts-1":                "chat",
+	}
+	for _, id := range recognition {
+		want[id] = "chat"
 	}
 	for _, model := range store.ListProviderModels() {
 		if model.Modality != want[model.UpstreamModel] {

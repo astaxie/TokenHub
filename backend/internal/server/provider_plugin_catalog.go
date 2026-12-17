@@ -522,7 +522,7 @@ func (model pluginProviderCatalogModel) providerCatalogModelWithCategories(model
 		CanonicalName:             firstNonEmpty(strings.TrimSpace(model.CanonicalName), canonicalModelNameWithDefinitions(id, displayName, modelCategories)),
 		Category:                  category,
 		Family:                    family,
-		Type:                      firstNonEmpty(strings.TrimSpace(model.Type), "chat"),
+		Type:                      catalogModelType(model.Type, id),
 		ContextWindow:             model.ContextWindow,
 		MaxOutputTokens:           model.MaxOutputTokens,
 		InputPriceUSDPer1M:        model.InputPriceUSDPer1M,

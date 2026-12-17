@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -563,7 +564,7 @@ func normalizeProviderCatalogModelWithCategories(raw map[string]any, modelCatego
 	id := firstNonEmpty(catalogStringField(raw, "id"), catalogStringField(raw, "name"))
 	name := firstNonEmpty(catalogStringField(raw, "name"), id)
 	displayName := firstNonEmpty(catalogStringField(raw, "display_name"), name)
-	modelType := firstNonEmpty(catalogStringField(raw, "type"), "chat")
+	modelType := catalogModelType(catalogStringField(raw, "type"), id)
 	cost := catalogObjectField(raw, "cost")
 	limit := catalogObjectField(raw, "limit")
 	modalities := catalogObjectField(raw, "modalities")
@@ -1071,6 +1072,18 @@ func normalizeModelModality(value string) string {
 	}
 }
 
+func catalogModelType(declared, id string) string {
+	if declared = strings.TrimSpace(declared); declared != "" {
+		return declared
+	}
+	if isSpeechSynthesisModelName(id) {
+		return "audio"
+	}
+	return "chat"
+}
+
+var versionedSpeechModel = regexp.MustCompile(`^speech[-_][0-9]+(\.[0-9]+)*[-_](hd|turbo)($|[-_ /])`)
+
 // Speech synthesis models are commonly named by capability rather than by
 // modality: vendors publish "speech-2.8-hd", "tts-1", or "gpt-4o-mini-tts"
 // without the word "audio". Treat those prefixes and markers as audio so an
@@ -1081,12 +1094,8 @@ func isSpeechSynthesisModelName(value string) bool {
 	if value == "" {
 		return false
 	}
-	switch {
-	case strings.HasPrefix(value, "speech-"),
-		strings.HasPrefix(value, "speech_"),
-		strings.HasPrefix(value, "tts-"),
-		strings.HasPrefix(value, "tts_"),
-		strings.HasPrefix(value, "tts."):
+	// Only infer versioned speech models. Recognition models also use the speech prefix.
+	if versionedSpeechModel.MatchString(value) {
 		return true
 	}
 	for _, segment := range strings.FieldsFunc(value, func(r rune) bool { return r == '-' || r == '_' || r == '.' || r == '/' || r == ' ' }) {
