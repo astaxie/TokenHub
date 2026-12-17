@@ -720,7 +720,7 @@ func (s *GormStore) ValidateAPIKey(rawSecret string, clientIP string) (Project, 
 		if err := tx.First(&project, "id = ?", key.ProjectID).Error; err != nil || project.Status != StatusActive {
 			return ErrAPIKeyDisabled
 		}
-		return nil
+		return requireActiveAPIKeyOwner(tx, key)
 	})
 	if err != nil {
 		return Project{}, APIKey{}, err
@@ -747,4 +747,23 @@ func (s *GormStore) ValidateAPIKey(rawSecret string, clientIP string) (Project, 
 		log.Printf("[tokenhub] failed to record api key last_used_at key=%s: %v", key.ID, err)
 	}
 	return project, publicKey(key), nil
+}
+
+func requireActiveAPIKeyOwner(tx *gorm.DB, key APIKey) error {
+	ownerUserID := strings.TrimSpace(key.OwnerUserID)
+	if ownerUserID == "" {
+		return nil
+	}
+	var owner AdminUser
+	err := tx.Select("status").Take(&owner, "id = ?", ownerUserID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrAPIKeyDisabled
+	}
+	if err != nil {
+		return err
+	}
+	if owner.Status != "" && owner.Status != StatusActive {
+		return ErrAPIKeyDisabled
+	}
+	return nil
 }

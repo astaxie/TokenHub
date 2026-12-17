@@ -157,6 +157,9 @@ func TestMetricsAndAuditRecordUserRateLimitScopeWithoutIdentityLabels(t *testing
 	store, server, secret := newMetricsTestServer(t, false)
 	key := store.ListAPIKeys()[0]
 	const userID = "usr_metrics_quota"
+	if _, err := store.CreateAdminUser(AdminUser{ID: userID, Username: userID, Email: userID + "@example.test", Role: "user", Status: StatusActive}, "MetricsQuotaPass123!"); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.db.Model(&APIKey{}).Where("id = ?", key.ID).Update("owner_user_id", userID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +193,9 @@ func TestMetricsRecordUserDailyQuotaScope(t *testing.T) {
 	store, server, secret := newMetricsTestServer(t, false)
 	key := store.ListAPIKeys()[0]
 	const userID = "usr_metrics_daily_quota"
+	if _, err := store.CreateAdminUser(AdminUser{ID: userID, Username: userID, Email: userID + "@example.test", Role: "user", Status: StatusActive}, "MetricsQuotaPass123!"); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.db.Model(&APIKey{}).Where("id = ?", key.ID).Update("owner_user_id", userID).Error; err != nil {
 		t.Fatal(err)
 	}
