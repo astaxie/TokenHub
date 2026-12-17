@@ -199,6 +199,12 @@ TokenHub grows through product feedback, gateway integrations, documentation, te
   </tr>
   <tr>
     <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/misswell">
+        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
+        <br /><sub><b>misswell</b></sub>
+      </a>
+    </td>
+    <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/excniesNIED">
         <img src="https://avatars.githubusercontent.com/u/61446002?v=4" width="80px" alt="excniesNIED" />
         <br /><sub><b>excniesNIED</b></sub>
@@ -214,12 +220,6 @@ TokenHub grows through product feedback, gateway integrations, documentation, te
       <a href="https://github.com/samz406">
         <img src="https://avatars.githubusercontent.com/u/3055810?v=4" width="80px" alt="samz406" />
         <br /><sub><b>samz406</b></sub>
-      </a>
-    </td>
-    <td align="center" valign="top" width="12.5%">
-      <a href="https://github.com/misswell">
-        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
-        <br /><sub><b>misswell</b></sub>
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
