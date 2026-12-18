@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { type Model } from "../core/types";
 import { emptyData } from "../domain/catalog";
-import { type AppLanguage, setActiveLanguage } from "../i18n/runtime";
+import { type AppLanguage, setActiveLanguage, tx } from "../i18n/runtime";
+import { modelPayload } from "../resources/payloads";
 import { modelConfig } from "../resources/provider-model-config";
 import { ModelCreateModal } from "./model-create-modal";
 import { ModelDirectoryView } from "./model-directory";
@@ -35,10 +36,10 @@ function fixture() {
   return data;
 }
 
-function CreateHarness({ selected = template, submitError = "", save = vi.fn() }: { selected?: Model; submitError?: string; save?: (values: Record<string, string>) => void }) {
+function CreateHarness({ selected = template, templates = [selected], submitError = "", save = vi.fn() }: { selected?: Model; templates?: Model[]; submitError?: string; save?: (values: Record<string, string>) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const data = fixture();
-  data.models = [selected];
+  data.models = templates;
   return <ModelCreateModal config={modelConfig()} data={data} values={values} setValues={setValues} loading={false} onClose={vi.fn()} onSave={save} submitError={submitError} />;
 }
 
@@ -50,6 +51,71 @@ async function selectTemplate() {
 }
 
 describe("Model creation progressive disclosure", () => {
+  it("submits model metadata entered in the create wizard", async () => {
+    const save = vi.fn();
+    render(<CreateHarness save={save} />);
+    const user = await selectTemplate();
+    await user.click(screen.getByRole("button", { name: "高级模型设置" }));
+    await user.type(screen.getByLabelText("模型描述"), "General-purpose chat");
+    await user.type(screen.getByLabelText(/^思考强度档位，逗号分隔/), "low,high");
+    await user.type(screen.getByLabelText(/^默认思考强度/), "high");
+    await user.click(screen.getByRole("checkbox", { name: "Test Provider / upstream-model" }));
+    await user.click(screen.getByRole("button", { name: "创建对外模型" }));
+    expect(save).toHaveBeenCalledOnce();
+    expect(modelPayload(save.mock.calls[0][0]).metadata).toMatchObject({
+      description: "General-purpose chat",
+      reasoning_effort_options: "low,high",
+      reasoning_effort_default: "high",
+    });
+  });
+
+  it("keeps a default effort entered before the options field is touched", async () => {
+    const save = vi.fn();
+    render(<CreateHarness save={save} />);
+    const user = await selectTemplate();
+    await user.click(screen.getByRole("button", { name: "高级模型设置" }));
+    await user.type(screen.getByLabelText(/^默认思考强度/), "high");
+    await user.click(screen.getByRole("checkbox", { name: "Test Provider / upstream-model" }));
+    await user.click(screen.getByRole("button", { name: "创建对外模型" }));
+    expect(save).toHaveBeenCalledOnce();
+    expect(modelPayload(save.mock.calls[0][0]).metadata).toMatchObject({ reasoning_effort_default: "high" });
+  });
+
+  it("clears chat reasoning metadata when a different template is selected", async () => {
+    const save = vi.fn();
+    const embedding = { ...template, id: "embedding-template", name: "embedding-template", modality: "embedding", capabilities: ["embedding"] };
+    render(<CreateHarness templates={[template, embedding]} save={save} />);
+    const user = await selectTemplate();
+    await user.click(screen.getByRole("button", { name: "高级模型设置" }));
+    await user.type(screen.getByLabelText("模型描述"), "chat only");
+    await user.type(screen.getByLabelText(/^思考强度档位，逗号分隔/), "low,high");
+    await user.type(screen.getByLabelText(/^默认思考强度/), "high");
+    await user.click(screen.getByRole("button", { name: "重新选择" }));
+    await user.click(screen.getByRole("button", { name: /embedding-template/ }));
+    await user.click(screen.getByRole("button", { name: "下一步：选择 Provider 模型" }));
+    await user.click(screen.getByRole("checkbox", { name: "Test Provider / upstream-model" }));
+    await user.click(screen.getByRole("button", { name: "创建对外模型" }));
+    expect(save).toHaveBeenCalledOnce();
+    const metadata = modelPayload(save.mock.calls[0][0]).metadata as Record<string, string>;
+    expect(metadata.description).toBeUndefined();
+    expect(metadata.reasoning_effort_options).toBeUndefined();
+    expect(metadata.reasoning_effort_default).toBeUndefined();
+  });
+
+  it.each(["en", "ja", "ru"] as const)("localizes the editable metadata in %s", (language) => {
+    setActiveLanguage(language);
+    try {
+      const keys = ["description", "reasoning_effort_options", "reasoning_effort_default"];
+      const fields = modelConfig().fields.filter((field) => keys.includes(field.key));
+      expect(fields).toHaveLength(3);
+      const copy = fields.flatMap((field) => [field.label, field.help, field.key === "description" ? field.placeholder : undefined]).filter((value): value is string => Boolean(value));
+      expect(copy).toHaveLength(6);
+      for (const value of copy) expect(tx(value)).not.toBe(value);
+    } finally {
+      setActiveLanguage("zh-CN");
+    }
+  });
+
   it("keeps model identity, routes and prices visible while preserving folded template values", async () => {
     const save = vi.fn();
     render(<CreateHarness save={save} />);

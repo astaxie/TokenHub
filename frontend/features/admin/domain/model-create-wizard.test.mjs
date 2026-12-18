@@ -75,6 +75,9 @@ test("a reference template pre-fills the external model contract", () => {
     supported_parameters: "temperature",
     input_modalities: "text",
     output_modalities: "",
+    description: "",
+    reasoning_effort_options: "",
+    reasoning_effort_default: "",
     initial_provider_models: "",
     status: "active",
   });
@@ -100,4 +103,17 @@ test("unverified reference prices require explicit client pricing", () => {
   const values = externalModelTemplateValues({ name: "regional-model", family: "test", modality: "chat", input_price_usd_per_1m: 0, output_price_usd_per_1m: 0, metadata: { pricing_status: "unverified" } });
   assert.equal(values.input_price_usd_per_1m, "");
   assert.equal(values.output_price_usd_per_1m, "");
+});
+
+test("switching templates clears chat-only reasoning metadata", () => {
+  const chat = externalModelTemplateValues({
+    name: "chat", family: "chat", modality: "chat",
+    metadata: { description: "chat model", reasoning_effort_options: "low,high", reasoning_effort_default: "high" },
+  });
+  const embedding = externalModelTemplateValues({ name: "embedding", family: "embedding", modality: "embedding" });
+  assert.equal(chat.description, "chat model");
+  assert.equal(chat.reasoning_effort_options, "low,high");
+  assert.equal(embedding.description, "");
+  assert.equal(embedding.reasoning_effort_options, "");
+  assert.equal(embedding.reasoning_effort_default, "");
 });
