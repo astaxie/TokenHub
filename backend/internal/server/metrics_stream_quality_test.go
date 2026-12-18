@@ -19,11 +19,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
-// An upstream that answers a stream request with an empty 200 body is a
-// confirmed empty success: the handler commits the response and TTFB is
-// synthesized from the commit time — the moment the client finally saw the
-// 200 — so the metric still records the latency the client experienced.
-func TestMetricsEmptyBodySuccessRecordsSynthesizedTimeToFirstByte(t *testing.T) {
+// An upstream that answers a stream request with an empty 200 body delivered
+// nothing, so the gateway rejects it before commit and records no first byte.
+func TestMetricsEmptyBodyIsRejectedWithoutTimeToFirstByte(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/event-stream")
 		// No bytes follow: the stream ends as an empty-body 200.
@@ -36,20 +34,13 @@ func TestMetricsEmptyBodySuccessRecordsSynthesizedTimeToFirstByte(t *testing.T) 
 		"messages": []map[string]any{{"role": "user", "content": "hi"}},
 		"stream":   true,
 	}, secret)
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected the committed 200, got %d: %s", resp.Code, resp.Body.String())
+	if resp.Code != http.StatusBadGateway {
+		t.Fatalf("expected an empty stream to be rejected, got %d: %s", resp.Code, resp.Body.String())
 	}
 
 	body := scrapeMetrics(t, server.Handler())
-	count := findMetricLine(body, "tokenhub_gateway_time_to_first_byte_seconds_count", `provider_type="openai_compatible"`)
-	if count == "" {
-		t.Fatalf("missing TTFB count for an empty-body success:\n%s", body)
-	}
-	if got := metricLineValue(t, count); got != 1 {
-		t.Fatalf("expected TTFB observed once for an empty-body success, got %v", got)
-	}
-	if strings.Contains(body, "tokenhub_gateway_stream_interruptions_total{") {
-		t.Fatalf("an empty-body success must not count as an interruption:\n%s", body)
+	if count := findMetricLine(body, "tokenhub_gateway_time_to_first_byte_seconds_count", `provider_type="openai_compatible"`); count != "" && metricLineValue(t, count) != 0 {
+		t.Fatalf("a rejected empty stream must not record a first byte:\n%s", body)
 	}
 }
 
@@ -812,10 +803,9 @@ func TestMetricsCodexEmptyBodyFailureIsNotAnInterruption(t *testing.T) {
 		"input":  "hi",
 		"stream": true,
 	}, secret)
-	// ensureStarted committed the 200 before the body was read, so the client
-	// sees the committed response even though the gateway recorded a 502.
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected the committed 200, got %d: %s", resp.Code, resp.Body)
+	// No event reached the client before the incomplete stream failed.
+	if resp.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d: %s", resp.Code, resp.Body)
 	}
 
 	body := scrapeMetrics(t, server.Handler())
