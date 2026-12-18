@@ -10,7 +10,7 @@ import { clearCustomValidity, countRatioWithUnit, countWithUnit, handleRequiredF
 import { adminFetch, isAuthExpiredError, readAdminError } from "../resources/payloads";
 import { providerTypeManagedHeaders, providerTypeSupportsCustomHeaders, type ProviderTypeOption } from "../shared/ui";
 import { ProviderCustomHeaders } from "./provider-custom-headers";
-import { ProviderAuthModeField } from "./provider-editor-sections";
+import { ProviderAuthModeField, ProviderUpstreamProtocolField } from "./provider-editor-sections";
 
 type ProviderConnectionTestState = {
   status: "idle" | "testing" | "success" | "error";
@@ -172,6 +172,11 @@ export function ProviderAPIQuickConnect({
     onUpdate(key, value);
   }
 
+  function updateConnectionType(nextType: string) {
+    updateConnectionValue("type", nextType);
+    if (nextType !== values.type) onUpdate("upstream_protocol", "");
+  }
+
   async function testConnection() {
     const headerError = providerHeaderFormError(values.custom_headers, providerTypeManagedHeaders(connectionProviderTypeOptions, values.type));
     if (headerError) { setConnectionTest({ status: "error", message: tx(headerError) }); return; }
@@ -243,7 +248,7 @@ export function ProviderAPIQuickConnect({
               </label>
               <label className="field">
                 <span>{tx("渠道商类型")}</span>
-                <select value={values.type ?? ""} onChange={(event) => updateConnectionValue("type", event.target.value)} required>
+                <select value={values.type ?? ""} onChange={(event) => updateConnectionType(event.target.value)} required>
                   {connectionProviderTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
@@ -361,11 +366,12 @@ export function ProviderAPIQuickConnect({
             ) : null}
             {!custom ? <label className="field">
               <span>{tx("渠道商类型")}</span>
-              <select value={values.type ?? ""} onChange={(event) => updateConnectionValue("type", event.target.value)} required>
+              <select value={values.type ?? ""} onChange={(event) => updateConnectionType(event.target.value)} required>
                 {connectionProviderTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label> : null}
             <ProviderAuthModeField values={values} onUpdate={updateConnectionValue} providerTypeOptions={connectionProviderTypeOptions} />
+            <ProviderUpstreamProtocolField values={values} onUpdate={updateConnectionValue} />
             <label className="field">
               <span>{tx("优先级")}</span>
               <input value={values.priority ?? "10"} type="number" onChange={(event) => onUpdate("priority", event.target.value)} />

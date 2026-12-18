@@ -25,6 +25,9 @@ func (s *Server) executeRoutedResponsesContext(ctx context.Context, incoming htt
 		if resp, usage, handled, err := s.runGatewayProviderCallHooks(ctx, routed.Call, route, upstreamReq, providerRouteProtocolResponses); err != nil || handled {
 			return resp, usage, err
 		}
+		if routeUsesTranslatedResponses(route) {
+			return s.executeResponsesThroughChat(ctx, route, upstreamReq)
+		}
 		resp, usage, err := s.invokeResponsesAdapter(ctx, route, upstreamReq, incoming)
 		if providerResourceModelUnsupportedError(err) {
 			s.removeProviderResourceModel(ctx, route)

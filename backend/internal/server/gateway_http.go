@@ -345,29 +345,16 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	routed.Routes = s.routesWithAdapterCapabilityOrProviderCall(routed.Call, routed.Routes, AdapterCapabilityResponses, providerRouteProtocolResponses)
+	routed.Routes = s.responsesGatewayRoutes(routed.Call, routed.Routes, req.Stream, providerRouteProtocolResponses)
 	if len(routed.Routes) == 0 {
-		err := NewHTTPError(
-			http.StatusNotImplemented,
-			"provider_capability_not_supported",
-			"Responses are not supported",
-		)
+		message := "Responses are not supported"
+		if req.Stream {
+			message = "Streaming responses are not supported"
+		}
+		err := NewHTTPError(http.StatusNotImplemented, "provider_capability_not_supported", message)
 		s.finishFailedRoutedCall(r, routed, nil, Usage{}, err, auditPayload)
 		writeError(w, r, err)
 		return
-	}
-	if req.Stream {
-		routed.Routes = s.routesWithAdapterCapabilityOrProviderCall(routed.Call, routed.Routes, AdapterCapabilityResponseStream, providerRouteProtocolResponses)
-		if len(routed.Routes) == 0 {
-			err := NewHTTPError(
-				http.StatusNotImplemented,
-				"provider_capability_not_supported",
-				"Streaming responses are not supported",
-			)
-			s.finishFailedRoutedCall(r, routed, nil, Usage{}, err, auditPayload)
-			writeError(w, r, err)
-			return
-		}
 	}
 	var affinity *RequestAffinity
 	sessionAffinityApplied := false

@@ -950,7 +950,13 @@ type ChatMessage struct {
 	ReasoningContent         string `json:"reasoning_content,omitempty"`
 	ReasoningSignature       string `json:"reasoning_signature,omitempty"`
 	RedactedReasoningContent string `json:"redacted_reasoning_content,omitempty"`
-	raw                      map[string]json.RawMessage
+
+	// HostedToolCalls carries server-side tool calls (for example Responses
+	// web_search_call items) through the internal Chat translation layer. It is
+	// never part of the OpenAI Chat wire format and is therefore omitted on JSON
+	// marshaling.
+	HostedToolCalls []map[string]any `json:"-"`
+	raw             map[string]json.RawMessage
 }
 
 type ChatCompletionRequest struct {
@@ -984,6 +990,13 @@ type ChatCompletionRequest struct {
 	PromptCacheKey any `json:"prompt_cache_key,omitempty"`
 	User           any `json:"user,omitempty"`
 	raw            map[string]json.RawMessage
+	// promptCaching requests explicit provider cache breakpoints for requests
+	// translated from a protocol that only carries an implicit cache hint.
+	promptCaching bool
+	// hostedTools carries provider-hosted Responses declarations such as
+	// web_search. It stays out of the OpenAI Chat JSON body and is consumed by
+	// adapters that have a native equivalent.
+	hostedTools []map[string]any
 }
 
 // UnmarshalJSON keeps provider-specific message fields so compatible upstreams
@@ -999,6 +1012,13 @@ func (m *ChatMessage) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*m = ChatMessage(decoded)
+	if encoded, exists := raw[chatHostedToolCallsField]; exists {
+		var hosted []map[string]any
+		if json.Unmarshal(encoded, &hosted) == nil {
+			m.HostedToolCalls = hosted
+		}
+		delete(raw, chatHostedToolCallsField)
+	}
 	m.raw = raw
 	return nil
 }
@@ -1009,6 +1029,7 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 		return json.Marshal(messageAlias(m))
 	}
 	raw := cloneRawJSON(m.raw, 8)
+	delete(raw, chatHostedToolCallsField)
 	setOrDeleteRawJSONField(raw, "role", m.Role, m.Role != "")
 	setOrDeleteRawJSONField(raw, "content", m.Content, m.Content != nil)
 	setOrDeleteRawJSONField(raw, "name", m.Name, m.Name != "")

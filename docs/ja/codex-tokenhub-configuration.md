@@ -131,7 +131,7 @@ Invoke-WebRequest `
   -Body $tokenHubRequestBody
 ```
 
-TokenHub が `provider_capability_not_supported` を返す場合、管理者がモデルルートまたはプロバイダーリソース種別を修正する必要があります。
+TokenHub が `provider_capability_not_supported` を返す場合、管理者は Provider と上流のワイヤープロトコルを一致させる必要があります。Chat のみを提供する自己ホスト上流では、Provider の **詳細** 設定で **OpenAI Chat Completions** を選択します。ネイティブの Anthropic および Gemini Provider は自動的に変換されます。Base URL の `/v1` や `/anthropic` はプロトコルを選択しません。Codex の名前空間ツールは自動的にフラット化され、出力で復元されます。変換ルートでは、外部アクセスが許可されている場合（`external_web_access` が `false` でない場合）、ホスト型の `web_search` が Anthropic のサーバー側 Web 検索または Gemini の Google Search にマッピングされ、検索呼び出しと結果は後続ターン用に Responses の `web_search_call` 項目として復元されます。互換な上流実装がないその他のホスト型ツールは省略されます。Anthropic Messages への変換時には `cache_control` ブレークポイントを追加し、Codex のキャッシュヒントで上流のプロンプトキャッシュを利用できるようにします。
 
 DeepSeek 公式 Provider では、Responses と Codex の能力はモデル単位で、`deepseek-v4-flash` と `deepseek-v4-pro` の両方で利用できます。両モデルはサーバー側の `web_search`、Codex の `apply_patch` カスタムツール、0～20 の `top_logprobs` をサポートしますが、画像やファイルの入力には対応していません。DeepSeek の Responses API はステートレスであるため、クライアントは `previous_response_id` や `conversation` に依存せず、各ターンの `input` に会話履歴全体を渡す必要があります。DeepSeek のコンテキストキャッシュは自動管理です。`TOKENHUB_CACHE_AFFINITY_ENABLED=true` を有効にすると、TokenHub は `session-id`、`client_metadata.session_id`、`prompt_cache_key` などの安定した Codex セッションヒントを使い、連続する Responses リクエストを同じ上流アカウントへ固定します。このキーはゲートウェイルーティング専用であり、TokenHub 内に別のレスポンスキャッシュを作成するものではありません。
 
@@ -336,7 +336,7 @@ Codex を完全に再起動し、ローカルタスクを作成してモデル�
 | HTTP 404 | Base URL またはモデル ID が不正 | `/v1` を確認し、`GET /v1/models` を再実行 |
 | HTTP 429 / `quota_exceeded` | リクエスト数、トークン数、コスト、同時実行数、プロバイダーの制限 | 制限の回復を待つか、ポリシーを調整 |
 | HTTP 503 / `provider_unavailable` | 正常なルートが存在しない | ルート、プロバイダー、アカウントリソースの状態を確認 |
-| HTTP 501 / `provider_capability_not_supported` | ルートが Responses または Responses ストリーミングに非対応 | モデルルートまたはプロバイダーリソースを変更 |
+| HTTP 501 / `provider_capability_not_supported` | ルートが Responses または Responses ストリーミングに非対応 | Provider の **上流プロトコル** を上流サービスに合わせるか、モデルルートを変更 |
 
 Key の値を表示せず、設定済みかどうかだけを確認するには次を実行します。
 
