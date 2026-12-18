@@ -67,9 +67,11 @@ type chatSSEStreamDecoder struct {
 
 	finishReason  string
 	sawFinish     bool
+	sawDone       bool
 	closedContent bool
 	usage         Usage
 	textSeen      bool
+	refusalSeen   bool
 	hasContent    bool
 	reasoningSeen bool
 	reasoningDone bool
@@ -81,6 +83,7 @@ type chatSSEStreamDecoder struct {
 
 func (d *chatSSEStreamDecoder) consume(event serverSentEvent) error {
 	if strings.TrimSpace(event.Data) == "[DONE]" {
+		d.sawDone = true
 		return nil
 	}
 	payload, err := decodeSSEData(event)
@@ -159,6 +162,7 @@ func (d *chatSSEStreamDecoder) consumeDelta(delta map[string]any) error {
 		// fragment starts a new logical item in the sink.
 		d.closedContent = false
 		d.textSeen = false
+		d.refusalSeen = false
 		d.reasoningSeen = false
 		d.reasoningDone = false
 	}
@@ -224,6 +228,23 @@ func (d *chatSSEStreamDecoder) consumeDelta(delta map[string]any) error {
 		d.hasContent = true
 		if err := d.sink.TextDelta(text); err != nil {
 			return err
+		}
+	}
+	if refusal := mapStringValue(delta, "refusal"); refusal != "" {
+		if err := d.flushReasoningDone(); err != nil {
+			return err
+		}
+		d.hasContent = true
+		if sink, ok := d.sink.(codexRefusalStreamSink); ok {
+			d.refusalSeen = true
+			if err := sink.RefusalDelta(refusal); err != nil {
+				return err
+			}
+		} else {
+			d.textSeen = true
+			if err := d.sink.TextDelta(refusal); err != nil {
+				return err
+			}
 		}
 	}
 	rawToolCalls, _ := anySlice(delta["tool_calls"])
@@ -298,8 +319,10 @@ func (d *chatSSEStreamDecoder) consumeToolCall(call map[string]any) error {
 	if arguments != "" {
 		state.arguments.WriteString(arguments)
 	}
-	if err := d.maybeStartTool(state); err != nil {
-		return err
+	if state.name != "" && (arguments != "" || state.arguments.Len() > 0) {
+		if err := d.maybeStartTool(state); err != nil {
+			return err
+		}
 	}
 	if err := d.emitToolSignature(state); err != nil {
 		return err
@@ -375,6 +398,16 @@ func (d *chatSSEStreamDecoder) closeContent() error {
 		}
 		d.textSeen = false
 	}
+	if d.refusalSeen {
+		if sink, ok := d.sink.(codexRefusalStreamSink); ok {
+			if err := sink.RefusalDone(); err != nil {
+				return err
+			}
+		} else if err := d.sink.TextDone(); err != nil {
+			return err
+		}
+		d.refusalSeen = false
+	}
 	indexes := make([]int, 0, len(d.tools))
 	for index := range d.tools {
 		indexes = append(indexes, index)
@@ -432,20 +465,24 @@ func (d *chatSSEStreamDecoder) Finalize(adapterUsage Usage) (Usage, error) {
 	if d.aborted {
 		return d.usage, NewHTTPError(http.StatusBadGateway, "provider_stream_error", "upstream Chat stream was aborted")
 	}
-	if err := d.closeContent(); err != nil {
-		d.sink.Abort()
-		return d.usage, err
-	}
 	if !d.sawChunk {
 		d.sink.Abort()
 		return d.usage, invalidProviderResponseError("upstream Chat stream closed before sending any content")
 	}
+	if !d.sawFinish && !d.sawDone {
+		d.sink.Abort()
+		return d.usage, NewHTTPError(http.StatusBadGateway, "provider_stream_error", "upstream Chat stream ended before a finish reason or [DONE]")
+	}
 	if !d.sawFinish {
 		if !d.hasContent {
 			d.sink.Abort()
-			return d.usage, invalidProviderResponseError("upstream Chat stream closed before sending a finish reason")
+			return d.usage, invalidProviderResponseError("upstream Chat stream closed before sending a finish reason or content")
 		}
 		d.finishReason = "stop"
+	}
+	if err := d.closeContent(); err != nil {
+		d.sink.Abort()
+		return d.usage, err
 	}
 	usage := mergeStreamUsage(adapterUsage, d.usage)
 	response := map[string]any{
@@ -521,6 +558,7 @@ type responsesSSEStreamSink struct {
 
 	reasoning         *responsesStreamState
 	text              *responsesStreamState
+	refusal           *responsesStreamState
 	tools             map[string]*responsesToolStreamState
 	toolOrder         []string
 	pendingSignatures map[string]string
@@ -576,6 +614,9 @@ func (s *responsesSSEStreamSink) TextDelta(delta string) error {
 		return err
 	}
 	if err := s.closeReasoning(); err != nil {
+		return err
+	}
+	if err := s.closeRefusal(); err != nil {
 		return err
 	}
 	if s.text == nil || s.text.done || !s.text.open {
@@ -667,6 +708,102 @@ func (s *responsesSSEStreamSink) TextDone() error {
 	})
 }
 
+func (s *responsesSSEStreamSink) RefusalDelta(delta string) error {
+	if delta == "" {
+		return nil
+	}
+	if err := s.Start(nil); err != nil {
+		return err
+	}
+	if err := s.closeReasoning(); err != nil {
+		return err
+	}
+	if err := s.closeText(); err != nil {
+		return err
+	}
+	if s.refusal == nil || s.refusal.done || !s.refusal.open {
+		state := &responsesStreamState{
+			index: s.allocateIndex(),
+			id:    NewID("msg"),
+			open:  true,
+		}
+		s.refusal = state
+		s.order = append(s.order, state.index)
+		if err := s.emit("response.output_item.added", map[string]any{
+			"output_index": state.index,
+			"item": map[string]any{
+				"id":      state.id,
+				"type":    "message",
+				"status":  "in_progress",
+				"role":    "assistant",
+				"content": []any{},
+			},
+		}); err != nil {
+			return err
+		}
+		if err := s.emit("response.content_part.added", map[string]any{
+			"item_id":       state.id,
+			"output_index":  state.index,
+			"content_index": 0,
+			"part": map[string]any{
+				"type":    "refusal",
+				"refusal": "",
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	s.refusal.text.WriteString(delta)
+	return s.emit("response.refusal.delta", map[string]any{
+		"item_id":       s.refusal.id,
+		"output_index":  s.refusal.index,
+		"content_index": 0,
+		"delta":         delta,
+	})
+}
+
+func (s *responsesSSEStreamSink) RefusalDone() error {
+	if s.refusal == nil || s.refusal.done {
+		return nil
+	}
+	state := s.refusal
+	state.done = true
+	state.open = false
+	refusal := state.text.String()
+	if err := s.emit("response.refusal.done", map[string]any{
+		"item_id":       state.id,
+		"output_index":  state.index,
+		"content_index": 0,
+		"refusal":       refusal,
+	}); err != nil {
+		return err
+	}
+	part := map[string]any{
+		"type":    "refusal",
+		"refusal": refusal,
+	}
+	if err := s.emit("response.content_part.done", map[string]any{
+		"item_id":       state.id,
+		"output_index":  state.index,
+		"content_index": 0,
+		"part":          part,
+	}); err != nil {
+		return err
+	}
+	item := map[string]any{
+		"id":      state.id,
+		"type":    "message",
+		"status":  "completed",
+		"role":    "assistant",
+		"content": []any{part},
+	}
+	s.items[state.index] = item
+	return s.emit("response.output_item.done", map[string]any{
+		"output_index": state.index,
+		"item":         item,
+	})
+}
+
 func (s *responsesSSEStreamSink) ReasoningDelta(delta string) error {
 	if delta == "" {
 		return nil
@@ -675,6 +812,9 @@ func (s *responsesSSEStreamSink) ReasoningDelta(delta string) error {
 		return err
 	}
 	if err := s.closeText(); err != nil {
+		return err
+	}
+	if err := s.closeRefusal(); err != nil {
 		return err
 	}
 	if s.reasoning == nil || s.reasoning.done || !s.reasoning.open {
@@ -722,6 +862,9 @@ func (s *responsesSSEStreamSink) ReasoningDone(signature string) error {
 		return err
 	}
 	if err := s.closeText(); err != nil {
+		return err
+	}
+	if err := s.closeRefusal(); err != nil {
 		return err
 	}
 	if s.reasoning == nil {
@@ -812,6 +955,9 @@ func (s *responsesSSEStreamSink) ToolStart(key string, id string, name string) e
 	if err := s.closeReasoning(); err != nil {
 		return err
 	}
+	if err := s.closeRefusal(); err != nil {
+		return err
+	}
 	if _, exists := s.tools[key]; exists {
 		return invalidProviderResponseError("upstream reopened a tool call")
 	}
@@ -877,6 +1023,9 @@ func (s *responsesSSEStreamSink) HostedToolCall(item map[string]any) error {
 		return err
 	}
 	if err := s.closeText(); err != nil {
+		return err
+	}
+	if err := s.closeRefusal(); err != nil {
 		return err
 	}
 	index := s.allocateIndex()
@@ -1028,6 +1177,9 @@ func (s *responsesSSEStreamSink) Finalize(response map[string]any, usage Usage, 
 	if err := s.closeText(); err != nil {
 		return err
 	}
+	if err := s.closeRefusal(); err != nil {
+		return err
+	}
 	for _, key := range append([]string(nil), s.toolOrder...) {
 		tool := s.tools[key]
 		if tool != nil && !tool.item.done {
@@ -1122,6 +1274,13 @@ func (s *responsesSSEStreamSink) closeText() error {
 		return nil
 	}
 	return s.TextDone()
+}
+
+func (s *responsesSSEStreamSink) closeRefusal() error {
+	if s.refusal == nil || !s.refusal.open || s.refusal.done {
+		return nil
+	}
+	return s.RefusalDone()
 }
 
 func (s *responsesSSEStreamSink) closeReasoning() error {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 )
 
 // executeResponsesThroughChat translates a Responses request down to the
@@ -110,6 +111,9 @@ func (s *Server) streamPreparedResponsesThroughChat(
 // does not force a default reasoning effort or Codex encryption hints; those
 // are added only when the caller asked for reasoning.
 func chatToProviderResponsesRequest(req ChatCompletionRequest) (ResponsesRequest, error) {
+	if err := validateChatToResponsesControls(req); err != nil {
+		return ResponsesRequest{}, err
+	}
 	toolNames, tools, err := chatToolsToProviderResponses(req.Tools)
 	if err != nil {
 		return ResponsesRequest{}, err
@@ -171,6 +175,29 @@ func chatToProviderResponsesRequest(req ChatCompletionRequest) (ResponsesRequest
 		}
 	}
 	return responsesRequestFromMap(body)
+}
+
+func validateChatToResponsesControls(req ChatCompletionRequest) error {
+	if raw, exists := req.raw["n"]; exists {
+		trimmed := strings.TrimSpace(string(raw))
+		if trimmed != "" && trimmed != "null" {
+			var n int
+			if err := json.Unmarshal(raw, &n); err != nil || n != 1 {
+				return unsupportedChatTranslationError("chat_n_unsupported", "Chat Completions parameter n other than 1 cannot be translated to a Responses upstream")
+			}
+		}
+	}
+	if req.Stop != nil && !emptyJSONValue(req.Stop) {
+		return unsupportedChatTranslationError("chat_stop_unsupported", "Chat Completions stop sequences cannot be translated to a Responses upstream")
+	}
+	return nil
+}
+
+func unsupportedChatTranslationError(code string, detail string) error {
+	return &ProviderInvocationError{
+		Err:         NewHTTPError(http.StatusBadRequest, code, detail),
+		Disposition: ProviderErrorClient,
+	}
 }
 
 // executeChatThroughResponses translates a Chat Completions request into a

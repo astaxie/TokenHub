@@ -836,18 +836,21 @@ func chatResponseToResponsesWithTools(body map[string]any, req ResponsesRequest,
 		usage = usageFromMap(body)
 	}
 	choices, _ := anySlice(body["choices"])
-	var message map[string]any
-	finishReason := ""
-	if len(choices) > 0 {
-		choice, _ := choices[0].(map[string]any)
-		message, _ = choice["message"].(map[string]any)
-		finishReason, _ = choice["finish_reason"].(string)
+	if len(choices) == 0 {
+		return nil, invalidProviderResponseError("upstream Chat response has no choices")
 	}
-	if message == nil {
-		message = map[string]any{}
+	choice, ok := choices[0].(map[string]any)
+	if !ok || choice == nil {
+		return nil, invalidProviderResponseError("upstream Chat response choice is invalid")
 	}
+	message, ok := choice["message"].(map[string]any)
+	if !ok || message == nil {
+		return nil, invalidProviderResponseError("upstream Chat response is missing message")
+	}
+	finishReason, _ := choice["finish_reason"].(string)
 
 	text := chatMessageText(message)
+	refusal := chatMessageRefusal(message)
 	reasoningText := mapStringValue(message, "reasoning_content")
 	if reasoningText == "" {
 		reasoningText = mapStringValue(message, "reasoning")
@@ -879,8 +882,8 @@ func chatResponseToResponsesWithTools(body map[string]any, req ResponsesRequest,
 	if reasoningText != "" || signature != "" {
 		items = append(items, responsesReasoningItem(reasoningText, signature, itemStatus))
 	}
-	if text != "" || (len(toolCalls) == 0 && len(hostedItems) == 0) {
-		items = append(items, responsesMessageItem(text, itemStatus))
+	if text != "" || refusal != "" || (len(toolCalls) == 0 && len(hostedItems) == 0) {
+		items = append(items, responsesMessageItem(text, refusal, itemStatus))
 	}
 	if carrier := geminiToolSignatureReasoningItem(geminiToolSignaturesFromChatToolCalls(toolCalls)); carrier != nil {
 		items = append(items, carrier)
@@ -974,18 +977,47 @@ func responsesReasoningItem(text string, signature string, status string) map[st
 	return item
 }
 
-func responsesMessageItem(text string, status string) map[string]any {
-	return map[string]any{
-		"id":     NewID("msg"),
-		"type":   "message",
-		"status": status,
-		"role":   "assistant",
-		"content": []any{map[string]any{
+func chatMessageRefusal(message map[string]any) string {
+	if message == nil {
+		return ""
+	}
+	if refusal := mapStringValue(message, "refusal"); refusal != "" {
+		return refusal
+	}
+	parts, _ := anySlice(message["content"])
+	var refusal strings.Builder
+	for _, rawPart := range parts {
+		part, _ := rawPart.(map[string]any)
+		if part == nil || mapStringValue(part, "type") != "refusal" {
+			continue
+		}
+		refusal.WriteString(mapStringValue(part, "refusal"))
+	}
+	return refusal.String()
+}
+
+func responsesMessageItem(text string, refusal string, status string) map[string]any {
+	content := make([]any, 0, 2)
+	if text != "" || refusal == "" {
+		content = append(content, map[string]any{
 			"type":        "output_text",
 			"text":        text,
 			"annotations": []any{},
 			"logprobs":    []any{},
-		}},
+		})
+	}
+	if refusal != "" {
+		content = append(content, map[string]any{
+			"type":    "refusal",
+			"refusal": refusal,
+		})
+	}
+	return map[string]any{
+		"id":      NewID("msg"),
+		"type":    "message",
+		"status":  status,
+		"role":    "assistant",
+		"content": content,
 	}
 }
 

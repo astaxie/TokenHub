@@ -131,6 +131,13 @@ type codexHostedToolStreamSink interface {
 	HostedToolCall(item map[string]any) error
 }
 
+// codexRefusalStreamSink receives model refusals as a distinct Responses
+// message content part instead of flattening them into regular output text.
+type codexRefusalStreamSink interface {
+	RefusalDelta(delta string) error
+	RefusalDone() error
+}
+
 type codexResponsesStreamDecoder struct {
 	sink codexResponsesStreamSink
 
