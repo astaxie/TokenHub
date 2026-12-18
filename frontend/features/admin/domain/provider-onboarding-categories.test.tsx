@@ -10,7 +10,7 @@ describe("providerCatalogCategory", () => {
     expect(providerCatalogCategory({ id, type: "openai_compatible" })).toBe("aggregator");
   });
 
-  it.each(["atomic-chat", "kronk", "lmstudio", "lm-studio", "ollama-local", "privatemode-ai", "vllm"])("classifies the known local deployment %s", (id) => {
+  it.each(["atomic-chat", "kronk", "lmstudio", "lm-studio", "ollama-local", "privatemode-ai", "rapid-mlx", "vllm"])("classifies the known local deployment %s", (id) => {
     expect(providerCatalogCategory({ id, type: "openai_compatible" })).toBe("local");
   });
 
