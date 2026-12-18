@@ -5,15 +5,27 @@ import (
 	"strings"
 )
 
-// Reconcile only retrieval aliases and the historical reranker-as-chat inference.
-// Preserve routing, pricing, credentials and unrelated model configuration.
+const inferredRerankKey = "inferred_rerank_from_chat"
+
+// Reconcile only retrieval aliases and the historical inference that stored
+// speech-synthesis or reranker upstreams as chat. Preserve routing, pricing,
+// credentials and unrelated model configuration.
 func reconcileLegacyRetrievalInventory(store Store) {
+	providerModalities := map[string]string{}
+	providerOverrides := map[string]bool{}
 	for _, model := range store.ListProviderModels() {
 		modality := strings.ToLower(strings.TrimSpace(model.Modality))
 		next := modality
-		if modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && normalizeModelModality(model.UpstreamModel) == "rerank") {
+		inferred := normalizeModelModality(model.UpstreamModel)
+		explicit := model.Metadata[providerModelModalityOverrideKey] == "true"
+		if !explicit && (modality == "reranker" || modality == "reranking" || ((modality == "chat" || modality == "") && inferred == "rerank")) {
 			next = "rerank"
+		} else if !explicit && (modality == "chat" || modality == "") && isSpeechSynthesisModelName(strings.ToLower(strings.TrimSpace(model.UpstreamModel))) {
+			next = "audio"
 		}
+		key := providerModelRouteKey(model.ProviderID, model.UpstreamModel, "")
+		providerModalities[key] = next
+		providerOverrides[key] = explicit
 		if next != modality {
 			model.Modality = next
 			if _, err := store.UpdateProviderModel(model.ID, model); err != nil {
@@ -25,27 +37,47 @@ func reconcileLegacyRetrievalInventory(store Store) {
 	// are recognizable rerankers. Mixed-purpose aliases remain administrator-owned.
 	routes := store.ListRoutes()
 	for _, model := range store.ListModels() {
-		if model.Modality != "chat" && model.Modality != "reranker" {
+		inferredRerank := model.Modality == "rerank" && model.Metadata[inferredRerankKey] == "true"
+		if model.Modality != "chat" && model.Modality != "reranker" && !inferredRerank {
 			continue
 		}
-		matched, onlyRerank := false, true
+		matched, onlyRerank, onlyExplicitChat := false, true, true
 		for _, route := range routes {
 			if route.ModelName != model.Name {
 				continue
 			}
 			matched = true
-			if normalizeModelModality(route.ProviderModel) != "rerank" {
+			key := providerModelRouteKey(route.ProviderID, route.ProviderModel, "")
+			effective := providerModalities[key]
+			if effective == "" {
+				effective = normalizeModelModality(route.ProviderModel)
+			}
+			if providerOverrides[key] || canonicalProviderModality(effective) != "rerank" || normalizeModelModality(route.ProviderModel) != "rerank" {
 				onlyRerank = false
 			}
-		}
-		if model.Modality == "reranker" || (matched && onlyRerank) {
-			model.Modality = "rerank"
-			if _, err := store.UpdateModel(model.Name, model); err != nil {
-				log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
+			if !providerOverrides[key] || effective != "chat" {
+				onlyExplicitChat = false
 			}
 		}
+		if model.Modality == "reranker" {
+			model.Modality = "rerank"
+		} else if model.Modality == "chat" && matched && onlyRerank {
+			// Only this migration may undo its own automatic promotion on a later startup.
+			if model.Metadata == nil {
+				model.Metadata = map[string]string{}
+			}
+			model.Metadata[inferredRerankKey] = "true"
+			model.Modality = "rerank"
+		} else if inferredRerank && matched && onlyExplicitChat {
+			delete(model.Metadata, inferredRerankKey)
+			model.Modality = "chat"
+		} else {
+			continue
+		}
+		if _, err := store.UpdateModel(model.Name, model); err != nil {
+			log.Printf("[tokenhub] retrieval model reconciliation failed: %v", err)
+		}
 	}
-
 }
 
 func usesCompatibleRetrievalProtocol(kind string) bool {

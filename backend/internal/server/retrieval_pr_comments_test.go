@@ -35,6 +35,125 @@ func TestPRRetrievalLegacyInventoryReconciliation(t *testing.T) {
 	}
 }
 
+func TestPRProviderModelExplicitChatOverrideSurvivesSecondStartup(t *testing.T) {
+	store := NewMemoryStore()
+	store.AddModel(Model{Name: "chat-with-rerank", Modality: "chat"})
+	providerModel := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "chat-with-rerank", Modality: "rerank"})
+	store.AddRoute(ModelRoute{ModelName: "chat-with-rerank", ProviderID: "p", ProviderModel: "chat-with-rerank", Status: StatusActive})
+	app := New(store)
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	if model := store.ListModels()[0]; model.Modality != "rerank" || model.Metadata[inferredRerankKey] != "true" {
+		t.Fatalf("expected a tracked legacy promotion: %+v", model)
+	}
+	response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+providerModel.ID, map[string]string{"modality": "chat"}, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("save explicit chat override: %d %s", response.Code, response.Body)
+	}
+
+	for startup := 0; startup < 2; startup++ {
+		backfillProviderModelsFromRoutes(store)
+		got := store.ListProviderModels()[0]
+		if got.Modality != "chat" || got.Metadata[providerModelModalityOverrideKey] != "true" {
+			t.Fatalf("startup %d discarded the explicit chat override: %+v", startup+1, got)
+		}
+		if model := store.ListModels()[0]; model.Modality != "chat" || model.Metadata[inferredRerankKey] != "" {
+			t.Fatalf("startup %d inferred the public alias from its name: %+v", startup+1, model)
+		}
+	}
+}
+
+func TestPRProviderModelOverridePreservesPublicModalityOnRestart(t *testing.T) {
+	for _, tc := range []struct{ public, upstream, name string }{
+		{"embedding", "rerank", "vendor"},
+		{"audio", "rerank", "vendor"},
+		{"rerank", "chat", "vendor"},
+		{"rerank", "chat", "bge-reranker-v2-m3"},
+		{"chat", "rerank", "vendor"},
+	} {
+		t.Run(tc.public+"/"+tc.name, func(t *testing.T) {
+			store := NewMemoryStore()
+			providerModel := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: tc.name, Modality: tc.public})
+			route := ModelRoute{ModelName: "public", ProviderID: "p", ProviderModel: tc.name, Status: StatusActive}
+			if _, err := store.CreateModelWithRoutes(Model{Name: "public", Modality: tc.public}, []ModelRoute{route}, ModelCreateOptions{CreateOnly: true}); err != nil {
+				t.Fatal(err)
+			}
+			app := New(store)
+			t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+			response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+providerModel.ID, map[string]string{"modality": tc.upstream}, "")
+			if response.Code != http.StatusOK {
+				t.Fatalf("save upstream override: %d %s", response.Code, response.Body)
+			}
+			backfillProviderModelsFromRoutes(store)
+			if got := store.ListModels()[0].Modality; got != tc.public {
+				t.Fatalf("restart changed public modality from %s to %s", tc.public, got)
+			}
+			if got := store.ListProviderModels()[0].Modality; got != tc.upstream {
+				t.Fatalf("restart changed upstream modality from %s to %s", tc.upstream, got)
+			}
+		})
+	}
+}
+
+func TestSpeechCatalogImportAllowsImmediateAudioPublication(t *testing.T) {
+	if got := catalogModelType("chat", "tts-1"); got != "chat" {
+		t.Fatalf("explicit chat type overridden with %q", got)
+	}
+	for _, id := range []string{"tts-1", "speech-2.8-hd", "gpt-4o-mini-tts"} {
+		plugin, ok := (pluginProviderCatalogModel{ID: id}).providerCatalogModelWithCategories(nil)
+		if !ok {
+			t.Fatalf("plugin rejected %s", id)
+		}
+		for adapter, model := range map[string]ProviderCatalogModel{
+			"catalog": normalizeProviderCatalogModel(map[string]any{"id": id}),
+			"plugin":  plugin,
+		} {
+			store := NewMemoryStore()
+			upstream := store.AddProviderModel(providerModelFromCatalog("p", model))
+			server := &Server{store: store}
+			if _, compatible := server.audioRouteModelEndpoints("p", id); !compatible || upstream.Modality != "audio" {
+				t.Errorf("%s imported %s as %q, want immediately publishable audio", adapter, id, upstream.Modality)
+			}
+		}
+	}
+}
+
+func TestPRProviderModelSpeechSynthesisReconciliation(t *testing.T) {
+	store := NewMemoryStore()
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.8-hd", Modality: "chat"})
+	recognition := []string{"speech-to-text-1", "speech_recognition_v1", "speech-asr-v1"}
+	for _, id := range recognition {
+		store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: id, Modality: "chat"})
+	}
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "speech-2.6-hd", Modality: ""})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-4o-mini-tts", Modality: "audio"})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-5.6-luna", Modality: "chat"})
+	store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "gpt-4o-audio-preview", Modality: "chat"})
+	override := store.AddProviderModel(ProviderModel{ProviderID: "p", UpstreamModel: "tts-1", Modality: "audio"})
+	app := New(store)
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	response := doJSON(t, app.Handler(), http.MethodPatch, "/api/admin/provider-models/"+override.ID, map[string]string{"modality": "chat"}, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("save chat override: %d %s", response.Code, response.Body)
+	}
+	backfillProviderModelsFromRoutes(store)
+	want := map[string]string{
+		"speech-2.8-hd":        "audio",
+		"speech-2.6-hd":        "audio",
+		"gpt-4o-mini-tts":      "audio",
+		"gpt-5.6-luna":         "chat",
+		"gpt-4o-audio-preview": "chat",
+		"tts-1":                "chat",
+	}
+	for _, id := range recognition {
+		want[id] = "chat"
+	}
+	for _, model := range store.ListProviderModels() {
+		if model.Modality != want[model.UpstreamModel] {
+			t.Errorf("%s reconciled to %q, want %q", model.UpstreamModel, model.Modality, want[model.UpstreamModel])
+		}
+	}
+}
+
 func TestPRRetrievalBuiltinAliases(t *testing.T) {
 	app := New(NewMemoryStore())
 	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })

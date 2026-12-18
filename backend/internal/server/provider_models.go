@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	modelDirectoryRoleKey      = "directory_role"
-	modelDirectoryRoleExternal = "external"
+	modelDirectoryRoleKey            = "directory_role"
+	modelDirectoryRoleExternal       = "external"
+	providerModelModalityOverrideKey = "modality_override"
 )
 
 type providerModelPatchRequest struct {
@@ -212,6 +213,17 @@ func (s *Server) serveAdminProviderModelPatch(w http.ResponseWriter, r *http.Req
 		return
 	}
 	req := patch.withCurrentCosts(current)
+	if strings.TrimSpace(req.Modality) != "" || current.Metadata[providerModelModalityOverrideKey] == "true" && req.Metadata != nil {
+		metadata := req.Metadata
+		if metadata == nil {
+			metadata = cloneStringMap(current.Metadata)
+		}
+		if metadata == nil {
+			metadata = map[string]string{}
+		}
+		metadata[providerModelModalityOverrideKey] = "true"
+		req.Metadata = metadata
+	}
 	if err := validateProviderModelCosts(req); err != nil {
 		writeError(w, r, err)
 		return
