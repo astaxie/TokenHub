@@ -52,6 +52,7 @@ func sensitiveEndpointErrorCodeAllowed(code string) bool {
 		"provider_proxy_connect_failed", "provider_proxy_auth_failed", "provider_proxy_timeout", "provider_proxy_config_error",
 		"provider_base_url_invalid", "provider_base_url_invalid_scheme", "provider_credentials_unavailable",
 		"provider_resource_missing", "provider_resource_disabled", "provider_resource_unhealthy", "provider_resource_cooling_down",
+		"api_key_resource_cooling_down",
 		"provider_resource_rpm_exceeded", "provider_resource_tpm_exceeded", "provider_resource_concurrency_exceeded",
 		"gateway_hook_auth_context_invalid", "gateway_hook_cache_hit_invalid", "gateway_hook_denied", "gateway_hook_failed",
 		"gateway_hook_input_invalid", "gateway_hook_patch_invalid", "gateway_hook_response_invalid", "gateway_hook_route_candidates_invalid",

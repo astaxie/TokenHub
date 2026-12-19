@@ -722,6 +722,7 @@ func executeRoutedWithStore[T any](
 ) (T, RouteSelection, Usage, []RouteAttempt, error) {
 	callerCtx := ctx
 	ctx = withSubscriptionCaller(ctx, routed.Call.Project.ID, routed.Call.Key.ID)
+	ctx = withAttemptAPIKey(ctx, routed.Call.Key.ID)
 	var zero T
 	var lastErr error = ErrProviderMissing
 	var cumulativeTokens int64
@@ -1373,6 +1374,9 @@ func shouldFailoverRoutedError(err error, routeIsBound bool) bool {
 		return !routeIsBound
 	}
 	httpErr := AsHTTPError(err)
+	if httpErr.Code == "api_key_resource_cooling_down" {
+		return true
+	}
 	if routeIsBound {
 		return false
 	}

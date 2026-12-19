@@ -325,7 +325,9 @@ The management API uses generic resource CRUD at `/api/admin/resources/routing-p
 
 ## Provider Resource Recovery
 
-A provider resource that fails `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` times in a row is parked: it stops receiving traffic and enters a cooldown. Recovery is automatic and needs no admin action.
+After `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` consecutive failures (default `3`), only that API key enters cooldown on the affected resource. The gateway tries other eligible resources and returns `429 api_key_resource_cooling_down` if none are available. Each key uses the resource cooldown and backoff settings.
+
+The resource enters cooldown for everyone when the current streak reaches `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` failures across at least `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` distinct keys (default `2`). A success ends the resource streak while other keys keep their individual cooldowns. Set the distinct key threshold to `1` to let a single key trigger global cooldown and `provider_resource_cooling_down` alerts. Unkeyed probes use the resource failure threshold alone.
 
 | Phase | Behaviour |
 | --- | --- |
