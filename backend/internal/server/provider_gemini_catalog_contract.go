@@ -3,24 +3,40 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 )
 
-// Carbon and Argon require continuation after 32K on non-streaming calls.
-// The adapter makes one GenerateContent request and does not follow continuations.
-func gemini4OutputLimit(modelID string, stream bool) int64 {
-	switch modelID {
-	case "gemini-4-carbon", "gemini-4-argon":
-		if !stream {
-			return 32768
-		}
-	case "gemini-4-hydrogen", "gemini-4-neon":
-	default:
-		return 0
-	}
-	return 65536
+type geminiCatalogContract struct {
+	levels                []string
+	nonStreamLimit        int64
+	uppercaseLevels       bool
+	rejectNestedReasoning bool
 }
 
-func validateGeminiCatalogContract(modelID string, req ChatCompletionRequest, outputLimit int64) error {
+func geminiContractFor(modelID string) geminiCatalogContract {
+	switch modelID {
+	case "gemini-helium":
+		return geminiCatalogContract{levels: []string{"minimal", "low", "medium", "high", "xhigh"},
+			nonStreamLimit: 65536, uppercaseLevels: true, rejectNestedReasoning: true}
+	case "gemini-4-hydrogen", "gemini-4-neon":
+		return geminiCatalogContract{levels: []string{"low", "medium", "high", "xhigh"}, nonStreamLimit: 65536}
+	case "gemini-4-carbon", "gemini-4-argon":
+		// Non-streaming calls require continuation after 32K. The adapter makes one request.
+		return geminiCatalogContract{levels: []string{"low", "medium", "high"}, nonStreamLimit: 32768}
+	default:
+		return geminiCatalogContract{}
+	}
+}
+
+func (c geminiCatalogContract) outputLimit(stream bool) int64 {
+	if stream && c.nonStreamLimit != 0 {
+		return 65536
+	}
+	return c.nonStreamLimit
+}
+
+func (c geminiCatalogContract) validate(modelID string, req ChatCompletionRequest, outputLimit int64) error {
 	if outputLimit == 0 {
 		return nil
 	}
@@ -28,27 +44,15 @@ func validateGeminiCatalogContract(modelID string, req ChatCompletionRequest, ou
 		return geminiRouteIncompatible("model_output_limit_exceeded",
 			fmt.Sprintf("%s supports at most %d output tokens per request through this adapter", modelID, outputLimit))
 	}
-	if effort := normalizedReasoningEffort(req.ReasoningEffort); effort != nil {
-		switch *effort {
-		case "low", "medium", "high":
-			return nil
-		case "xhigh":
-			if geminiSupportsExtraHighThinking(modelID) {
-				return nil
-			}
-		}
-		levels := "low, medium, or high"
-		if geminiSupportsExtraHighThinking(modelID) {
-			levels = "low, medium, high, or xhigh"
-		}
+	if raw := req.raw["reasoning"]; c.rejectNestedReasoning && len(raw) > 0 && string(raw) != "null" {
 		return geminiRouteIncompatible("unsupported_reasoning_effort",
-			fmt.Sprintf("%s supports %s thinking levels", modelID, levels))
+			fmt.Sprintf("%s requires reasoning_effort instead of nested reasoning", modelID))
+	}
+	if effort := normalizedReasoningEffort(req.ReasoningEffort); effort != nil && !slices.Contains(c.levels, *effort) {
+		return geminiRouteIncompatible("unsupported_reasoning_effort",
+			fmt.Sprintf("%s supports these thinking levels: %s", modelID, strings.Join(c.levels, ", ")))
 	}
 	return nil
-}
-
-func geminiSupportsExtraHighThinking(modelID string) bool {
-	return modelID == "gemini-4-hydrogen" || modelID == "gemini-4-neon"
 }
 
 // Rejections from local model checks do not indicate an upstream failure.
@@ -63,7 +67,8 @@ func geminiRouteIncompatible(code, message string) error {
 // adapter will reject. A matching plugin can change or handle that request.
 func (s *Server) geminiChatRouteCompatibility(call CallContext, route RouteSelection, req ChatCompletionRequest) error {
 	modelID := geminiModelID(route.ProviderModel)
-	if gemini4OutputLimit(modelID, true) == 0 {
+	contract := geminiContractFor(modelID)
+	if contract.nonStreamLimit == 0 {
 		return nil
 	}
 	adapter, err := s.adapterForRoute(route)
@@ -84,5 +89,5 @@ func (s *Server) geminiChatRouteCompatibility(call CallContext, route RouteSelec
 		len(s.gatewayProviderCallHooksForRoute(call, route, protocol, req.Stream)) > 0 {
 		return nil
 	}
-	return validateGeminiCatalogContract(modelID, req, gemini4OutputLimit(modelID, stream))
+	return contract.validate(modelID, req, contract.outputLimit(stream))
 }

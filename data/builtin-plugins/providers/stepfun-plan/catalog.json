@@ -244,7 +244,16 @@
       "display_name": "Step Router V1",
       "type": "chat",
       "endpoints": "chat/completions,anthropic",
-      "billing_mode": "subscription"
+      "billing_mode": "subscription",
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "shutdown_at": "2026-12-22T12:00:00+08:00",
+        "replacement_model": "step-5",
+        "lifecycle_source": "https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement",
+        "lifecycle_note": "China Step Plan only. Select step-5 or step-3.7-flash before the cutoff.",
+        "catalog_reviewed_at": "2026-12-19"
+      },
+      "last_updated": "2026-12-19"
     },
     {
       "id": "step-image-edit-2",
@@ -278,6 +287,72 @@
         "verified_at": "2026-10-10",
         "shutdown_time_note": "The vendor publishes a calendar date; the date boundary is used for new-route eligibility.",
         "shutdown_at": "2026-10-10T00:00:00+08:00"
+      }
+    },
+    {
+      "id": "step-5",
+      "name": "Step 5",
+      "display_name": "Step 5",
+      "category": "stepfun",
+      "family": "step",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.stepfun.com/docs/zh/step-plan/overview",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "access_requirement": "Step Plan membership and model-specific quota required."
+      }
+    },
+    {
+      "id": "step-5-preview",
+      "name": "Step 5 Preview",
+      "display_name": "Step 5 Preview",
+      "category": "stepfun",
+      "family": "step",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "retired",
+        "lifecycle_status": "retired",
+        "shutdown_at": "2026-12-18T12:00:00+08:00",
+        "replacement_model": "step-5",
+        "lifecycle_source": "https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement",
+        "upstream_source": "https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement",
+        "billing_mode": "subscription",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "lifecycle_note": "China Step Plan only. Pay-as-you-go API access is unaffected."
       }
     }
   ]

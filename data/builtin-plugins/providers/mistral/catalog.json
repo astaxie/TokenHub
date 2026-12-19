@@ -1273,6 +1273,100 @@
         "verified_at": "2026-10-10",
         "lifecycle_note": "Exact IDs appear in the combined deprecated/retired table; shutdown dates not established in this review. Do not mark all retired."
       }
+    },
+    {
+      "id": "mistral-5-flash",
+      "name": "Mistral 5 Flash",
+      "display_name": "Mistral 5 Flash",
+      "category": "mistral",
+      "family": "mistral",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.mistral.ai/models/mistral-5-flash",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-17",
+        "context_limit_label": "1M",
+        "output_limit_label": "256K",
+        "pricing_note": "Standard rates. Regional inference carries a 10% surcharge where available.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.21,\"cache_read\":0.025,\"output\":0.6}",
+        "pricing_source": "https://docs.mistral.ai/inference/pricing?currency=usd"
+      },
+      "release_date": "2026-12-17",
+      "limit": {
+        "context": 1048576
+      },
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "tool_call"
+      ]
+    },
+    {
+      "id": "mistral-5-nano",
+      "name": "Mistral 5 Nano",
+      "display_name": "Mistral 5 Nano",
+      "category": "mistral",
+      "family": "mistral",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.mistral.ai/models/mistral-5-nano",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-17",
+        "context_limit_label": "1M",
+        "output_limit_label": "256K",
+        "pricing_note": "Standard rates. Regional inference carries a 10% surcharge where available.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.105,\"cache_read\":0.0125,\"output\":0.3}",
+        "pricing_source": "https://docs.mistral.ai/inference/pricing?currency=usd"
+      },
+      "release_date": "2026-12-17",
+      "limit": {
+        "context": 1048576
+      },
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "tool_call"
+      ]
     }
   ]
 }

@@ -4,6 +4,14 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 目录核查补充了上游模型，并记录访问条件、生命周期、调用兼容性和价格边界。目录收录用于发现候选模型，不代表已具备调用支持、账号已获授权、上游实时健康或生产环境已上线。
 
+## 2026 年 12 月 19 日 · Gemini Helium 与音频模型迁移
+
+Google 直连聊天适配器已支持 `gemini-helium` 的文本和内联图片输入。`reasoning_effort` 可选 `minimal`、`low`、`medium`、`high`（默认）和 `xhigh`。输入、推理和输出共享 1,048,576 token，单次请求的推理与输出合计上限为 65,536 token，更长的生成需要使用原生续写。Vertex 还要求企业验证和地域资格。Google API 新项目请用 Carbon 替代 Argon。[Google 发布说明](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex 访问条件](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
+
+国内 Step Plan 将于北京时间 12 月 22 日 12:00 停用 `step-router-v1`，请按账号权限和适配器支持情况选择 `step-5` 或 `step-3.7-flash`。国内 Step Plan 的 `step-5-preview` 已于 12 月 18 日停用，按量付费 API 单独管理。StepAudio 3 的 Chat、Realtime、Gen 和 Music 请在北京时间 12 月 31 日前移除型号的 `-preview` 后缀。Music 修改 `model_id`，其他三项修改 `model`。Google 将两个 Gemini 2.5 预览版 TTS 型号的停用日期更新为 2027 年 1 月 30 日。[Step Plan 公告](https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement) · [Step 5 预览版](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement) · [StepAudio 公告](https://platform.stepfun.com/docs/zh/announcements/stepaudio-3-release) · [Google 退役表](https://aistudio.google.com/docs/deprecations)
+
+DeepSeek 直连的 `deepseek-flash` 已指向 V4.1 Flash 1214。腾讯个人版套餐对原厂直供别名的版本说明存在差异，需固定版本时请核对独立的 1214 型号。Kimi Code 建议将 `k3` 和 `k3-256k` 迁至 `k3.1-pro`，具体下线时间待确认，TokenHub 目前仅收录 `k3.1-pro`、`k3.1-pro-highspeed` 和 Step Plan 新增的 `step-5`，适配验证完成前无法用这些条目发布新路由。在上游切换前请核对套餐上下文限制。新增的媒体、判定及托管模型中，标为仅目录收录的条目需单独验证调用和计价单位后再开放发布。[DeepSeek 价格页](https://api-docs.deepseek.com/quick_start/pricing/) · [Kimi Code 型号表](https://www.kimi.com/code/docs/kimi-code/models.html)
+
 ## 2026 年 12 月 12 日 · GPT-6.3 Astra
 
 OpenAI API 目录新增 `gpt-6.3-astra`。上下文为 1,050,000 token，输入上限 922,000，输出上限 128,000。标准档按每百万 token 计价，输入／缓存命中／输出在输入量不超过 272,000 时为 8／0.40／40 美元。超过后整次请求为 16／0.80／60 美元。两档报价供目录参考，实际结算沿用已配置的价格。Responses 支持原生音频和 `video_read` 工具。持续推理 Beta 要求传入 `clock` 工具，设置 24 小时截止时间，并省略推理强度。API Key 渠道的目录条目需另行验证后再开放发布。[模型卡](https://developers.openai.com/api/docs/models/gpt-6.3-astra) · [持续推理指南](https://developers.openai.com/api/docs/guides/persistent-reasoning)

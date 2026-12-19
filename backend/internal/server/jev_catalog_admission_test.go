@@ -150,7 +150,7 @@ func TestJevImportedGemini4SupportsToolChoiceAndCompletionBudget(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"model":"auto-chat","messages":[{"role":"user","content":"test"}],"max_completion_tokens":512,"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required"}`), &req); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"gemini-4-argon": true, "gemini-4-carbon": true, "gemini-4-hydrogen": true, "gemini-4-neon": true}
+	want := map[string]bool{"gemini-4-argon": true, "gemini-4-carbon": true, "gemini-4-hydrogen": true, "gemini-4-neon": true, "gemini-helium": true}
 	for _, entry := range entries {
 		if entry.ID != "google" {
 			continue
@@ -161,6 +161,21 @@ func TestJevImportedGemini4SupportsToolChoiceAndCompletionBudget(t *testing.T) {
 			}
 			delete(want, catalogModel.ID)
 			model := providerModelFromCatalog("gemini-fixture", catalogModel)
+			if catalogModel.ID == "gemini-helium" {
+				var nested ChatCompletionRequest
+				if err := json.Unmarshal([]byte(`{"model":"auto-chat","messages":[{"role":"user","content":"test"}],"reasoning":{"effort":"minimal"}}`), &nested); err != nil {
+					t.Fatal(err)
+				}
+				if !jevChatAdmission(model, nested, false).rejected() {
+					t.Fatal("Helium chat must reject the unhandled nested reasoning control")
+				}
+				effort := "minimal"
+				flat := req
+				flat.ReasoningEffort = &effort
+				if jevChatAdmission(model, flat, false).rejected() {
+					t.Fatal("Helium chat must accept minimal reasoning_effort")
+				}
+			}
 			if admission := jevChatAdmission(model, req, false); admission.rejected() {
 				t.Fatalf("%s rejected supported request: %+v", catalogModel.ID, admission)
 			}

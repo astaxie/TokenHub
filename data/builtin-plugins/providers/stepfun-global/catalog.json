@@ -66,17 +66,21 @@
         "verified_at": "2026-10-10",
         "availability": "preview",
         "required_endpoint": "HTTP asynchronous task",
-        "pricing_source": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+        "pricing_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
         "limits_status": "unverified: source gives no token window or output limit",
-        "pricing_note": "Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.",
+        "pricing_note": "Preview terms are temporary. Confirm the rate for the replacement model.",
         "pricing_status": "unverified",
-        "catalog_reviewed_at": "2026-10-10",
-        "lifecycle_status": "active",
+        "catalog_reviewed_at": "2026-12-19",
+        "lifecycle_status": "deprecated",
         "call_support": "unsupported",
-        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required."
+        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required.",
+        "shutdown_date": "2026-12-31",
+        "replacement_model": "stepaudio-3-music",
+        "lifecycle_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "lifecycle_note": "Switch model_id to stepaudio-3-music before December 31, 2026 (UTC+8)."
       },
       "category": "stepfun",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-19",
       "supported_parameters": []
     },
     {
@@ -99,17 +103,21 @@
         "verified_at": "2026-10-10",
         "availability": "preview",
         "required_endpoint": "POST /v1/audio/generate",
-        "pricing_source": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+        "pricing_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
         "limits_status": "unverified: source gives no token window or output limit",
-        "pricing_note": "Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.",
+        "pricing_note": "Preview terms are temporary. Confirm the rate for the replacement model.",
         "pricing_status": "unverified",
-        "catalog_reviewed_at": "2026-10-10",
-        "lifecycle_status": "active",
+        "catalog_reviewed_at": "2026-12-19",
+        "lifecycle_status": "deprecated",
         "call_support": "unsupported",
-        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required."
+        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required.",
+        "shutdown_date": "2026-12-31",
+        "replacement_model": "stepaudio-3-gen",
+        "lifecycle_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "lifecycle_note": "Switch model to stepaudio-3-gen before December 31, 2026 (UTC+8)."
       },
       "category": "stepfun",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-19",
       "supported_parameters": []
     },
     {
@@ -133,22 +141,26 @@
         "verified_at": "2026-10-10",
         "availability": "preview",
         "required_endpoint": "Realtime WebSocket",
-        "pricing_source": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+        "pricing_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
         "limits_status": "unverified: source gives no token window or output limit",
-        "pricing_note": "Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.",
+        "pricing_note": "Preview terms are temporary. Confirm the rate for the replacement model.",
         "pricing_status": "unverified",
-        "catalog_reviewed_at": "2026-10-10",
-        "lifecycle_status": "active",
+        "catalog_reviewed_at": "2026-12-19",
+        "lifecycle_status": "deprecated",
         "reasoning_supported": "true",
         "call_support": "unsupported",
-        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required."
+        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required.",
+        "shutdown_date": "2026-12-31",
+        "replacement_model": "stepaudio-3-realtime",
+        "lifecycle_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "lifecycle_note": "Switch model to stepaudio-3-realtime before December 31, 2026 (UTC+8)."
       },
       "reasoning": {
         "supported": true
       },
       "tool_call": true,
       "category": "stepfun",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-19",
       "supported_parameters": []
     },
     {
@@ -171,22 +183,26 @@
         "verified_at": "2026-10-10",
         "availability": "preview",
         "required_endpoint": "Chat Completions",
-        "pricing_source": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+        "pricing_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
         "limits_status": "unverified: source gives no token window or output limit",
-        "pricing_note": "Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.",
+        "pricing_note": "Preview terms are temporary. Confirm the rate for the replacement model.",
         "pricing_status": "unverified",
-        "catalog_reviewed_at": "2026-10-10",
-        "lifecycle_status": "active",
+        "catalog_reviewed_at": "2026-12-19",
+        "lifecycle_status": "deprecated",
         "reasoning_supported": "true",
         "call_support": "unsupported",
-        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required."
+        "support_note": "Catalog only: a matching media/session adapter and native-unit billing are required.",
+        "shutdown_date": "2026-12-31",
+        "replacement_model": "stepaudio-3-chat",
+        "lifecycle_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "lifecycle_note": "Switch model to stepaudio-3-chat before December 31, 2026 (UTC+8)."
       },
       "reasoning": {
         "supported": true
       },
       "tool_call": true,
       "category": "stepfun",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-19",
       "supported_parameters": []
     },
     {
@@ -725,6 +741,147 @@
       "display_name": "StepAudio 2.5 Realtime",
       "type": "audio",
       "endpoints": "realtime"
+    },
+    {
+      "id": "stepaudio-3-chat",
+      "name": "StepAudio 3 Chat",
+      "display_name": "StepAudio 3 Chat",
+      "category": "stepfun",
+      "family": "stepaudio",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-18",
+        "required_endpoint": "Chat Completions",
+        "model_parameter": "model",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.5,\"cache_read\":0.1,\"output\":3.5}",
+        "pricing_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      },
+      "release_date": "2026-12-18"
+    },
+    {
+      "id": "stepaudio-3-realtime",
+      "name": "StepAudio 3 Realtime",
+      "display_name": "StepAudio 3 Realtime",
+      "category": "stepfun",
+      "family": "stepaudio",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-18",
+        "required_endpoint": "Realtime WebSocket",
+        "model_parameter": "model"
+      },
+      "release_date": "2026-12-18"
+    },
+    {
+      "id": "stepaudio-3-gen",
+      "name": "StepAudio 3 Gen",
+      "display_name": "StepAudio 3 Gen",
+      "category": "stepfun",
+      "family": "stepaudio",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-18",
+        "required_endpoint": "POST /v1/audio/generate",
+        "model_parameter": "model"
+      },
+      "release_date": "2026-12-18"
+    },
+    {
+      "id": "stepaudio-3-music",
+      "name": "StepAudio 3 Music",
+      "display_name": "StepAudio 3 Music",
+      "category": "stepfun",
+      "family": "stepaudio",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-18",
+        "required_endpoint": "HTTP asynchronous task",
+        "model_parameter": "model_id"
+      },
+      "release_date": "2026-12-18"
     }
   ]
 }

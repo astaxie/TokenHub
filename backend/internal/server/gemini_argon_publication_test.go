@@ -7,7 +7,7 @@ import (
 )
 
 func TestGemini4StandardTemplatesPublishThroughAdminAPI(t *testing.T) {
-	for _, modelID := range []string{"gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"} {
+	for _, modelID := range []string{"gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"} {
 		t.Run(modelID, func(t *testing.T) {
 			checkGemini4Publication(t, modelID)
 		})

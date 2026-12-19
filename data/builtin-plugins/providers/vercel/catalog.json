@@ -10758,6 +10758,483 @@
       },
       "display_name": "Kat Coder Pro V2",
       "type": "chat"
+    },
+    {
+      "id": "google/gemini-helium",
+      "name": "Gemini Helium",
+      "display_name": "Gemini Helium",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/google/gemini-helium",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "output_limit_note": "Gateway advertises 1M shared context. Verify continuation support before requesting more than 65,536 tokens.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":1.5,\"cache_read\":0.075,\"output\":7.5}"
+      },
+      "limit": {
+        "context": 1048576
+      }
+    },
+    {
+      "id": "bytedance/seedance-2.6",
+      "name": "Seedance 2.6",
+      "display_name": "Seedance 2.6",
+      "category": "custom",
+      "family": "custom",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/bytedance/seedance-2.6",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_video_tokens",
+        "original_prices": "{\"video_token_pricing\":{\"tiers\":[{\"resolution\":\"720p\",\"no_video_input\":{\"cost_per_million_tokens\":\"11.7\"},\"with_video_input\":{\"cost_per_million_tokens\":\"7\"}},{\"resolution\":\"1080p\",\"no_video_input\":{\"cost_per_million_tokens\":\"12.8\"},\"with_video_input\":{\"cost_per_million_tokens\":\"7.7\"}},{\"resolution\":\"4k\",\"no_video_input\":{\"cost_per_million_tokens\":\"5.2\"},\"with_video_input\":{\"cost_per_million_tokens\":\"3.2\"}}],\"notes\":\"Pricing varies based on whether the input contains video. When video is included in the input, all tokens are billed at the reduced rate. Token count includes both input and output video and is subject to minimum token floors based on output duration.\"}}",
+        "min_video_output_seconds": "4",
+        "max_video_output_seconds": "30",
+        "input_note": "Additional reference media depend on the gateway video mode."
+      }
+    },
+    {
+      "id": "klingai/kling-4.5-preview",
+      "name": "Kling 4.5 Preview",
+      "display_name": "Kling 4.5 Preview",
+      "category": "custom",
+      "family": "custom",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/klingai/kling-4.5-preview",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_video_second",
+        "original_prices": "{\"video_duration_pricing\":[{\"resolution\":\"480p\",\"cost_per_second\":\"0.066\"},{\"resolution\":\"1080p\",\"cost_per_second\":\"0.246\"}]}"
+      }
+    },
+    {
+      "id": "langchain/raven-1",
+      "name": "raven-1",
+      "display_name": "raven-1",
+      "category": "custom",
+      "family": "custom",
+      "type": "decision",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/langchain/raven-1",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://vercel.com/changelog/raven-1-now-available-on-ai-gateway-for-free",
+        "promotion_end_date": "2026-12-31",
+        "pricing_note": "Gateway promotion through December 31, 2026. Check subsequent billing before use."
+      },
+      "limit": {
+        "context": 5000000
+      }
+    },
+    {
+      "id": "typesafe-ai/jev-1.16.0",
+      "name": "Jev 1.16.0",
+      "display_name": "Jev 1.16.0",
+      "category": "typesafe",
+      "family": "typesafe",
+      "type": "decision",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/typesafe-ai/jev-1.16.0",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 32000
+      }
+    },
+    {
+      "id": "google/gemini-live-1",
+      "name": "Gemini Live 1",
+      "display_name": "Gemini Live 1",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/google/gemini-live-1",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      }
+    },
+    {
+      "id": "google/gemini-live-duplex-1",
+      "name": "Gemini Live Duplex 1",
+      "display_name": "Gemini Live Duplex 1",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/google/gemini-live-duplex-1",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_note": "Gateway meters session duration and reasoning tokens separately."
+      }
+    },
+    {
+      "id": "google/gemini-decision-2",
+      "name": "Gemini Decision 2",
+      "display_name": "Gemini Decision 2",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "decision",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/google/gemini-decision-2",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_note": "Input-only evaluation pricing varies by region."
+      },
+      "limit": {
+        "context": 262144
+      }
+    },
+    {
+      "id": "mistral/mistral-5-flash",
+      "name": "Mistral 5 Flash",
+      "display_name": "Mistral 5 Flash",
+      "category": "mistral",
+      "family": "mistral",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/mistral/mistral-5-flash",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "262144",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      }
+    },
+    {
+      "id": "mistral/mistral-5-nano",
+      "name": "Mistral 5 Nano",
+      "display_name": "Mistral 5 Nano",
+      "category": "mistral",
+      "family": "mistral",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/mistral/mistral-5-nano",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "262144",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/deepseek/deepseek-v4.1-flash-1214",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "262144",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214-fast",
+      "name": "DeepSeek V4.1 Flash 1214 Fast",
+      "display_name": "DeepSeek V4.1 Flash 1214 Fast",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/deepseek/deepseek-v4.1-flash-1214-fast",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "262144",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      }
+    },
+    {
+      "id": "openai/gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
+      "display_name": "GPT-6.3 Astra",
+      "category": "openai",
+      "family": "openai",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://vercel.com/ai-gateway/models/openai/gpt-6.3-astra",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "128000",
+        "listing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      }
     }
   ]
 }
