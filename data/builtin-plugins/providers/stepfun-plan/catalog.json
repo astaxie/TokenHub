@@ -339,7 +339,9 @@
           "text"
         ]
       },
-      "supported_parameters": [],
+      "supported_parameters": [
+        "max_tokens"
+      ],
       "last_updated": "2026-12-19",
       "metadata": {
         "availability": "retired",
@@ -352,8 +354,29 @@
         "pricing_status": "unverified",
         "verified_at": "2026-12-19",
         "catalog_reviewed_at": "2026-12-19",
-        "lifecycle_note": "China Step Plan only. Pay-as-you-go API access is unaffected."
-      }
+        "lifecycle_note": "China Step Plan only. Pay-as-you-go API access is unaffected.",
+        "reasoning_effort_options": "low,medium,high",
+        "reasoning_supported": "true",
+        "max_output_tokens": "64000"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 64000
+      },
+      "reasoning": {
+        "supported": true
+      },
+      "tool_call": true,
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      ]
     }
   ]
 }
