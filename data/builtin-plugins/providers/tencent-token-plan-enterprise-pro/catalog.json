@@ -1176,7 +1176,7 @@
       "endpoints": "chat/completions",
       "metadata": {
         "verified_at": "2026-10-16",
-        "catalog_reviewed_at": "2026-10-16",
+        "catalog_reviewed_at": "2026-12-19",
         "upstream_source": "https://cloud.tencent.com/document/product/1823/130659",
         "lifecycle_status": "active",
         "pricing_status": "unverified",
@@ -1187,9 +1187,11 @@
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130659",
         "pricing_note": "Subscription points are not USD per-token prices. Regional, model and time-window deductions differ; confirm configured upstream costs before publication.",
         "access_requirement": "Requires the named subscription plan and a permitted account; listing is not account entitlement.",
-        "usage_scope": "Enterprise subscription; region-specific model access and key permissions apply."
+        "usage_scope": "Enterprise subscription; region-specific model access and key permissions apply.",
+        "model_version": "DeepSeek-V4.1-Flash-1214",
+        "version_source": "https://cloud.tencent.com/document/product/1823/130659"
       },
-      "last_updated": "2026-10-16"
+      "last_updated": "2026-12-19"
     },
     {
       "id": "deepseek/deepseek-v4-flash-0731",
@@ -1457,6 +1459,80 @@
         "usage_scope": "Enterprise subscription; region-specific model access and key permissions apply."
       },
       "last_updated": "2026-10-16"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130659",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_points",
+        "access_requirement": "Subject to plan, region and account eligibility.",
+        "pricing_note": "Plan deductions vary by model, usage window and promotion.",
+        "usage_scope": "Enterprise subscription; region-specific model access and key permissions apply.",
+        "access_region": "Guangzhou / Singapore; regional rules differ",
+        "listing_date": "2026-12-15",
+        "listing_source": "https://cloud.tencent.com/document/product/1823/130675"
+      }
+    },
+    {
+      "id": "minimax-m4-highspeed",
+      "name": "MiniMax M4 Highspeed",
+      "display_name": "MiniMax M4 Highspeed",
+      "category": "minimax",
+      "family": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130659",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_points",
+        "access_requirement": "Subject to plan, region and account eligibility.",
+        "pricing_note": "Plan deductions vary by model, usage window and promotion.",
+        "usage_scope": "Enterprise subscription; region-specific model access and key permissions apply.",
+        "access_region": "Guangzhou / Singapore; regional rules differ",
+        "listing_date": "2026-12-14",
+        "listing_source": "https://cloud.tencent.com/document/product/1823/130675"
+      }
     }
   ]
 }

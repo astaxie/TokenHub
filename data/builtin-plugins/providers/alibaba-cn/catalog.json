@@ -5771,6 +5771,38 @@
         "support_note": "Catalog only: the regional media/session operation, adapter and native billing units require verification."
       },
       "last_updated": "2026-10-16"
+    },
+    {
+      "id": "vanchin/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214 (Vanchin)",
+      "display_name": "DeepSeek V4.1 Flash 1214 (Vanchin)",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "access_region": "China (Beijing), Vanchin direct supply",
+        "listing_date": "2026-12-16"
+      }
     }
   ]
 }

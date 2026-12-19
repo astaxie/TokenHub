@@ -20,6 +20,11 @@ func TestGemini4HTTPChatAndStreamContract(t *testing.T) {
 		{"gemini-4-carbon", "medium"},
 		{"gemini-4-hydrogen", "xhigh"},
 		{"gemini-4-neon", "xhigh"},
+		{"gemini-helium", "minimal"},
+		{"gemini-helium", "low"},
+		{"gemini-helium", "medium"},
+		{"gemini-helium", "high"},
+		{"gemini-helium", "xhigh"},
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream_%t_%s", tc.model, stream, tc.effort), func(t *testing.T) {
@@ -28,8 +33,8 @@ func TestGemini4HTTPChatAndStreamContract(t *testing.T) {
 					wantLimit = 32768
 				}
 				wantLevel := tc.effort
-				if wantLevel == "xhigh" {
-					wantLevel = "XHIGH"
+				if wantLevel == "xhigh" || tc.model == "gemini-helium" {
+					wantLevel = strings.ToUpper(tc.effort)
 				}
 				var calls atomic.Int32
 				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,5 +150,33 @@ func TestGeminiArgonRejectsInvalidContractBeforeHTTP(t *testing.T) {
 	}
 	if calls.Load() != 0 {
 		t.Fatalf("invalid contract reached upstream %d times", calls.Load())
+	}
+}
+
+func TestGeminiHeliumRejectsNestedReasoningBeforeHTTP(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) }))
+	defer upstream.Close()
+	adapter := GeminiAdapter{Client: upstream.Client()}
+	provider := Provider{BaseURL: upstream.URL}
+	var req ChatCompletionRequest
+	if err := json.Unmarshal([]byte(`{"model":"public-gemini","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"minimal"}}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	_, _, syncErr := adapter.Chat(context.Background(), provider, "gemini-helium", req)
+	var out bytes.Buffer
+	req.Stream = true
+	_, streamErr := adapter.ChatStream(context.Background(), provider, "gemini-helium", req, &out)
+	for _, err := range []error{syncErr, streamErr} {
+		if err == nil || AsHTTPError(err).Status != 400 || AsHTTPError(err).Code != "unsupported_reasoning_effort" {
+			t.Fatalf("expected local rejection for nested reasoning, got %v", err)
+		}
+	}
+	if calls.Load() != 0 || out.Len() != 0 {
+		t.Fatal("nested reasoning reached the upstream or emitted stream output")
+	}
+	req.raw["reasoning"] = json.RawMessage("null")
+	if _, err := buildGeminiRequest("gemini-helium", req); err != nil {
+		t.Fatalf("null reasoning should be treated as absent: %v", err)
 	}
 }

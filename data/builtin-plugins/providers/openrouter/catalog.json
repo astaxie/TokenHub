@@ -2938,7 +2938,12 @@
         "output": 65536
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-28",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter lists December 28 as the expiration date for this route.",
+        "catalog_reviewed_at": "2026-12-19"
       },
       "vision": true,
       "extra_capabilities": {
@@ -2959,7 +2964,8 @@
             "thought_signatures"
           ]
         }
-      }
+      },
+      "last_updated": "2026-12-19"
     },
     {
       "id": "google/gemini-2.5-pro-preview-05-06",
@@ -3086,7 +3092,12 @@
         "output": 32768
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-28",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter lists December 28 as the expiration date for this route.",
+        "catalog_reviewed_at": "2026-12-19"
       },
       "vision": true,
       "extra_capabilities": {
@@ -3105,7 +3116,8 @@
             "thought_signatures"
           ]
         }
-      }
+      },
+      "last_updated": "2026-12-19"
     },
     {
       "id": "google/gemini-3.1-flash-image-preview",
@@ -3132,14 +3144,20 @@
         "output": 65536
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-28",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter lists December 28 as the expiration date for this route.",
+        "catalog_reviewed_at": "2026-12-19"
       },
       "vision": true,
       "extra_capabilities": {
         "reasoning": {
           "supported": true
         }
-      }
+      },
+      "last_updated": "2026-12-19"
     },
     {
       "id": "google/gemini-3.1-flash-lite",
@@ -3204,14 +3222,20 @@
         "output": 65536
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-28",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter lists December 28 as the expiration date for this route.",
+        "catalog_reviewed_at": "2026-12-19"
       },
       "vision": true,
       "extra_capabilities": {
         "reasoning": {
           "supported": true
         }
-      }
+      },
+      "last_updated": "2026-12-19"
     },
     {
       "id": "google/gemini-3.1-pro-preview",
@@ -11461,6 +11485,456 @@
         "reasoning": {
           "supported": true
         }
+      }
+    },
+    {
+      "id": "google/gemini-helium",
+      "name": "Google: Gemini Helium",
+      "display_name": "Google: Gemini Helium",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "audio",
+          "file",
+          "image",
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/google/gemini-helium",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "65536",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":1.5,\"output\":7.5,\"cache_read\":0.075}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
+    },
+    {
+      "id": "google/gemini-helium:batch",
+      "name": "Google: Gemini Helium (batch)",
+      "display_name": "Google: Gemini Helium (batch)",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "audio",
+          "file",
+          "image",
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/google/gemini-helium:batch",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "65536",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.75,\"output\":3.75,\"cache_read\":0.0375}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs.",
+        "billing_mode": "batch"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
+    },
+    {
+      "id": "google/lyria-4",
+      "name": "Google: Lyria 4",
+      "display_name": "Google: Lyria 4",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/google/lyria-4",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "65536",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_request",
+        "original_prices": "{\"request\":0.1}"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
+    },
+    {
+      "id": "meta/muse-glimmer-1.5",
+      "name": "Meta: Muse Glimmer 1.5",
+      "display_name": "Meta: Muse Glimmer 1.5",
+      "category": "custom",
+      "family": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/meta/muse-glimmer-1.5",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "943718",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.3,\"output\":1.2,\"cache_read\":0.04}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      }
+    },
+    {
+      "id": "prime-intellect/intellect-4",
+      "name": "Prime Intellect: INTELLECT-4",
+      "display_name": "Prime Intellect: INTELLECT-4",
+      "category": "custom",
+      "family": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/prime-intellect/intellect-4",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "131072",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.1,\"output\":0.4,\"cache_read\":0.01}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      }
+    },
+    {
+      "id": "prime-intellect/intellect-4:free",
+      "name": "Prime Intellect: INTELLECT-4 (free)",
+      "display_name": "Prime Intellect: INTELLECT-4 (free)",
+      "category": "custom",
+      "family": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/prime-intellect/intellect-4:free",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "131072",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_note": "Free route with OpenRouter free-model limits. Check current availability."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      }
+    },
+    {
+      "id": "nex-agi/nex-ic",
+      "name": "Nex AGI: Nex-IC",
+      "display_name": "Nex AGI: Nex-IC",
+      "category": "custom",
+      "family": "custom",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/nex-agi/nex-ic",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "235929",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.6,\"output\":2.4,\"cache_read\":0.012}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs."
+      },
+      "limit": {
+        "context": 262144,
+        "output": 235929
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek: DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "393216",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_note": "Conditional pricing. Verify the route, context and time bands in the provider inventory."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 393216
+      }
+    },
+    {
+      "id": "mistralai/mistral-5-flash",
+      "name": "Mistral: Mistral 5 Flash",
+      "display_name": "Mistral: Mistral 5 Flash",
+      "category": "mistral",
+      "family": "mistral",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/mistralai/mistral-5-flash",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "262144",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.084,\"output\":0.24,\"cache_read\":0.01}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      }
+    },
+    {
+      "id": "mistralai/mistral-5-nano",
+      "name": "Mistral: Mistral 5 Nano",
+      "display_name": "Mistral: Mistral 5 Nano",
+      "category": "mistral",
+      "family": "mistral",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/mistralai/mistral-5-nano",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "262144",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.042,\"output\":0.12,\"cache_read\":0.005}",
+        "pricing_note": "OpenRouter reference at review time. Provider selection can change costs."
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      }
+    },
+    {
+      "id": "openai/gpt-6.3-astra",
+      "name": "OpenAI: GPT-6.3 Astra",
+      "display_name": "OpenAI: GPT-6.3 Astra",
+      "category": "openai",
+      "family": "openai",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "file",
+          "image",
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://openrouter.ai/openai/gpt-6.3-astra",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "max_output_tokens": "128000",
+        "listing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_note": "Conditional pricing. Verify the route, context and time bands in the provider inventory."
+      },
+      "limit": {
+        "context": 1050000,
+        "output": 128000
       }
     }
   ],

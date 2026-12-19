@@ -455,7 +455,7 @@
       "endpoints": "chat/completions",
       "metadata": {
         "verified_at": "2026-10-16",
-        "catalog_reviewed_at": "2026-10-16",
+        "catalog_reviewed_at": "2026-12-19",
         "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
         "lifecycle_status": "active",
         "pricing_status": "unverified",
@@ -466,9 +466,12 @@
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130060",
         "pricing_note": "Subscription points are not USD per-token prices. Regional, model and time-window deductions differ; confirm configured upstream costs before publication.",
         "access_requirement": "Requires the named subscription plan and a permitted account; listing is not account entitlement.",
-        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited."
+        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
+        "version_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "version_note": "The plan lists 1017 while the points table lists 1214. Verify the served version before relying on this alias.",
+        "points_source": "https://cloud.tencent.com/document/product/1823/133811"
       },
-      "last_updated": "2026-10-16"
+      "last_updated": "2026-12-19"
     },
     {
       "id": "deepseek/deepseek-v4-flash-0731",
@@ -939,9 +942,9 @@
       "endpoints": "chat/completions",
       "metadata": {
         "verified_at": "2026-10-16",
-        "catalog_reviewed_at": "2026-10-16",
+        "catalog_reviewed_at": "2026-12-19",
         "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
-        "lifecycle_status": "active",
+        "lifecycle_status": "deprecated",
         "pricing_status": "unverified",
         "access_region": "Account plan region",
         "billing_unit": "plan_points",
@@ -950,9 +953,11 @@
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130060",
         "pricing_note": "Subscription points are not USD per-token prices. Regional, model and time-window deductions differ; confirm configured upstream costs before publication.",
         "access_requirement": "Requires the named subscription plan and a permitted account; listing is not account entitlement.",
-        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited."
+        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
+        "shutdown_date": "2027-01-07",
+        "lifecycle_source": "https://cloud.tencent.com/document/product/1823/130060"
       },
-      "last_updated": "2026-10-16"
+      "last_updated": "2026-12-19"
     },
     {
       "id": "kimi-k3",
@@ -1067,6 +1072,80 @@
         "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited."
       },
       "last_updated": "2026-10-16"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_points",
+        "access_requirement": "Subject to plan, region and account eligibility.",
+        "pricing_note": "Plan deductions vary by model, usage window and promotion.",
+        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
+        "access_region": "Account plan region",
+        "listing_date": "2026-12-15",
+        "listing_source": "https://cloud.tencent.com/document/product/1823/130675"
+      }
+    },
+    {
+      "id": "minimax-m4-highspeed",
+      "name": "MiniMax M4 Highspeed",
+      "display_name": "MiniMax M4 Highspeed",
+      "category": "minimax",
+      "family": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_points",
+        "access_requirement": "Subject to plan, region and account eligibility.",
+        "pricing_note": "Plan deductions vary by model, usage window and promotion.",
+        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
+        "access_region": "Account plan region",
+        "listing_date": "2026-12-14",
+        "listing_source": "https://cloud.tencent.com/document/product/1823/130675"
+      }
     }
   ]
 }

@@ -4147,6 +4147,121 @@
         "replacement_model": "gpt-6-luna",
         "pricing_status": "reference"
       }
+    },
+    {
+      "id": "gpt-live-1.2",
+      "name": "GPT-Live-1.2",
+      "display_name": "GPT-Live-1.2",
+      "category": "openai",
+      "family": "gpt",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://developers.openai.com/api/docs/models/gpt-live-1.2",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-18",
+        "native_endpoints": "v1/live/sessions",
+        "parameter_note": "Video sharing uses WebRTC. Mandarin voices include tanyang and bailin. speech_eagerness accepts low, medium and high.",
+        "pricing_note": "Session duration rates. Backend model and tool usage is billed separately.",
+        "original_currency": "USD",
+        "original_unit": "per_minute",
+        "original_prices": "{\"active_audio\":0.05,\"active_video\":0.07,\"standby\":0.02}",
+        "pricing_source": "https://developers.openai.com/api/docs/models/gpt-live-1.2"
+      },
+      "release_date": "2026-12-18"
+    },
+    {
+      "id": "gpt-image-2.6-sunburst",
+      "name": "GPT Image 2.6 Sunburst",
+      "display_name": "GPT Image 2.6 Sunburst",
+      "category": "openai",
+      "family": "gpt-image",
+      "type": "image",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "image"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-11-04",
+        "native_endpoints": "images/generations,images/edits",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"text_input\":5,\"cached_text_input\":1.25,\"image_input\":8,\"cached_image_input\":2,\"image_output\":30}",
+        "pricing_source": "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"
+      },
+      "release_date": "2026-11-04"
+    },
+    {
+      "id": "gpt-image-2.6-flare",
+      "name": "GPT Image 2.6 Flare",
+      "display_name": "GPT Image 2.6 Flare",
+      "category": "openai",
+      "family": "gpt-image",
+      "type": "image",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "image"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-11-04",
+        "native_endpoints": "images/generations,images/edits",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"text_input\":5,\"cached_text_input\":1.25,\"image_input\":8,\"cached_image_input\":2,\"image_output\":30}",
+        "pricing_source": "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
+      },
+      "release_date": "2026-11-04"
     }
   ]
 }
