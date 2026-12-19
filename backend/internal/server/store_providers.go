@@ -262,6 +262,9 @@ func (s *GormStore) DeleteProvider(id string) error {
 			return err
 		}
 		if len(resourceIDs) > 0 {
+			if err := tx.Where("provider_resource_id IN ?", resourceIDs).Delete(&providerResourceKeyFailure{}).Error; err != nil {
+				return err
+			}
 			if err := tx.Where("scope_type = ? AND scope_id IN ?", "provider_resource", resourceIDs).Delete(&InFlightLease{}).Error; err != nil {
 				return err
 			}
@@ -792,6 +795,9 @@ func (s *GormStore) DeleteProviderResource(id string) error {
 			Update("provider_resource_id", "").Error; err != nil {
 			return err
 		}
+		if err := clearResourceKeyFailures(tx, id); err != nil {
+			return err
+		}
 		if err := tx.Where("scope_type = ? AND scope_id = ?", "provider_resource", id).Delete(&InFlightLease{}).Error; err != nil {
 			return err
 		}
@@ -930,7 +936,7 @@ func (s *GormStore) BulkOperateProviderResources(action string, ids []string) (P
 				continue
 			}
 		}
-		if err := s.db.Model(&ProviderResource{}).Where("id = ?", resource.ID).Updates(updates).Error; err != nil {
+		if err := s.updateResourceHealth(resource.ID, updates); err != nil {
 			result.Failed++
 			result.Errors = append(result.Errors, id+": "+err.Error())
 			continue
@@ -1242,7 +1248,7 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 
 	leaseID := NewID("lease")
 	acquiredLease := false
-	halfOpenClaimed := false
+	halfOpenClaimed, keyClaimed := false, false
 	var leaseConfirmedFor time.Duration
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockScopeForUpdate(tx, "provider_resource", resourceID); err != nil {
@@ -1263,18 +1269,18 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 		if resource.Status != StatusActive {
 			return NewHTTPError(http.StatusServiceUnavailable, "provider_resource_disabled", "Provider resource is disabled")
 		}
+		if !resource.Healthy && resource.CooldownUntil == nil {
+			return NewHTTPError(http.StatusServiceUnavailable, "provider_resource_unhealthy", "Provider resource is unhealthy")
+		}
+		if resource.CooldownUntil != nil && now.Before(*resource.CooldownUntil) {
+			return NewHTTPError(http.StatusTooManyRequests, "provider_resource_cooling_down", "Provider resource is cooling down")
+		}
+		keyClaimed, err = s.claimKeyTrial(tx, resourceID, attemptAPIKeyFromContext(ctx), now)
+		if err != nil {
+			return err
+		}
 		if !resource.Healthy {
-			// Half-open admission. The resource is parked; the trial is claimed by
-			// pushing cooldown_until into the future, which both rejects every
-			// concurrent request below and pre-arms the next window if this trial
-			// fails. The UPDATE is guarded by the deadline it read, so across
-			// replicas exactly one caller can win.
-			if resource.CooldownUntil == nil {
-				return NewHTTPError(http.StatusServiceUnavailable, "provider_resource_unhealthy", "Provider resource is unhealthy")
-			}
-			if now.Before(*resource.CooldownUntil) {
-				return NewHTTPError(http.StatusTooManyRequests, "provider_resource_cooling_down", "Provider resource is cooling down")
-			}
+			// Claim the resource trial only after the key is eligible.
 			nextDeadline := now.Add(s.cooldownWindow(resource.FailureCount))
 			claim := tx.Model(&ProviderResource{}).
 				Where("id = ? AND healthy = ? AND cooldown_until = ?", resourceID, false, resource.CooldownUntil).
@@ -1287,8 +1293,6 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 			}
 			resource.CooldownUntil = &nextDeadline
 			halfOpenClaimed = true
-		} else if resource.CooldownUntil != nil && now.Before(*resource.CooldownUntil) {
-			return NewHTTPError(http.StatusTooManyRequests, "provider_resource_cooling_down", "Provider resource is cooling down")
 		}
 		if resource.MaxConcurrency > 0 {
 			confirmedFor, err := s.acquireInFlightLease(tx, "provider_resource", resource.ID, resource.MaxConcurrency, leaseID)
@@ -1311,6 +1315,9 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 	}
 	// Tag the call context before deriving the lease context, so the marker reaches
 	// FinishProviderResourceAttempt on both the leased and the unleased path.
+	if keyClaimed {
+		ctx = withKeyHalfOpenClaim(ctx)
+	}
 	if halfOpenClaimed {
 		ctx = withHalfOpenClaim(ctx)
 	}
@@ -1409,15 +1416,14 @@ func (s *GormStore) FinishProviderResourceAttempt(ctx context.Context, resourceI
 					return err
 				}
 			}
+			// Neutral attempts account for usage without changing either streak.
+			if outcome == AttemptNeutral {
+				return nil
+			}
+			if err := recordKeySuccess(ctx, tx, resource, now); err != nil {
+				return err
+			}
 			switch {
-			case outcome != AttemptSucceeded:
-				// A neutral outcome (client disconnect, policy refusal, unsupported
-				// model) is not the resource's fault, so it must not add a failure —
-				// but it is not evidence the upstream works either. Leave the failure
-				// count, health and cooldown exactly as they were: clearing the count
-				// here would let an alternating failure/disconnect pattern keep the
-				// breaker from ever tripping, and would reset the backoff of a
-				// half-open trial whose client merely hung up.
 			case resource.Healthy:
 				// Ordinary success on a live resource: reset the consecutive failure
 				// run and drop a stale deadline left behind by an earlier trip.
@@ -1426,7 +1432,9 @@ func (s *GormStore) FinishProviderResourceAttempt(ctx context.Context, resourceI
 					updates["cooldown_until"] = nil
 				}
 			case closesBreaker && resource.Status == StatusActive:
-				// The half-open claimant confirmed the upstream: close the breaker.
+				if err := clearResourceKeyFailures(tx, resourceID); err != nil {
+					return err
+				}
 				updates["failure_count"] = 0
 				updates["healthy"] = true
 				updates["cooldown_until"] = nil
@@ -1443,16 +1451,14 @@ func (s *GormStore) FinishProviderResourceAttempt(ctx context.Context, resourceI
 				}).Error; err != nil {
 					return err
 				}
-			default:
-				// The breaker is open and this success came from a request that never
-				// held the trial permit — typically one already in flight when the
-				// breaker tripped. It proves nothing about the state being probed, so
-				// it must not touch the failure count, the deadline, or health.
 			}
 		} else {
-			nextFailures := s.nextFailureCount(resource.FailureCount)
+			nextFailures, trip, err := s.recordResourceFailure(tx, resource, attemptAPIKeyFromContext(ctx), now)
+			if err != nil {
+				return err
+			}
 			updates["failure_count"] = nextFailures
-			if nextFailures >= s.failureThreshold {
+			if trip {
 				cooldownUntil := now.Add(s.cooldownWindow(nextFailures))
 				updates["healthy"] = false
 				updates["cooldown_until"] = &cooldownUntil

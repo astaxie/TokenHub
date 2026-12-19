@@ -85,6 +85,10 @@ func halfOpenEligible(resource ProviderResource, now time.Time) bool {
 // half the cap, so neither a shift count nor a time.Duration can overflow no matter
 // how large failureCount grows.
 func (s *GormStore) cooldownWindow(failureCount int) time.Duration {
+	return s.cooldownWindowFor(failureCount, s.failureThreshold)
+}
+
+func (s *GormStore) cooldownWindowFor(failureCount, threshold int) time.Duration {
 	base := s.cooldownDuration
 	if base <= 0 {
 		return 0
@@ -94,7 +98,7 @@ func (s *GormStore) cooldownWindow(failureCount int) time.Duration {
 		return base
 	}
 	window := base
-	for i := s.failureThreshold; i < failureCount; i++ {
+	for i := threshold; i < failureCount; i++ {
 		if window > max/2 {
 			return max
 		}
@@ -119,7 +123,10 @@ func (s *GormStore) nextFailureCount(current int) int {
 // failureCountCeiling is the smallest failure count whose window already reaches
 // cooldownMax. Counting past it changes nothing, so the stored counter stops there.
 func (s *GormStore) failureCountCeiling() int {
-	ceiling := s.failureThreshold
+	return s.failureCountCeilingFor(s.failureThreshold)
+}
+
+func (s *GormStore) failureCountCeilingFor(ceiling int) int {
 	if ceiling < 1 {
 		ceiling = 1
 	}
@@ -177,6 +184,9 @@ func (s *GormStore) RecoverProviderResource(resourceID string) (ProviderResource
 		if result.RowsAffected == 0 {
 			recovered = resource
 			return nil
+		}
+		if err := clearResourceKeyFailures(tx, resourceID); err != nil {
+			return err
 		}
 		if !alreadyHealthy {
 			if err := tx.Create(&AlertEvent{

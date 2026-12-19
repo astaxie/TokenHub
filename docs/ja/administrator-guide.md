@@ -325,7 +325,9 @@ GPT-6 Sol／Luna 系のカタログにはこの設定が含まれますが、既
 
 ## Provider リソースの自動復旧
 
-`TOKENHUB_RESOURCE_FAILURE_THRESHOLD` 回連続で失敗した Provider リソースは切り離され、トラフィックの受信を停止してクールダウンに入ります。復旧は自動で行われ、管理者の操作は不要です。
+同じ API キーが同じリソースで `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` 回（既定値 `3`）連続して失敗すると、そのキーだけがそのリソースでクールダウンに入ります。ゲートウェイは他の候補を試し、利用できるリソースがなければ `429 api_key_resource_cooling_down` を返します。キーとリソースはクールダウンとバックオフの設定を共有します。
+
+連続失敗が `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` 回に達し、その間に異なるキーが `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` 個（既定値 `2`）以上失敗すると、リソース全体がクールダウンに入ります。成功するとリソースの連続失敗回数はリセットされ、他のキーのクールダウンは継続します。キー数のしきい値を `1` にすると、単一のキーでも全体のクールダウンと `provider_resource_cooling_down` アラートを発生させられます。キーを使わないプローブにはリソースの失敗回数のしきい値だけが適用されます。
 
 | フェーズ | 挙動 |
 | --- | --- |

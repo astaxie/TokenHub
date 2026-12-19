@@ -341,6 +341,7 @@ func newStoreWithDialect(databaseURL string, config Config, publishHeartbeat boo
 		return nil, err
 	}
 
+	failureThreshold := defaultInt(config.ResourceFailureThreshold, 3)
 	store := &GormStore{
 		db:                           db,
 		readDB:                       readDB,
@@ -354,7 +355,9 @@ func newStoreWithDialect(databaseURL string, config Config, publishHeartbeat boo
 		lastUsed:                     newLastUsedThrottle(),
 		modelLabels:                  newModelLabelCache(),
 		secretKey:                    config.SecretKey,
-		failureThreshold:             defaultInt(config.ResourceFailureThreshold, 3),
+		failureThreshold:             failureThreshold,
+		keyFailureThreshold:          defaultInt(config.ResourceKeyFailureThreshold, failureThreshold),
+		distinctKeyFailureThreshold:  defaultInt(config.ResourceDistinctKeyThreshold, 2),
 		cooldownDuration:             cooldownSecondsToDuration(defaultInt(config.ResourceCooldownSeconds, 300)),
 		cooldownMax:                  cooldownSecondsToDuration(defaultInt(config.ResourceCooldownMaxSeconds, 3600)),
 		sqliteDSN:                    dsn,

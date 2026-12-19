@@ -56,7 +56,7 @@ func (s *GormStore) TestProviderResource(id string) (ProviderResource, error) {
 		updates["failure_count"] = 0
 		updates["cooldown_until"] = nil
 	}
-	if err := s.db.Model(&ProviderResource{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+	if err := s.updateResourceHealth(id, updates); err != nil {
 		return ProviderResource{}, err
 	}
 	resource.Healthy = healthy
