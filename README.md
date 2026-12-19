@@ -173,6 +173,12 @@ TokenHub grows through product feedback, gateway integrations, documentation, te
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/misswell">
+        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
+        <br /><sub><b>misswell</b></sub>
+      </a>
+    </td>
+    <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/bailu-ZZ">
         <img src="https://avatars.githubusercontent.com/u/311096537?v=4" width="80px" alt="bailu-ZZ" />
         <br /><sub><b>bailu-ZZ</b></sub>
@@ -190,18 +196,12 @@ TokenHub grows through product feedback, gateway integrations, documentation, te
         <br /><sub><b>kiddyt00</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/coldbrewtea">
         <img src="https://avatars.githubusercontent.com/u/6879314?v=4" width="80px" alt="coldbrewtea" />
         <br /><sub><b>coldbrewtea</b></sub>
-      </a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="top" width="12.5%">
-      <a href="https://github.com/misswell">
-        <img src="https://avatars.githubusercontent.com/u/28730815?v=4" width="80px" alt="misswell" />
-        <br /><sub><b>misswell</b></sub>
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
