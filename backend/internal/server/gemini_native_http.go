@@ -247,11 +247,7 @@ func (s *Server) handleGeminiGenerate(w http.ResponseWriter, r *http.Request, mo
 	if !ok {
 		return
 	}
-	capability := AdapterCapabilityResponses
-	if stream {
-		capability = AdapterCapabilityResponseStream
-	}
-	routed.Routes = s.routesWithAdapterCapabilityOrProviderCall(routed.Call, routed.Routes, capability, providerRouteProtocolGemini)
+	routed.Routes = s.responsesGatewayRoutes(routed.Call, routed.Routes, stream, providerRouteProtocolGemini)
 	if len(routed.Routes) == 0 {
 		err := NewHTTPError(http.StatusNotImplemented, "provider_capability_not_supported", "No route supports the Gemini CLI compatibility protocol")
 		s.finishFailedRoutedCall(r, routed, nil, Usage{}, err, auditPayload)
@@ -334,7 +330,11 @@ func (s *Server) executeRoutedGemini(r *http.Request, routed RoutedCall, request
 		if err != nil {
 			return nil, Usage{}, err
 		}
+		bridge, bridged := s.geminiRouteBridge(prepared)
 		upstream := request
+		if bridged {
+			upstream = serializeGeminiCodexToolCalls(upstream)
+		}
 		if omitReasoningEffort {
 			upstream = withoutResponsesReasoningEffort(upstream)
 		}
@@ -351,8 +351,19 @@ func (s *Server) executeRoutedGemini(r *http.Request, routed RoutedCall, request
 			}
 			return body, usage, nil
 		}
+		if routeUsesTranslatedResponses(prepared) {
+			response, usage, err := s.executeResponsesThroughChat(ctx, prepared, upstream)
+			if err != nil {
+				return nil, usage, err
+			}
+			body, ok := response.(map[string]any)
+			if !ok {
+				return nil, usage, invalidProviderResponseError("translated upstream returned an invalid Responses payload")
+			}
+			return body, usage, nil
+		}
 		headers := r.Header
-		if bridge, ok := s.geminiRouteBridge(prepared); ok {
+		if bridged {
 			headers = bridge.GeminiHeaders(r.Header, payload)
 		}
 		response, usage, err := s.invokeResponsesAdapter(ctx, prepared, upstream, headers)
@@ -378,7 +389,11 @@ func (s *Server) handleStreamingGemini(w http.ResponseWriter, r *http.Request, r
 		if err != nil {
 			return struct{}{}, Usage{}, err
 		}
+		bridge, bridged := s.geminiRouteBridge(prepared)
 		upstream := request
+		if bridged {
+			upstream = serializeGeminiCodexToolCalls(upstream)
+		}
 		if omitReasoningEffort {
 			upstream = withoutResponsesReasoningEffort(upstream)
 		}
@@ -398,13 +413,17 @@ func (s *Server) handleStreamingGemini(w http.ResponseWriter, r *http.Request, r
 			streamWriter = transformer
 		}
 		headers := r.Header
-		if bridge, ok := s.geminiRouteBridge(prepared); ok {
+		if bridged {
 			headers = bridge.GeminiHeaders(r.Header, payload)
 		}
 		sink := newCodexGeminiStreamSink(streamWriter, request.Model, reverseNames)
 		_, usage, handled, err := s.runGatewayProviderCallHooksOutput(ctx, routed.Call, prepared, upstream, providerRouteProtocolGemini, streamWriter)
 		if !handled && err == nil {
-			usage, err = s.streamCodexCompatibility(ctx, prepared, upstream, headers, sink)
+			if routeUsesTranslatedResponses(prepared) {
+				usage, err = s.streamResponsesThroughChatSink(ctx, prepared, upstream, sink)
+			} else {
+				usage, err = s.streamCodexCompatibility(ctx, prepared, upstream, headers, sink)
+			}
 		}
 		if transformer != nil {
 			if closeErr := transformer.Close(); err == nil && closeErr != nil {
@@ -500,8 +519,8 @@ func geminiModelAllowed(models []Model, name string) bool {
 // geminiAccessibleModels only advertises models that this native Gemini
 // surface can actually execute. AccessibleModels deliberately answers the
 // broader gateway question and may include chat-only routes. Text models need
-// a plugin-declared Codex Responses bridge; media models need native Gemini
-// execution or a matching provider_call hook.
+// a protocol-translated Chat route or a plugin-declared Codex Responses bridge;
+// media models need native Gemini execution or a matching provider_call hook.
 func (s *Server) geminiAccessibleModels(key APIKey) []Model {
 	models := accessibleModelMembership(s.store, key)
 	compatible := make([]Model, 0, len(models))
@@ -519,9 +538,25 @@ func (s *Server) geminiAccessibleModels(key APIKey) []Model {
 		if err != nil {
 			continue
 		}
-		routes = s.routesWithAdapterCapability(routes, AdapterCapabilityResponses)
 		for _, route := range routes {
-			if _, ok := s.geminiRouteBridge(route); ok && routeMatchesProject(route.Route, key.ProjectID) {
+			if !routeMatchesProject(route.Route, key.ProjectID) {
+				continue
+			}
+			if routeUsesTranslatedResponses(route) {
+				if s.supportsChatCapability(route, false) || s.supportsChatCapability(route, true) {
+					compatible = append(compatible, model)
+					break
+				}
+				continue
+			}
+			if providerConfiguredUpstreamProtocol(route.Provider) == UpstreamProtocolOpenAIResponses {
+				if s.supportsResponsesCapability(route, false) || s.supportsResponsesCapability(route, true) {
+					compatible = append(compatible, model)
+					break
+				}
+				continue
+			}
+			if _, ok := s.geminiRouteBridge(route); ok && s.routeSupportsAdapterCapability(route, AdapterCapabilityResponses) {
 				compatible = append(compatible, model)
 				break
 			}

@@ -92,6 +92,9 @@ func (s *Server) executeChatRoute(
 	if bridge, ok := s.chatRouteBridge(route); ok {
 		return bridge.ExecuteChat(s, ctx, route, req, headers)
 	}
+	if routeTranslatesChatToResponses(route) {
+		return s.executeChatThroughResponses(ctx, route, req, headers)
+	}
 	adapter, err := s.adapterForRoute(route)
 	if err != nil {
 		return nil, Usage{}, err
@@ -133,6 +136,9 @@ func (s *Server) streamChatRoute(
 ) (Usage, error) {
 	if bridge, ok := s.streamChatRouteBridge(route); ok {
 		return bridge.StreamChat(s, ctx, route, req, headers, writer)
+	}
+	if routeTranslatesChatToResponses(route) {
+		return s.streamChatThroughResponses(ctx, route, req, headers, writer)
 	}
 	adapter, err := s.adapterForRoute(route)
 	if err != nil {

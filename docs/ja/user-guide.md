@@ -142,6 +142,24 @@ TokenHub は推論強度をベストエフォートのヒントとして扱い�
 
 Responses の推論強度は OpenAI 互換、Anthropic、Gemini の各ルートで利用できます。Azure OpenAI Responses と Responses のストリーミングは未実装で、`501 provider_capability_not_supported` を返します。
 
+## プロトコル変換と上流プロトコル
+
+TokenHub は受信 API と上流のワイヤープロトコルを分離します。Chat Completions、Responses、Anthropic Messages、Gemini 互換のテキストリクエストを選択した上流プロトコルへ変換し、メッセージ、ツール呼び出しと結果、画像、推論の継続情報、使用量とキャッシュ計上、逐次ストリーミングを保持します。
+
+OpenAI 互換タイプの Provider（`openai`、`openai_compatible`、`deepseek`、`qwen`、`local`、`kronk`）では、Provider の **詳細** 設定で **上流プロトコル** を選択できます。
+
+| 上流プロトコル | 動作 |
+| --- | --- |
+| 自動 | Provider の従来動作を維持します。`/v1/responses` は `/responses`、`/v1/chat/completions` は `/chat/completions` を呼び出します。 |
+| OpenAI Chat Completions | Responses と Anthropic Messages のリクエストを `/chat/completions` に変換します。Chat インターフェイスだけを提供する自己ホスト上流に適しています。 |
+| OpenAI Responses | Chat Completions と Anthropic Messages のリクエストを `/responses` に変換します。 |
+
+Anthropic と Gemini タイプの Provider はそれぞれ Anthropic Messages と Gemini を使用し、同じ変換レイヤー経由で Chat Completions、Responses、Anthropic Messages クライアントを受け付けます。Base URL の `/v1` や `/anthropic` は単なるパス接頭辞であり、上流プロトコルを選択するものではありません。Anthropic Messages へ変換する際、再利用可能なシステムプロンプトと会話のローリングプレフィックスに明示的な `cache_control` ブレークポイントを追加するため、OpenAI 形式のキャッシュヒントでも Anthropic 上流のプロンプトキャッシュが有効になります。
+
+Codex の名前空間ツールは上流向けに修飾済みの関数名へフラット化し、Responses 出力では名前空間とローカル名を復元します。変換ルートでは、外部アクセスが許可されている場合（`external_web_access` が `false` でない場合）、ホスト型の `web_search` を Anthropic のサーバー側 Web 検索または Gemini の Google Search にマッピングし、検索呼び出しと結果を後続ターンで再生できる Responses の `web_search_call` 項目として復元します。`file_search`、`computer_use`、`image_generation` など互換な上流実装がないホスト型ツールは、混在した Codex ツール群を引き続き利用できるよう、変換後の上流ツール一覧から省略されます。
+
+変換される Responses リクエストは上流ターンをまたいでステートレスである必要があります。`store: true`、`previous_response_id`、`conversation` は明確な `400` を返します。Codex のカスタム Provider と同様に `store: false` を指定し、`input` に会話履歴全体を渡してください。`background: true` は TokenHub の永続化レスポンスジョブキューで処理され、同じステートレス上流変換を使用します。表現できないコンテンツブロックは黙って破棄されず、明示的に失敗します。
+
 ## Anthropic および Gemini ルートでのツール呼び出しとマルチモーダル入力
 
 ネイティブの Anthropic または Gemini プロバイダーへルーティングされる Chat Completions リクエストでは、プレーンテキストだけでなくリクエストとレスポンスの全体が変換されます。

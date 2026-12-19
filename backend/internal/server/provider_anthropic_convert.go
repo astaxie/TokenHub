@@ -52,6 +52,7 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 	if err != nil {
 		return nil, err
 	}
+	hostedTools := anthropicWebSearchTools(req.hostedTools)
 	choice, err := parseChatToolChoice(req.ToolChoice)
 	if err != nil {
 		return nil, err
@@ -60,14 +61,30 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 		if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
 			return nil, unsupportedContentError(fmt.Sprintf("tool_choice names %q which is not present in tools", choice.Name))
 		}
-		payload["tools"] = anthropicToolDefinitions(tools)
+	}
+	if len(tools) > 0 || len(hostedTools) > 0 {
+		definitions := anthropicToolDefinitions(tools)
+		definitions = append(definitions, hostedTools...)
+		payload["tools"] = definitions
+	}
+	if len(tools) > 0 {
 		// tool_choice "none" keeps the tool definitions in place. Dropping them
 		// would change the tool system prompt, token usage and prompt-cache
 		// prefix, so it is not an equivalent rewrite.
 		payload["tool_choice"] = anthropicToolChoice(choice, req.ParallelToolCalls)
+	} else if len(hostedTools) > 0 {
+		if choice.Mode == "required" || choice.Mode == "function" {
+			return nil, unsupportedCapabilityError("Anthropic cannot force a server-side web_search tool")
+		}
+		if choice.Mode == "none" || req.ParallelToolCalls != nil {
+			payload["tool_choice"] = anthropicToolChoice(choice, req.ParallelToolCalls)
+		}
 	}
 	if err := validateCurrentAnthropicToolChoice(providerModel, payload); err != nil {
 		return nil, err
+	}
+	if req.promptCaching || req.PromptCacheKey != nil {
+		ensureAnthropicPromptCache(payload)
 	}
 	return payload, nil
 }
@@ -143,7 +160,10 @@ func anthropicStopSequences(value any) []string {
 }
 
 // anthropicMessagesFromChat splits OpenAI messages into the Anthropic top-level
-// system prompt and the user/assistant turn list.
+// system prompt and the ordered Messages turn list. Only leading system and
+// developer messages are lifted to the top-level system field. Later ones stay
+// in place as role=system turns so instruction scope and prompt-cache prefixes
+// match the source conversation.
 func anthropicMessagesFromChat(messages []ChatMessage) ([]map[string]any, []map[string]any, error) {
 	var (
 		system         []map[string]any
@@ -161,6 +181,7 @@ func anthropicMessagesFromChat(messages []ChatMessage) ([]map[string]any, []map[
 		pendingResults = nil
 	}
 
+	conversationStarted := false
 	for _, message := range messages {
 		switch message.Role {
 		case "system", "developer":
@@ -169,16 +190,28 @@ func anthropicMessagesFromChat(messages []ChatMessage) ([]map[string]any, []map[
 			if err != nil {
 				return nil, nil, err
 			}
-			if text := contentPartsText(parts); text != "" {
-				system = append(system, map[string]any{"type": "text", "text": text})
+			text := contentPartsText(parts)
+			if text == "" {
+				continue
 			}
+			block := map[string]any{"type": "text", "text": text}
+			if !conversationStarted {
+				system = append(system, block)
+				continue
+			}
+			converted = append(converted, map[string]any{
+				"role":    "system",
+				"content": []map[string]any{block},
+			})
 		case "tool":
+			conversationStarted = true
 			result, err := anthropicToolResultBlock(message)
 			if err != nil {
 				return nil, nil, err
 			}
 			pendingResults = append(pendingResults, result)
 		case "assistant":
+			conversationStarted = true
 			flushResults()
 			blocks, err := anthropicAssistantBlocks(message)
 			if err != nil {
@@ -189,6 +222,7 @@ func anthropicMessagesFromChat(messages []ChatMessage) ([]map[string]any, []map[
 			}
 			converted = append(converted, map[string]any{"role": "assistant", "content": blocks})
 		default:
+			conversationStarted = true
 			flushResults()
 			blocks, err := anthropicUserBlocks(message)
 			if err != nil {
@@ -212,10 +246,17 @@ func anthropicToolResultBlock(message ChatMessage) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var content any = contentPartsText(parts)
+	for _, part := range parts {
+		if part.Kind != chatContentText {
+			content = anthropicChatContentBlocks(parts)
+			break
+		}
+	}
 	return map[string]any{
 		"type":        "tool_result",
 		"tool_use_id": message.ToolCallID,
-		"content":     contentPartsText(parts),
+		"content":     content,
 	}, nil
 }
 
@@ -230,6 +271,7 @@ func anthropicAssistantBlocks(message ChatMessage) ([]map[string]any, error) {
 	if data := strings.TrimSpace(message.RedactedReasoningContent); data != "" {
 		blocks = append(blocks, map[string]any{"type": "redacted_thinking", "data": data})
 	}
+	blocks = append(blocks, anthropicWebSearchHistoryBlocks(message.HostedToolCalls)...)
 
 	parts, err := parseChatContent(message.Content)
 	if err != nil {
@@ -283,14 +325,17 @@ func anthropicUserBlocks(message ChatMessage) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return anthropicChatContentBlocks(parts), nil
+}
+
+func anthropicChatContentBlocks(parts []chatContentPart) []map[string]any {
 	blocks := make([]map[string]any, 0, len(parts))
 	for _, part := range parts {
 		switch part.Kind {
 		case chatContentText:
-			if part.Text == "" {
-				continue
+			if part.Text != "" {
+				blocks = append(blocks, map[string]any{"type": "text", "text": part.Text})
 			}
-			blocks = append(blocks, map[string]any{"type": "text", "text": part.Text})
 		case chatContentImageURL:
 			blocks = append(blocks, map[string]any{
 				"type":   "image",
@@ -307,12 +352,21 @@ func anthropicUserBlocks(message ChatMessage) ([]map[string]any, error) {
 			})
 		}
 	}
-	return blocks, nil
+	return blocks
 }
 
 // anthropicChatResponse converts an Anthropic Messages response body into an
-// OpenAI chat completion object.
+// OpenAI chat completion object without exposing TokenHub's hosted-tool
+// extension to ordinary Chat Completions clients.
 func anthropicChatResponse(body map[string]any, model string, usage Usage) (map[string]any, error) {
+	return anthropicChatResponseWithHosted(body, model, usage, false)
+}
+
+func anthropicChatResponseForRequest(body map[string]any, req ChatCompletionRequest, usage Usage) (map[string]any, error) {
+	return anthropicChatResponseWithHosted(body, req.Model, usage, len(anthropicWebSearchTools(req.hostedTools)) > 0)
+}
+
+func anthropicChatResponseWithHosted(body map[string]any, model string, usage Usage, includeHosted bool) (map[string]any, error) {
 	content, _ := body["content"].([]any)
 
 	var (
@@ -376,6 +430,11 @@ func anthropicChatResponse(body map[string]any, model string, usage Usage) (map[
 	}
 	if len(toolCalls) > 0 {
 		message["tool_calls"] = toolCalls
+	}
+	if includeHosted {
+		if hostedCalls := anthropicHostedWebSearchCalls(content); len(hostedCalls) > 0 {
+			message["hosted_tool_calls"] = hostedCalls
+		}
 	}
 
 	stopReason, _ := body["stop_reason"].(string)

@@ -562,7 +562,7 @@ func (a AnthropicAdapter) Chat(ctx context.Context, provider Provider, providerM
 		return nil, Usage{}, err
 	}
 	usage := anthropicUsage(body)
-	converted, err := anthropicChatResponse(body, req.Model, usage)
+	converted, err := anthropicChatResponseForRequest(body, req, usage)
 	if err != nil {
 		return nil, usage, err
 	}
@@ -581,7 +581,8 @@ func (a AnthropicAdapter) ChatStream(ctx context.Context, provider Provider, pro
 	}
 	defer resp.Body.Close()
 	encoder := newOpenAIChatStreamEncoder(w, req.Model, streamUsageRequested(req))
-	return streamAnthropicChatForProvider(resp.Body, encoder, provider)
+	emitHosted := len(anthropicWebSearchTools(req.hostedTools)) > 0
+	return streamAnthropicChatForProviderWithHosted(resp.Body, encoder, provider, emitHosted)
 }
 
 func (a AnthropicAdapter) Responses(ctx context.Context, provider Provider, providerModel string, req ResponsesRequest) (any, Usage, error) {
@@ -664,7 +665,7 @@ func (a GeminiAdapter) Chat(ctx context.Context, provider Provider, providerMode
 		return nil, Usage{}, err
 	}
 	usage := geminiUsage(body)
-	converted, err := geminiChatResponse(body, req.Model, usage)
+	converted, err := geminiChatResponseForRequest(body, req, usage)
 	if err != nil {
 		return nil, usage, err
 	}
@@ -683,7 +684,8 @@ func (a GeminiAdapter) ChatStream(ctx context.Context, provider Provider, provid
 	}
 	defer resp.Body.Close()
 	encoder := newOpenAIChatStreamEncoder(w, req.Model, streamUsageRequested(req))
-	return streamGeminiChatForProvider(resp.Body, encoder, provider)
+	emitHosted := len(geminiGoogleSearchTools(req.hostedTools)) > 0
+	return streamGeminiChatForProviderWithHosted(resp.Body, encoder, provider, emitHosted)
 }
 
 func (a GeminiAdapter) Responses(ctx context.Context, provider Provider, providerModel string, req ResponsesRequest) (any, Usage, error) {

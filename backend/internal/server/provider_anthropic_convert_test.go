@@ -779,3 +779,23 @@ func TestAnthropicStreamRejectsEmptyStream(t *testing.T) {
 		t.Fatalf("a stream that closes before sending content must be an error")
 	}
 }
+func TestAnthropicToolResultPreservesImageBlocks(t *testing.T) {
+	block, err := anthropicToolResultBlock(ChatMessage{
+		Role:       "tool",
+		ToolCallID: "call_1",
+		Content: []any{
+			map[string]any{"type": "text", "text": "inspect"},
+			map[string]any{"type": "image_url", "image_url": "https://example.com/a.png"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, ok := block["content"].([]map[string]any)
+	if !ok || len(content) != 2 {
+		t.Fatalf("tool result content = %#v", block["content"])
+	}
+	if content[0]["type"] != "text" || content[1]["type"] != "image" || content[1]["source"].(map[string]any)["url"] != "https://example.com/a.png" {
+		t.Fatalf("tool result blocks = %#v", content)
+	}
+}

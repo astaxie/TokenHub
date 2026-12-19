@@ -23,6 +23,14 @@ func buildGeminiRequest(providerModel string, req ChatCompletionRequest) (map[st
 		// was applied when it was not.
 		return nil, unsupportedCapabilityError("Gemini does not support parallel_tool_calls=false")
 	}
+	tools, err := parseChatTools(req.Tools)
+	if err != nil {
+		return nil, err
+	}
+	choice, err := parseChatToolChoice(req.ToolChoice)
+	if err != nil {
+		return nil, err
+	}
 
 	systemParts, contents, err := geminiContentsFromChat(req.Messages)
 	if err != nil {
@@ -62,20 +70,19 @@ func buildGeminiRequest(providerModel string, req ChatCompletionRequest) (map[st
 		payload["generationConfig"] = generationConfig
 	}
 
-	tools, err := parseChatTools(req.Tools)
-	if err != nil {
-		return nil, err
-	}
-	choice, err := parseChatToolChoice(req.ToolChoice)
-	if err != nil {
-		return nil, err
-	}
+	toolGroups := make([]map[string]any, 0, 2)
 	if len(tools) > 0 {
 		if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
 			return nil, unsupportedContentError(fmt.Sprintf("tool_choice names %q which is not present in tools", choice.Name))
 		}
-		payload["tools"] = []map[string]any{{"functionDeclarations": geminiToolDeclarations(tools)}}
+		toolGroups = append(toolGroups, map[string]any{"functionDeclarations": geminiToolDeclarations(tools)})
 		payload["toolConfig"] = map[string]any{"functionCallingConfig": geminiFunctionCallingConfig(choice)}
+	}
+	if choice.Mode != "none" && choice.Mode != "function" {
+		toolGroups = append(toolGroups, geminiGoogleSearchTools(req.hostedTools)...)
+	}
+	if len(toolGroups) > 0 {
+		payload["tools"] = toolGroups
 	}
 	return payload, nil
 }
@@ -364,8 +371,17 @@ func geminiUserParts(message ChatMessage) ([]map[string]any, error) {
 }
 
 // geminiChatResponse converts a Gemini generateContent response body into an
-// OpenAI chat completion object.
+// OpenAI chat completion object without exposing TokenHub's hosted-tool
+// extension to ordinary Chat Completions clients.
 func geminiChatResponse(body map[string]any, model string, usage Usage) (map[string]any, error) {
+	return geminiChatResponseWithHosted(body, model, usage, false)
+}
+
+func geminiChatResponseForRequest(body map[string]any, req ChatCompletionRequest, usage Usage) (map[string]any, error) {
+	return geminiChatResponseWithHosted(body, req.Model, usage, len(geminiGoogleSearchTools(req.hostedTools)) > 0)
+}
+
+func geminiChatResponseWithHosted(body map[string]any, model string, usage Usage, includeHosted bool) (map[string]any, error) {
 	candidates, _ := body["candidates"].([]any)
 	if len(candidates) == 0 {
 		if reason := geminiPromptBlockReason(body); reason != "" {
@@ -440,6 +456,13 @@ func geminiChatResponse(body map[string]any, model string, usage Usage) (map[str
 		message["tool_calls"] = toolCalls
 	} else if signature := textSignatures.encode(); signature != "" {
 		message["reasoning_signature"] = encodeProviderSignature(geminiTextSignatureProvider, signature)
+	}
+	if includeHosted {
+		if grounding, ok := candidate["groundingMetadata"].(map[string]any); ok {
+			if hostedCalls := geminiHostedWebSearchCalls(grounding); len(hostedCalls) > 0 {
+				message["hosted_tool_calls"] = hostedCalls
+			}
+		}
 	}
 
 	finishReason, _ := candidate["finishReason"].(string)

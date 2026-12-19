@@ -131,7 +131,7 @@ Invoke-WebRequest `
   -Body $tokenHubRequestBody
 ```
 
-If TokenHub returns `provider_capability_not_supported`, an administrator must correct the model route or provider resource type.
+If TokenHub returns `provider_capability_not_supported`, an administrator must align the Provider with the upstream wire protocol. For an OpenAI-compatible chat-only upstream, select **OpenAI Chat Completions** under the Provider **Advanced** settings; native Anthropic and Gemini Providers translate automatically. A Base URL suffix such as `/v1` or `/anthropic` does not select the protocol. Codex namespace tools are flattened and restored automatically. On translated routes, hosted `web_search` maps to Anthropic server-side web search or Gemini Google Search when external access is allowed (`external_web_access` is not `false`), and its calls and results are restored as Responses `web_search_call` items for later turns; other hosted tools without a compatible upstream implementation are omitted. Anthropic Messages translations add `cache_control` breakpoints so Codex cache hints can use upstream prompt caching.
 
 For the official DeepSeek provider, Responses and Codex are model-scoped and available with both `deepseek-v4-flash` and `deepseek-v4-pro`. Both models support server-side `web_search`, the Codex `apply_patch` custom tool, and `top_logprobs` from 0 through 20, but do not support image or file input. DeepSeek's Responses API is stateless, so clients must send the complete conversation history in `input` on every turn instead of relying on `previous_response_id` or `conversation`. DeepSeek manages context caching automatically. When `TOKENHUB_CACHE_AFFINITY_ENABLED=true`, TokenHub uses stable Codex session hints such as `session-id`, `client_metadata.session_id`, or `prompt_cache_key` to keep successive Responses turns on the same upstream account; this key controls gateway routing and does not create a separate TokenHub response cache.
 
@@ -336,7 +336,7 @@ To recover, restore `config.toml`, remove only the `TOKENHUB_API_KEY` line added
 | HTTP 404 | Wrong Base URL or model ID | Confirm `/v1` and query `GET /v1/models` again |
 | HTTP 429 / `quota_exceeded` | Request, token, cost, concurrency, or provider limit | Wait for recovery or adjust policy |
 | HTTP 503 / `provider_unavailable` | No healthy route | Check route, provider, and account resource health |
-| HTTP 501 / `provider_capability_not_supported` | Route cannot provide Responses or streaming Responses | Change the model route or provider resource |
+| HTTP 501 / `provider_capability_not_supported` | Route cannot provide Responses or streaming Responses | Align the Provider **Upstream Protocol** with the upstream service, or change the model route |
 
 Check only whether the key exists:
 
