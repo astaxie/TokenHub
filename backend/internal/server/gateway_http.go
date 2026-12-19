@@ -30,6 +30,9 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, NewHTTPError(400, "missing_model", "model is required"))
 		return
 	}
+	if s.rejectOversizedInput(w, r, req) {
+		return
+	}
 	admittedAt := time.Now().UTC()
 	call, err := s.admitRoutedCall(w, r, project, key, req.Model, req.Stream, requestTokenReservation(req))
 	if err != nil {
@@ -258,6 +261,9 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Model == "" {
 		writeError(w, r, NewHTTPError(400, "missing_model", "model is required"))
+		return
+	}
+	if s.rejectOversizedInput(w, r, req) {
 		return
 	}
 	if req.Background {
