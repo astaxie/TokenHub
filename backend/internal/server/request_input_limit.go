@@ -101,7 +101,8 @@ func estimateInputContent(value any) int64 {
 	case map[string]any:
 		kind, _ := v["type"].(string)
 		switch kind {
-		case "image", "input_image", "image_url", "input_audio", "audio", "input_file":
+		// Chat sends files as {"type":"file","file":{...}}; skip their inline data like Responses input_file.
+		case "image", "input_image", "image_url", "input_audio", "audio", "input_file", "file":
 			return 0
 		}
 		found := false

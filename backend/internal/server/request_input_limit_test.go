@@ -91,6 +91,28 @@ func TestEstimateRequestInputTokens(t *testing.T) {
 	}
 }
 
+func TestEstimateRequestInputTokensSkipsInlineFiles(t *testing.T) {
+	fileData := `"data:application/pdf;base64,` + strings.Repeat("JVBERi0xLjQK", 342) + `"`
+	responses := `{"input":[{"role":"user","content":[{"type":"input_text","text":"hi"},{"type":"input_file","filename":"test.pdf","file_data":` + fileData + `}]}]}`
+	chat := `{"messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"file","file":{"filename":"test.pdf","file_data":` + fileData + `}}]}]}`
+	var responsesReq ResponsesRequest
+	var compact map[string]json.RawMessage
+	var chatReq ChatCompletionRequest
+	for _, tc := range []struct {
+		body   string
+		target any
+	}{{responses, &responsesReq}, {responses, &compact}, {chat, &chatReq}} {
+		if err := json.Unmarshal([]byte(tc.body), tc.target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, request := range []any{responsesReq, compact, chatReq} {
+		if got := estimateRequestInputTokens(request); got != 1 {
+			t.Errorf("%T estimate = %d, want 1 for the text part only", request, got)
+		}
+	}
+}
+
 func TestRequestInputLimitBeforeRouting(t *testing.T) {
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,9 +193,16 @@ func TestRequestInputLimitBeforeRouting(t *testing.T) {
 	if resp.Code != http.StatusOK || calls.Load() != 1 {
 		t.Fatalf("at limit: %d %s, calls=%d", resp.Code, resp.Body, calls.Load())
 	}
+	// A Chat file part's inline data is not text, so only "hi" counts toward the limit.
+	fileData := `"data:application/pdf;base64,` + strings.Repeat("JVBERi0xLjQK", 342) + `"`
+	withFile := prefix + `"messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"file","file":{"filename":"test.pdf","file_data":` + fileData + `}}]}]}`
+	resp = doJSON(t, handler, http.MethodPost, chat, json.RawMessage(withFile), secret)
+	if resp.Code != http.StatusOK || calls.Load() != 2 {
+		t.Fatalf("chat file: %d %s, calls=%d", resp.Code, resp.Body, calls.Load())
+	}
 	server.config.MaxRequestInputTokens = 0
 	resp = doJSON(t, handler, http.MethodPost, chat, json.RawMessage(oversized+`}`), secret)
-	if resp.Code != http.StatusOK || calls.Load() != 2 {
+	if resp.Code != http.StatusOK || calls.Load() != 3 {
 		t.Fatalf("disabled: %d %s, calls=%d", resp.Code, resp.Body, calls.Load())
 	}
 }
