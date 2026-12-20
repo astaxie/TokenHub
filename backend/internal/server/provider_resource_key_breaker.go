@@ -37,15 +37,26 @@ func attemptAPIKeyFromContext(ctx context.Context) string {
 	return id
 }
 
-func withKeyHalfOpenClaim(ctx context.Context) context.Context {
+// withKeyHalfOpenClaim records the cooldown deadline the trial set when it
+// claimed the key, so completion can tell whether a newer cooldown replaced it.
+func withKeyHalfOpenClaim(ctx context.Context, deadline time.Time) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return context.WithValue(ctx, keyHalfOpenClaim{}, true)
+	return context.WithValue(ctx, keyHalfOpenClaim{}, deadline)
+}
+
+func keyHalfOpenDeadline(ctx context.Context) (time.Time, bool) {
+	if ctx == nil {
+		return time.Time{}, false
+	}
+	deadline, ok := ctx.Value(keyHalfOpenClaim{}).(time.Time)
+	return deadline, ok
 }
 
 func hasKeyHalfOpenClaim(ctx context.Context) bool {
-	return ctx != nil && ctx.Value(keyHalfOpenClaim{}) == true
+	_, ok := keyHalfOpenDeadline(ctx)
+	return ok
 }
 
 func (s *GormStore) keyCooldownWindow(failures int) time.Duration {
@@ -60,25 +71,31 @@ func keyFailures(tx *gorm.DB, resourceID, keyID string) *gorm.DB {
 	return tx.Where("provider_resource_id = ? AND api_key_id = ?", resourceID, keyID)
 }
 
-func (s *GormStore) claimKeyTrial(tx *gorm.DB, resourceID, keyID string, now time.Time) (bool, error) {
+// claimKeyTrial returns the new cooldown deadline when this call won the key's
+// half-open trial, or nil when the key has no cooldown.
+func (s *GormStore) claimKeyTrial(tx *gorm.DB, resourceID, keyID string, now time.Time) (*time.Time, error) {
 	if keyID == "" {
-		return false, nil
+		return nil, nil
 	}
 	var row providerResourceKeyFailure
 	if err := keyFailures(tx, resourceID, keyID).Find(&row).Error; err != nil || row.CooldownUntil == nil {
-		return false, err
+		return nil, err
 	}
-	if !now.Before(*row.CooldownUntil) {
-		claim := tx.Model(&row).Where("cooldown_until = ?", row.CooldownUntil).
-			Updates(map[string]any{"cooldown_until": now.Add(s.keyCooldownWindow(row.FailureCount)), "updated_at": now})
+	// Bind the expired deadline by value: Updates writes the new deadline into
+	// row before the WHERE clause is built, so a pointer would compare against it.
+	expired := *row.CooldownUntil
+	if !now.Before(expired) {
+		next := now.Add(s.keyCooldownWindow(row.FailureCount))
+		claim := tx.Model(&providerResourceKeyFailure{}).Where("id = ? AND cooldown_until = ?", row.ID, expired).
+			Updates(map[string]any{"cooldown_until": next, "updated_at": now})
 		if claim.Error != nil {
-			return false, claim.Error
+			return nil, claim.Error
 		}
 		if claim.RowsAffected == 1 {
-			return true, nil
+			return &next, nil
 		}
 	}
-	return false, NewHTTPError(http.StatusTooManyRequests, "api_key_resource_cooling_down", "API key is cooling down for this provider resource")
+	return nil, NewHTTPError(http.StatusTooManyRequests, "api_key_resource_cooling_down", "API key is cooling down for this provider resource")
 }
 
 // The parent resource is locked throughout the read, increment and streak count.
@@ -128,10 +145,13 @@ func (s *GormStore) recordResourceFailure(tx *gorm.DB, resource ProviderResource
 
 func recordKeySuccess(ctx context.Context, tx *gorm.DB, resource ProviderResource, now time.Time) error {
 	if keyID := attemptAPIKeyFromContext(ctx); keyID != "" {
-		query := keyFailures(tx, resource.ID, keyID)
-		if !hasKeyHalfOpenClaim(ctx) {
-			query = query.Where("cooldown_until IS NULL OR cooldown_until <= ?", now)
+		// A trial clears only the cooldown it claimed. A later claim or failure
+		// moves the deadline past it, and that newer cooldown is kept.
+		bound := now
+		if deadline, ok := keyHalfOpenDeadline(ctx); ok && deadline.After(now) {
+			bound = deadline
 		}
+		query := keyFailures(tx, resource.ID, keyID).Where("cooldown_until IS NULL OR cooldown_until <= ?", bound)
 		if err := query.Delete(&providerResourceKeyFailure{}).Error; err != nil {
 			return err
 		}

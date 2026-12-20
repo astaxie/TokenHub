@@ -224,3 +224,34 @@ func TestParkedKeyCannotClaimResourceTrial(t *testing.T) {
 	store.FinishProviderResourceAttempt(trial, id, lease, AttemptSucceeded, Usage{})
 	assertKeyFailureRows(t, store, id, 0)
 }
+
+func TestStaleKeyTrialKeepsNewerCooldown(t *testing.T) {
+	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	store.keyFailureThreshold = 1
+	store.cooldownDuration, store.cooldownMax = time.Minute, time.Hour
+	ctx := withAttemptAPIKey(t.Context(), "first")
+	store.FinishProviderResourceAttempt(ctx, id, "", AttemptFailed, Usage{})
+	expire := func() {
+		t.Helper()
+		if err := keyFailures(store.db, id, "first").Model(&providerResourceKeyFailure{}).
+			Update("cooldown_until", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	expire()
+	slowLease, slow, err := store.CheckProviderResourceCapacity(ctx, id)
+	if err != nil || !hasKeyHalfOpenClaim(slow) {
+		t.Fatalf("first trial was not admitted: %v", err)
+	}
+	expire()
+	lease, second, err := store.CheckProviderResourceCapacity(ctx, id)
+	if err != nil || !hasKeyHalfOpenClaim(second) {
+		t.Fatalf("second trial was not admitted: %v", err)
+	}
+	store.FinishProviderResourceAttempt(second, id, lease, AttemptFailed, Usage{})
+	store.FinishProviderResourceAttempt(slow, id, slowLease, AttemptSucceeded, Usage{})
+	assertKeyFailureRows(t, store, id, 1)
+	if _, _, err := store.CheckProviderResourceCapacity(ctx, id); err == nil || AsHTTPError(err).Code != "api_key_resource_cooling_down" {
+		t.Fatalf("stale trial cleared the newer cooldown: %v", err)
+	}
+}
