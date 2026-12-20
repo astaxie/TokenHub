@@ -28,7 +28,7 @@ func runReviewChatSSEStream(t *testing.T, request ResponsesRequest, wire string)
 	}
 	var output bytes.Buffer
 	sink := newResponsesSSEStreamSink(&output, request.Model, tools)
-	bridge := newChatSSEStreamBridge(sink, request.Model)
+	bridge := newChatSSEStreamBridgeWithTools(sink, request.Model, tools)
 	if _, err := bridge.Write([]byte(wire)); err != nil {
 		t.Fatalf("write Chat SSE: %v", err)
 	}
@@ -90,73 +90,87 @@ func TestChatSSEStreamBridgeAcceptsDoneWithoutFinishReason(t *testing.T) {
 }
 
 func TestChatSSEStreamBridgeAssemblesFragmentedToolName(t *testing.T) {
-	request, err := responsesRequestFromMap(map[string]any{
-		"model": "public-model",
-		"input": "weather",
-		"tools": []any{map[string]any{
-			"type":       "function",
-			"name":       "get_weather",
-			"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
-		}},
-	})
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name     string
+		toolName string
+		first    string
+		second   string
+	}{
+		{"prefix and suffix fragments", "get_weather", "get_", "weather"},
+		{"repeated character at fragment boundary", "get_all", "get_al", "l"},
+		{"provider repeats complete name", "get_weather", "get_weather", "get_weather"},
 	}
-	wire := reviewChatSSEFrame(t, map[string]any{
-		"choices": []any{map[string]any{
-			"index": 0,
-			"delta": map[string]any{"tool_calls": []any{map[string]any{
-				"index": 0, "id": "call_1", "type": "function",
-				"function": map[string]any{"name": "get_", "arguments": ""},
-			}}},
-		}},
-	}) + reviewChatSSEFrame(t, map[string]any{
-		"choices": []any{map[string]any{
-			"index": 0,
-			"delta": map[string]any{"tool_calls": []any{map[string]any{
-				"index":    0,
-				"function": map[string]any{"name": "weather", "arguments": "{}"},
-			}}},
-		}},
-	}) + reviewChatSSEFrame(t, map[string]any{
-		"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "tool_calls"}},
-	}) + "data: [DONE]\n\n"
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			request, err := responsesRequestFromMap(map[string]any{
+				"model": "public-model",
+				"input": "weather",
+				"tools": []any{map[string]any{
+					"type":       "function",
+					"name":       testCase.toolName,
+					"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire := reviewChatSSEFrame(t, map[string]any{
+				"choices": []any{map[string]any{
+					"index": 0,
+					"delta": map[string]any{"tool_calls": []any{map[string]any{
+						"index": 0, "id": "call_1", "type": "function",
+						"function": map[string]any{"name": testCase.first, "arguments": ""},
+					}}},
+				}},
+			}) + reviewChatSSEFrame(t, map[string]any{
+				"choices": []any{map[string]any{
+					"index": 0,
+					"delta": map[string]any{"tool_calls": []any{map[string]any{
+						"index":    0,
+						"function": map[string]any{"name": testCase.second, "arguments": "{}"},
+					}}},
+				}},
+			}) + reviewChatSSEFrame(t, map[string]any{
+				"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "tool_calls"}},
+			}) + "data: [DONE]\n\n"
 
-	output, _, err := runReviewChatSSEStream(t, request, wire)
-	if err != nil {
-		t.Fatalf("fragmented tool stream failed: %v", err)
-	}
-	var addedName, doneName, argumentsDoneName, completedName string
-	for _, event := range responsesSSEEvents(t, output) {
-		switch mapStringValue(event, "type") {
-		case "response.output_item.added":
-			item, _ := event["item"].(map[string]any)
-			if mapStringValue(item, "type") == "function_call" {
-				addedName = mapStringValue(item, "name")
+			output, _, err := runReviewChatSSEStream(t, request, wire)
+			if err != nil {
+				t.Fatalf("fragmented tool stream failed: %v", err)
 			}
-		case "response.output_item.done":
-			item, _ := event["item"].(map[string]any)
-			if mapStringValue(item, "type") == "function_call" {
-				doneName = mapStringValue(item, "name")
-				if mapStringValue(item, "call_id") != "call_1" || mapStringValue(item, "arguments") != "{}" {
-					t.Fatalf("completed tool item = %#v", item)
+			var addedName, doneName, argumentsDoneName, completedName string
+			for _, event := range responsesSSEEvents(t, output) {
+				switch mapStringValue(event, "type") {
+				case "response.output_item.added":
+					item, _ := event["item"].(map[string]any)
+					if mapStringValue(item, "type") == "function_call" {
+						addedName = mapStringValue(item, "name")
+					}
+				case "response.output_item.done":
+					item, _ := event["item"].(map[string]any)
+					if mapStringValue(item, "type") == "function_call" {
+						doneName = mapStringValue(item, "name")
+						if mapStringValue(item, "call_id") != "call_1" || mapStringValue(item, "arguments") != "{}" {
+							t.Fatalf("completed tool item = %#v", item)
+						}
+					}
+				case "response.function_call_arguments.done":
+					argumentsDoneName = mapStringValue(event, "name")
+				case "response.completed":
+					response, _ := event["response"].(map[string]any)
+					output, _ := anySlice(response["output"])
+					for _, rawItem := range output {
+						item, _ := rawItem.(map[string]any)
+						if mapStringValue(item, "type") == "function_call" {
+							completedName = mapStringValue(item, "name")
+						}
+					}
 				}
 			}
-		case "response.function_call_arguments.done":
-			argumentsDoneName = mapStringValue(event, "name")
-		case "response.completed":
-			response, _ := event["response"].(map[string]any)
-			output, _ := anySlice(response["output"])
-			for _, rawItem := range output {
-				item, _ := rawItem.(map[string]any)
-				if mapStringValue(item, "type") == "function_call" {
-					completedName = mapStringValue(item, "name")
-				}
+			if addedName != testCase.toolName || doneName != testCase.toolName || argumentsDoneName != testCase.toolName || completedName != testCase.toolName {
+				t.Fatalf("fragmented tool names = added %q, done %q, arguments.done %q, final %q\n%s", addedName, doneName, argumentsDoneName, completedName, output)
 			}
-		}
-	}
-	if addedName != "get_weather" || doneName != "get_weather" || argumentsDoneName != "get_weather" || completedName != "get_weather" {
-		t.Fatalf("fragmented tool names = added %q, done %q, arguments.done %q, final %q\n%s", addedName, doneName, argumentsDoneName, completedName, output)
+		})
 	}
 }
 
@@ -273,6 +287,9 @@ func TestChatToOpenAIResponsesRejectsUnsupportedControls(t *testing.T) {
 		}{
 			{"n greater than one", map[string]any{"n": 2}, "chat_n_unsupported"},
 			{"stop sequences", map[string]any{"stop": []any{"END"}}, "chat_stop_unsupported"},
+			{"stop whitespace string", map[string]any{"stop": "\n\n"}, "chat_stop_unsupported"},
+			{"stop whitespace array", map[string]any{"stop": []any{"\n\n"}}, "chat_stop_unsupported"},
+			{"stop single space", map[string]any{"stop": " "}, "chat_stop_unsupported"},
 		} {
 			t.Run(fmt.Sprintf("%s-stream=%v", testCase.name, stream), func(t *testing.T) {
 				payload := map[string]any{

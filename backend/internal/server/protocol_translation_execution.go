@@ -52,7 +52,7 @@ func (s *Server) streamResponsesThroughChat(
 		return nil, Usage{}, err
 	}
 	sink := newResponsesSSEStreamSink(writer, req.Model, prepared.tools)
-	usage, err := s.streamPreparedResponsesThroughChat(ctx, route, req, prepared.chat, sink)
+	usage, err := s.streamPreparedResponsesThroughChat(ctx, route, req, prepared.chat, prepared.tools, sink)
 	if err != nil {
 		return nil, usage, err
 	}
@@ -71,7 +71,7 @@ func (s *Server) streamResponsesThroughChatSink(
 	if err != nil {
 		return Usage{}, err
 	}
-	return s.streamPreparedResponsesThroughChat(ctx, route, req, prepared.chat, sink)
+	return s.streamPreparedResponsesThroughChat(ctx, route, req, prepared.chat, prepared.tools, sink)
 }
 
 func (s *Server) streamPreparedResponsesThroughChat(
@@ -79,6 +79,7 @@ func (s *Server) streamPreparedResponsesThroughChat(
 	route RouteSelection,
 	req ResponsesRequest,
 	chatReq ChatCompletionRequest,
+	tools *responsesToolRegistry,
 	sink codexResponsesStreamSink,
 ) (Usage, error) {
 	chatReq.Stream = true
@@ -90,7 +91,7 @@ func (s *Server) streamPreparedResponsesThroughChat(
 	if err != nil {
 		return Usage{}, err
 	}
-	bridge := newChatSSEStreamBridge(sink, req.Model)
+	bridge := newChatSSEStreamBridgeWithTools(sink, req.Model, tools)
 	usage, err := adapter.ChatStream(ctx, route.Provider, route.ProviderModel, chatReq, bridge)
 	if err != nil {
 		if providerResourceModelUnsupportedError(err) {
@@ -187,10 +188,25 @@ func validateChatToResponsesControls(req ChatCompletionRequest) error {
 			}
 		}
 	}
-	if req.Stop != nil && !emptyJSONValue(req.Stop) {
+	if req.Stop != nil && !chatStopEmpty(req.Stop) {
 		return unsupportedChatTranslationError("chat_stop_unsupported", "Chat Completions stop sequences cannot be translated to a Responses upstream")
 	}
 	return nil
+}
+
+func chatStopEmpty(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return typed == ""
+	case []any:
+		return len(typed) == 0
+	case []string:
+		return len(typed) == 0
+	default:
+		return false
+	}
 }
 
 func unsupportedChatTranslationError(code string, detail string) error {

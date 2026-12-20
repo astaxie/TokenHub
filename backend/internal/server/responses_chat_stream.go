@@ -20,10 +20,15 @@ type chatSSEStreamBridge struct {
 }
 
 func newChatSSEStreamBridge(sink codexResponsesStreamSink, model string) *chatSSEStreamBridge {
+	return newChatSSEStreamBridgeWithTools(sink, model, nil)
+}
+
+func newChatSSEStreamBridgeWithTools(sink codexResponsesStreamSink, model string, tools *responsesToolRegistry) *chatSSEStreamBridge {
 	decoder := &chatSSEStreamDecoder{
-		sink:  sink,
-		model: model,
-		tools: map[int]*chatSSEToolState{},
+		sink:              sink,
+		model:             model,
+		tools:             map[int]*chatSSEToolState{},
+		declaredToolNames: tools.chatToolNameSet(),
 	}
 	return &chatSSEStreamBridge{
 		decoder: decoder,
@@ -65,20 +70,21 @@ type chatSSEStreamDecoder struct {
 	aborted    bool
 	sawChunk   bool
 
-	finishReason  string
-	sawFinish     bool
-	sawDone       bool
-	closedContent bool
-	usage         Usage
-	textSeen      bool
-	refusalSeen   bool
-	hasContent    bool
-	reasoningSeen bool
-	reasoningDone bool
-	signature     string
-	hasTools      bool
-	tools         map[int]*chatSSEToolState
-	toolSequence  int
+	finishReason      string
+	sawFinish         bool
+	sawDone           bool
+	closedContent     bool
+	usage             Usage
+	textSeen          bool
+	refusalSeen       bool
+	hasContent        bool
+	reasoningSeen     bool
+	reasoningDone     bool
+	signature         string
+	hasTools          bool
+	tools             map[int]*chatSSEToolState
+	toolSequence      int
+	declaredToolNames map[string]struct{}
 }
 
 func (d *chatSSEStreamDecoder) consume(event serverSentEvent) error {
@@ -311,7 +317,7 @@ func (d *chatSSEStreamDecoder) consumeToolCall(call map[string]any) error {
 		state.id = appendStreamIdentity(state.id, id)
 	}
 	if name != "" {
-		state.name = appendStreamIdentity(state.name, name)
+		state.name = d.appendToolName(state.name, name)
 	}
 	if signature != "" {
 		state.signature = appendStreamIdentity(state.signature, signature)
@@ -352,8 +358,10 @@ func (d *chatSSEStreamDecoder) emitToolSignature(state *chatSSEToolState) error 
 	return nil
 }
 
-// appendStreamIdentity accepts both fragmented deltas and providers that repeat
-// the complete tool id or function name on every chunk.
+// appendStreamIdentity accepts fragmented deltas and providers that repeat the
+// complete identity on later chunks. A suffix match is not evidence of a
+// duplicate: a genuine fragment can repeat the character the current value ends
+// with (for example "get_al" followed by "l").
 func appendStreamIdentity(current string, incoming string) string {
 	if incoming == "" {
 		return current
@@ -361,13 +369,41 @@ func appendStreamIdentity(current string, incoming string) string {
 	if current == "" {
 		return incoming
 	}
-	if incoming == current || strings.HasSuffix(current, incoming) {
-		return current
-	}
-	if strings.HasPrefix(incoming, current) {
+	if incoming == current || strings.HasPrefix(incoming, current) {
 		return incoming
 	}
 	return current + incoming
+}
+
+func (d *chatSSEStreamDecoder) appendToolName(current string, incoming string) string {
+	if incoming == "" {
+		return current
+	}
+	if current == "" {
+		return incoming
+	}
+	if incoming == current || strings.HasPrefix(incoming, current) {
+		return incoming
+	}
+	combined := current + incoming
+	if d.isDeclaredToolName(combined) {
+		return combined
+	}
+	if d.isDeclaredToolName(current) && (strings.HasPrefix(current, incoming) || strings.HasSuffix(current, incoming)) {
+		return current
+	}
+	if d.isDeclaredToolName(incoming) {
+		return incoming
+	}
+	return combined
+}
+
+func (d *chatSSEStreamDecoder) isDeclaredToolName(name string) bool {
+	if d == nil || name == "" || len(d.declaredToolNames) == 0 {
+		return false
+	}
+	_, ok := d.declaredToolNames[name]
+	return ok
 }
 
 func (d *chatSSEStreamDecoder) maybeStartTool(state *chatSSEToolState) error {

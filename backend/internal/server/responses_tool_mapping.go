@@ -34,6 +34,20 @@ func newResponsesToolRegistry() *responsesToolRegistry {
 	}
 }
 
+// chatToolNameSet returns the flattened upstream names declared to the Chat
+// upstream. Stream reassembly uses these names to distinguish a genuine name
+// fragment from a provider repeating an already-complete name.
+func (r *responsesToolRegistry) chatToolNameSet() map[string]struct{} {
+	if r == nil || len(r.byChatName) == 0 {
+		return nil
+	}
+	names := make(map[string]struct{}, len(r.byChatName))
+	for name := range r.byChatName {
+		names[name] = struct{}{}
+	}
+	return names
+}
+
 func responsesToolKey(namespace string, name string) string {
 	return namespace + "\x00" + name
 }
