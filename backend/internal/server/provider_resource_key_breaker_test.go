@@ -20,9 +20,22 @@ func secondBreakerSecret(t *testing.T, store *GormStore) string {
 	return secret
 }
 
+// breakerKeys creates real API keys with the given IDs, since key failure
+// state is only recorded for keys that still exist.
+func breakerKeys(t *testing.T, store *GormStore, ids ...string) {
+	t.Helper()
+	project := store.CreateProject(Project{Name: "Breaker keys"})
+	for _, id := range ids {
+		if _, _, err := store.CreateAPIKey(project.ID, APIKey{ID: id, Name: id, Status: StatusActive}, "thk_breaker_"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestGatewayResourceKeyIsolationAndFailover(t *testing.T) {
 	store, first, id := newResourceRoutedStore(t, "flaky_resource")
 	second := secondBreakerSecret(t, store)
+	breakerKeys(t, store, "third")
 	store.keyFailureThreshold = 2
 	store.failureThreshold = 2
 	failing, calls := true, 0
@@ -94,6 +107,7 @@ func assertKeyFailureRows(t *testing.T, store *GormStore, id string, want int64)
 
 func TestResourceKeyHalfOpen(t *testing.T) {
 	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	breakerKeys(t, store, "first")
 	store.keyFailureThreshold = 1
 	store.cooldownDuration, store.cooldownMax = time.Minute, time.Hour
 	ctx := withAttemptAPIKey(t.Context(), "first")
@@ -158,6 +172,7 @@ func TestResourceDistinctKeyTripAndCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	breakerKeys(t, store, "second")
 	store.failureThreshold, store.keyFailureThreshold = 2, 2
 	fail := func(ctx context.Context) {
 		store.FinishProviderResourceAttempt(ctx, id, "", AttemptFailed, Usage{})
@@ -207,6 +222,7 @@ func TestParkedKeyCannotClaimResourceTrial(t *testing.T) {
 	t.Setenv("TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD", "1")
 	t.Setenv("TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD", "1")
 	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	breakerKeys(t, store, "first")
 	first := withAttemptAPIKey(t.Context(), "first")
 	store.FinishProviderResourceAttempt(first, id, "", AttemptFailed, Usage{})
 	if findResource(t, store, id).Healthy {
@@ -227,6 +243,7 @@ func TestParkedKeyCannotClaimResourceTrial(t *testing.T) {
 
 func TestStaleKeyTrialKeepsNewerCooldown(t *testing.T) {
 	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	breakerKeys(t, store, "first")
 	store.keyFailureThreshold = 1
 	store.cooldownDuration, store.cooldownMax = time.Minute, time.Hour
 	ctx := withAttemptAPIKey(t.Context(), "first")
@@ -258,6 +275,7 @@ func TestStaleKeyTrialKeepsNewerCooldown(t *testing.T) {
 
 func TestResourceMonitorResetClearsDistinctKeyStreak(t *testing.T) {
 	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	breakerKeys(t, store, "key-a", "key-b")
 	store.failureThreshold, store.keyFailureThreshold, store.distinctKeyFailureThreshold = 2, 2, 2
 	fail := func(keyID string) {
 		store.FinishProviderResourceAttempt(withAttemptAPIKey(t.Context(), keyID), id, "", AttemptFailed, Usage{})
@@ -282,5 +300,45 @@ func TestResourceMonitorResetClearsDistinctKeyStreak(t *testing.T) {
 	}
 	if _, _, err := store.CheckProviderResourceCapacity(withAttemptAPIKey(t.Context(), "key-a"), id); err != nil {
 		t.Fatalf("key A should still route after key B failed alone: %v", err)
+	}
+}
+
+func TestLateCompletionForDeletedKeyLeavesNoState(t *testing.T) {
+	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	breakerKeys(t, store, "key-a", "key-b")
+	store.failureThreshold, store.keyFailureThreshold, store.distinctKeyFailureThreshold = 2, 2, 2
+	ctxA := withAttemptAPIKey(t.Context(), "key-a")
+	lease, attempt, err := store.CheckProviderResourceCapacity(ctxA, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteAPIKey("key-a"); err != nil {
+		t.Fatal(err)
+	}
+	store.FinishProviderResourceAttempt(attempt, id, lease, AttemptFailed, Usage{})
+	assertKeyFailureRows(t, store, id, 0)
+	store.FinishProviderResourceAttempt(withAttemptAPIKey(t.Context(), "key-b"), id, "", AttemptFailed, Usage{})
+	assertKeyFailureRows(t, store, id, 1)
+	if !findResource(t, store, id).Healthy {
+		t.Fatal("deleted key counted toward the distinct-key threshold")
+	}
+
+	// A key removed with its project is skipped the same way.
+	project := store.CreateProject(Project{Name: "Doomed tenant"})
+	if _, _, err := store.CreateAPIKey(project.ID, APIKey{ID: "key-c", Name: "key-c", Status: StatusActive}, "thk_breaker_key-c"); err != nil {
+		t.Fatal(err)
+	}
+	ctxC := withAttemptAPIKey(t.Context(), "key-c")
+	lease, attempt, err = store.CheckProviderResourceCapacity(ctxC, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteProject(project.ID); err != nil {
+		t.Fatal(err)
+	}
+	store.FinishProviderResourceAttempt(attempt, id, lease, AttemptFailed, Usage{})
+	assertKeyFailureRows(t, store, id, 1)
+	if !findResource(t, store, id).Healthy {
+		t.Fatal("key from a deleted project counted toward the distinct-key threshold")
 	}
 }

@@ -104,12 +104,61 @@ func (s *GormStore) recordResourceFailure(tx *gorm.DB, resource ProviderResource
 	if keyID == "" {
 		return next, next >= s.failureThreshold, nil
 	}
-	var row providerResourceKeyFailure
-	if err := keyFailures(tx, resource.ID, keyID).Find(&row).Error; err != nil {
+	live, err := s.lockLiveAttemptKey(tx, keyID)
+	if err != nil {
 		return 0, false, err
 	}
+	// A key deleted while its attempt was in flight keeps no per-key state, so
+	// it cannot count toward the distinct-key threshold below.
+	if live {
+		if err := s.upsertKeyFailure(tx, resource.ID, keyID, now); err != nil {
+			return 0, false, err
+		}
+	}
+	if !resource.Healthy {
+		return next, true, nil
+	}
+	// Only failed recovery trials escalate the resource backoff. A single
+	// noisy key may already have saturated the counter before another fails.
+	next = min(next, s.failureThreshold)
+	if next < s.failureThreshold {
+		return next, false, nil
+	}
+	var distinct int64
+	err = tx.Model(&providerResourceKeyFailure{}).
+		Where("provider_resource_id = ? AND active_for_resource = ?", resource.ID, true).Count(&distinct).Error
+	return next, distinct >= int64(s.distinctKeyFailureThreshold), err
+}
+
+// lockLiveAttemptKey reports whether the attempt's key still exists and holds
+// it against DeleteAPIKey and DeleteProject until the transaction commits.
+// Both take their scope lock before removing the key's failure rows, so a late
+// completion either sees the key gone or finishes before those rows are removed.
+func (s *GormStore) lockLiveAttemptKey(tx *gorm.DB, keyID string) (bool, error) {
+	if err := s.lockScopeForSharedRead(tx, "api_key", keyID); err != nil {
+		return false, err
+	}
+	var key APIKey
+	if err := tx.Select("id", "project_id").Where("id = ?", keyID).Limit(1).Find(&key).Error; err != nil || key.ID == "" {
+		return false, err
+	}
+	if err := s.lockScopeForSharedRead(tx, "project", key.ProjectID); err != nil {
+		return false, err
+	}
+	// DeleteProject removes keys under the project lock alone, so check again
+	// now that it is held.
+	var count int64
+	err := tx.Model(&APIKey{}).Where("id = ?", keyID).Count(&count).Error
+	return count > 0, err
+}
+
+func (s *GormStore) upsertKeyFailure(tx *gorm.DB, resourceID, keyID string, now time.Time) error {
+	var row providerResourceKeyFailure
+	if err := keyFailures(tx, resourceID, keyID).Find(&row).Error; err != nil {
+		return err
+	}
 	if row.ID == "" {
-		row = providerResourceKeyFailure{ID: NewID("rkf"), ProviderResourceID: resource.ID, APIKeyID: keyID}
+		row = providerResourceKeyFailure{ID: NewID("rkf"), ProviderResourceID: resourceID, APIKeyID: keyID}
 	}
 	if ceiling := s.keyFailureCountCeiling(); row.FailureCount < ceiling {
 		row.FailureCount++
@@ -122,25 +171,10 @@ func (s *GormStore) recordResourceFailure(tx *gorm.DB, resource ProviderResource
 		until := now.Add(s.keyCooldownWindow(row.FailureCount))
 		row.CooldownUntil = &until
 	}
-	if err := tx.Clauses(clause.OnConflict{
+	return tx.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "provider_resource_id"}, {Name: "api_key_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"failure_count", "cooldown_until", "active_for_resource", "updated_at"}),
-	}).Create(&row).Error; err != nil {
-		return 0, false, err
-	}
-	if !resource.Healthy {
-		return next, true, nil
-	}
-	// Only failed recovery trials escalate the resource backoff. A single
-	// noisy key may already have saturated the counter before another fails.
-	next = min(next, s.failureThreshold)
-	if next < s.failureThreshold {
-		return next, false, nil
-	}
-	var distinct int64
-	err := tx.Model(&providerResourceKeyFailure{}).
-		Where("provider_resource_id = ? AND active_for_resource = ?", resource.ID, true).Count(&distinct).Error
-	return next, distinct >= int64(s.distinctKeyFailureThreshold), err
+	}).Create(&row).Error
 }
 
 func recordKeySuccess(ctx context.Context, tx *gorm.DB, resource ProviderResource, now time.Time) error {
