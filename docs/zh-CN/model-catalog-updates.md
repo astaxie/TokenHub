@@ -4,6 +4,14 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 目录核查补充了上游模型，并记录访问条件、生命周期、调用兼容性和价格边界。目录收录用于发现候选模型，不代表已具备调用支持、账号已获授权、上游实时健康或生产环境已上线。
 
+## 2026 年 12 月 20 日 · DeepSeek 官方直连
+
+V4.1 Flash 1214 请用 `deepseek-flash`。官方仍接受 `deepseek-v4-flash` 和 `deepseek-v4-flash-vision-exp`，按当前 Flash 费率计费。`deepseek-chat` 和 `deepseek-reasoner` 已于 7 月 24 日停用，官方目录会阻止用这两个 ID 发布新路由。请手动迁移已有路由。使用 Chat 时，前者将 `reasoning_effort` 设为 `none`，后者设为 `high`。独立托管渠道沿用各自的规则。
+
+刷新目录后请核对已有库存。重新导入参数声明可能覆盖已配置的成本，请先记录费率并在导入后复核。Jev 支持 JSON 输出和自动选择工具。Chat 用 `response_format`，指定 `top_logprobs`（0–20）时需设置 `logprobs: true`。强制调用某个函数前请关闭思考。Responses 用 `text.format`，可单独设置 `top_logprobs`。
+
+Flash 在思考模式下将低于 0.95 的 `top_p` 提升至 0.95，非思考模式固定为 1.0。Pro 在思考模式下启用工具时固定为 0.95，未启用时固定为 1.0。Pro 非思考模式采用传入值，默认 1.0。 [DeepSeek](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) · [Chat](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) · [Responses](https://api-docs.deepseek.com/zh-cn/api/create-response/) · [Changelog](https://api-docs.deepseek.com/zh-cn/updates/)
+
 ## 2026 年 12 月 19 日 · Gemini Helium 与音频模型迁移
 
 Google 直连聊天适配器已支持 `gemini-helium` 的文本和内联图片输入。`reasoning_effort` 可选 `minimal`、`low`、`medium`、`high`（默认）和 `xhigh`。输入、推理和输出共享 1,048,576 token，单次请求的推理与输出合计上限为 65,536 token，更长的生成需要使用原生续写。Vertex 还要求企业验证和地域资格。Google API 新项目请用 Carbon 替代 Argon。[Google 发布说明](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex 访问条件](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
@@ -80,7 +88,7 @@ Provider 选择、模型创建和 Provider 模型库存会展示预览状态、�
 
 普通目录导入也保留来源目录和模型 ID。缺少来源信息的旧目录库存仅采用当前目录精确匹配的生命周期策略，因此切换到独立托管目录后不会继承旧官方退役限制。精确匹配时，当前生命周期和调用支持标记会替换旧提示字段，包括已撤销的限制；这种响应叠加不改写已存标记、已配置成本或既有线路。
 
-已声明的 `reasoning_effort_options` 也参与 Chat 请求准入，兼容旧导入库存。Jev 对 Chat 和 Responses 都会检查请求中的档位值，避免不兼容的 Claude 候选中断其他候选可以处理的请求。已声明的兼容别名仍被接受，没有声明档位的库存保留原有行为。DeepSeek 接受 `top_p`：只在思考模式下生效，有效范围为 0.95–1.0，低于 0.95 会按 0.95 处理，非思考模式固定为 1.0。条件说明保留在 metadata，不会导致有效请求被拒绝。
+已声明的 `reasoning_effort_options` 也参与 Chat 请求准入，兼容旧导入库存。Jev 对 Chat 和 Responses 都会检查请求中的档位值，避免不兼容的 Claude 候选中断其他候选可以处理的请求。已声明的兼容别名仍被接受，没有声明档位的库存保留原有行为。
 
 Jev 还会对 Chat 和 Responses 候选检查已声明的正数 `max_output_tokens`。请求超过单次输出上限时会跳过该候选，即使总上下文窗口足够大；缺失或无效的上限保留原有准入行为。
 

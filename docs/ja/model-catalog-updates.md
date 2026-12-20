@@ -4,6 +4,14 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 カタログ確認では、上流モデルと、アクセス条件、提供終了、呼び出し互換性、料金の適用範囲を記録しました。カタログへの掲載は候補の発見を支援するものであり、呼び出し対応、アカウント権限、稼働状況、本番デプロイを保証しません。
 
+## 2026 年 12 月 20 日 · DeepSeek 公式 API
+
+V4.1 Flash 1214 には `deepseek-flash` を使用してください。公式 API は引き続き `deepseek-v4-flash` と `deepseek-v4-flash-vision-exp` を受け付け、現在の Flash 料金を適用します。7 月 24 日に提供を終了した `deepseek-chat` と `deepseek-reasoner` は公式カタログで新規ルートを公開できません。既存のルートは手動で移行してください。Chat の `reasoning_effort` は前者が `none`、後者が `high` です。独立したホストにはそれぞれの規則が適用されます。
+
+カタログ更新後に既存の登録内容を確認してください。再取り込みで設定済みの原価が上書きされる場合があるので、料金を事前に記録し、取り込み後に再確認してください。Jev は JSON 出力とツールの自動選択に対応します。Chat は `response_format` を使い、`top_logprobs`（0–20）を指定するときは `logprobs: true` が必要です。特定の関数を強制する場合は思考を無効にします。Responses は `text.format` を使い、`top_logprobs` を単独で指定できます。
+
+Flash の `top_p` は思考時の下限が 0.95、非思考時は 1.0 固定です。Pro の思考時はツール有効時に 0.95、無効時に 1.0 となります。Pro の非思考時は指定値を使い、既定値は 1.0 です。 [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Chat](https://api-docs.deepseek.com/api/create-chat-completion/) · [Responses](https://api-docs.deepseek.com/api/create-response/) · [Changelog](https://api-docs.deepseek.com/updates/)
+
 ## 2026 年 12 月 19 日 · Gemini Helium と音声モデルの移行
 
 Google 直接接続のチャットアダプターは `gemini-helium` でテキストとインライン画像に対応しました。`reasoning_effort` は `minimal`、`low`、`medium`、`high`（既定）、`xhigh` から選択できます。入力、推論、出力で 1,048,576 トークンを共有し、1 回の推論と出力は合計 65,536 トークンまでです。より長い生成にはネイティブ API の継続処理が必要です。Vertex には企業認証と地域の制限があります。Google API の新規プロジェクトでは Argon の代わりに Carbon を使用してください。[Google の発表](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex の条件](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
@@ -80,7 +88,7 @@ Provider の選択、モデル作成、Provider のモデル在庫で、プレ�
 
 通常のカタログ取り込みも出典のカタログ ID とモデル ID を保持します。出典のない過去のカタログ在庫には、現在のカタログとの正確な一致から得られるライフサイクル規則だけを適用するため、独立ホスティングへ変更しても旧公式モデルの終了制限を引き継ぎません。正確な一致では、撤回された制限も含め、現在のライフサイクル・対応情報で以前の通知フィールドを置き換えます。この応答上の処理は保存済みの情報、設定済みコスト、既存ルートを変更しません。
 
-明示された `reasoning_effort_options` は過去の取り込み在庫も含めて Chat リクエストの受付判定に使用します。Jev は Chat と Responses の両方で要求された強度の値を確認し、互換性のない Claude 候補で、別の候補が処理できる要求を中断しません。明示された互換エイリアスは引き続き受け付け、強度の宣言がない在庫は従来の動作を保持します。DeepSeek は `top_p` を受け付けます。思考モードでは 0.95–1.0 で有効となり、0.95 未満は 0.95 として扱い、非思考モードでは 1.0 に固定します。この条件は metadata に保持し、有効なリクエストを拒否する理由にはしません。
+明示された `reasoning_effort_options` は過去の取り込み在庫も含めて Chat リクエストの受付判定に使用します。Jev は Chat と Responses の両方で要求された強度の値を確認し、互換性のない Claude 候補で、別の候補が処理できる要求を中断しません。明示された互換エイリアスは引き続き受け付け、強度の宣言がない在庫は従来の動作を保持します。
 
 Jev は Chat と Responses の候補について、明示された正の `max_output_tokens` も確認します。総コンテキストが十分でも、単一応答の出力上限を超える候補は除外します。上限が未指定または無効な場合は従来の受付動作を保持します。
 

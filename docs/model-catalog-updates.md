@@ -4,6 +4,14 @@ Language: English | [简体中文](zh-CN/model-catalog-updates.md) | [日本語]
 
 Catalog reviews add upstream model offers and record access, retirement, compatibility, and pricing boundaries. Catalog inclusion lets administrators discover an offer; it does not establish call support, account entitlement, live health, or production deployment.
 
+## December 20, 2026 · DeepSeek direct API
+
+Use `deepseek-flash` for V4.1 Flash 1214. The official API still accepts `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` at current Flash rates. It discontinued `deepseek-chat` and `deepseek-reasoner` on July 24. New routes to those two IDs are blocked in the official catalog. Migrate existing routes explicitly. For Chat, set `reasoning_effort` to `none` for the former or `high` for the latter. Independent hosts retain their own policies.
+
+Refresh the catalog and check existing inventory before importing the updated declarations. Reimport can replace configured costs, so record prices and verify them afterward. Jev accepts JSON output and automatic tool selection. Chat uses `response_format` and requires `logprobs: true` with `top_logprobs` (0–20). Disable thinking to force a function. Responses uses `text.format` and accepts `top_logprobs` on its own.
+
+Flash clamps `top_p` to at least 0.95 while thinking and uses 1.0 otherwise. Pro uses 0.95 while thinking with tools enabled and 1.0 while thinking without tools. Outside thinking mode Pro uses the supplied value, defaulting to 1.0. [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Chat](https://api-docs.deepseek.com/api/create-chat-completion/) · [Responses](https://api-docs.deepseek.com/api/create-response/) · [Changelog](https://api-docs.deepseek.com/updates/)
+
 ## December 19, 2026 · Gemini Helium and audio migrations
 
 The direct Google chat adapter accepts text and inline images for `gemini-helium`. Set `reasoning_effort` to `minimal`, `low`, `medium`, `high` (default), or `xhigh`. A single request supports up to 65,536 tokens of thinking and output within the shared 1,048,576-token window. Longer generations require native continuation. Vertex access depends on enterprise verification and region. New Google API projects should use Carbon in place of Argon. [Google release notes](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex access](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
@@ -80,7 +88,7 @@ Standard templates retain their source `provider_catalog_id` and `provider_model
 
 Catalog imports also retain their source catalog and model IDs. Legacy catalog inventory without provenance uses only the current exact-match catalog lifecycle policy, so changing a Provider to an independently hosted catalog does not carry over an old official retirement notice. For an exact match, current lifecycle and call-support annotations replace earlier advisory fields, including restrictions that have been withdrawn. This response overlay does not rewrite stored annotations, configured costs, or existing routes.
 
-Declared `reasoning_effort_options` also participate in Chat request admission, including older imported inventories. Jev checks the requested effort value for both Chat and Responses, so an incompatible Claude candidate does not stop a request that another candidate can serve. Declared compatibility aliases remain accepted, while inventories without declared effort options retain their prior behavior. DeepSeek accepts `top_p`; it only takes effect in thinking mode within 0.95–1.0, with lower values clamped to 0.95, and is fixed at 1.0 in non-thinking mode. This qualification stays in metadata and does not cause valid requests to be rejected.
+Declared `reasoning_effort_options` also participate in Chat request admission, including older imported inventories. Jev checks the requested effort value for both Chat and Responses, so an incompatible Claude candidate does not stop a request that another candidate can serve. Declared compatibility aliases remain accepted, while inventories without declared effort options retain their prior behavior.
 
 Jev also checks a declared positive `max_output_tokens` limit for Chat and Responses candidates. Requests above that per-response limit skip the candidate even when its total context window is large enough; missing or malformed limits preserve existing eligibility.
 

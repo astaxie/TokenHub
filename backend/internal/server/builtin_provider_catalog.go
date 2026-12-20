@@ -35,6 +35,25 @@ func builtinProviderCatalogNormalizeBaseURL(id string, raw string) string {
 	return raw
 }
 
+// The minimal built-in catalog omits discontinued offers. Keep their publication
+// policy when the bundled catalog is absent, including for manually entered IDs.
+func applyBuiltinCatalogRetirements(index catalogAdvisoryIndex) {
+	models := index["deepseek"]
+	if models == nil {
+		return
+	}
+	for _, id := range []string{"deepseek-chat", "deepseek-reasoner"} {
+		if models[id]["lifecycle_status"] == "" {
+			models[id] = map[string]string{"lifecycle_status": "retired", "shutdown_date": "2026-07-24", "replacement_model": "deepseek-flash", "lifecycle_source": "https://api-docs.deepseek.com/updates/"}
+		}
+	}
+}
+
+// Only the current models and the two documented Flash redirects accept Responses.
+func deepSeekNativeModelIDs() []string {
+	return []string{"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro"}
+}
+
 func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 	entry := builtinCatalogEntry(
 		"deepseek",
@@ -42,7 +61,7 @@ func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 		"deepseek",
 		"https://api.deepseek.com",
 		"https://api-docs.deepseek.com",
-		[]string{"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro"},
+		deepSeekNativeModelIDs(),
 	)
 	for index := range entry.Models {
 		model := &entry.Models[index]
@@ -51,12 +70,13 @@ func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 		model.InputModalities = []string{"text"}
 		model.OutputModalities = []string{"text"}
 		model.Capabilities = []string{"chat", "reasoning", "tools", "structured_outputs", "temperature"}
-		model.SupportedParameters = []string{"tools", "tool_choice", "response_format", "reasoning", "reasoning_effort", "max_tokens", "max_completion_tokens", "max_output_tokens", "top_logprobs", "temperature", "top_p"}
+		model.SupportedParameters = []string{"tools", "tool_choice", "response_format", "reasoning", "reasoning_effort", "max_tokens", "max_completion_tokens", "max_output_tokens", "logprobs", "top_logprobs", "thinking", "text", "temperature", "top_p"}
 		model.Metadata = map[string]string{
 			"source": "builtin", "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
-			"catalog_reviewed_at": "2026-10-10", "verified_at": "2026-10-10",
-			"endpoints":                "responses,chat/completions,anthropic",
-			"reasoning_effort_options": "none,low,high,max", "reasoning_default": "true",
+			"catalog_reviewed_at": "2026-12-20", "verified_at": "2026-12-20",
+			"request_parameter_profile": jevDeepSeekProfile,
+			"endpoints":                 "responses,chat/completions,anthropic",
+			"reasoning_effort_options":  "none,low,high,max", "reasoning_default": "true",
 			"reasoning_effort_aliases": `{"minimal":"low","medium":"high","xhigh":"high","ultra":"max"}`,
 			"pricing_status":           "unverified", "pricing_note": "Configure current peak/off-peak prices and the holiday calendar before publishing.",
 			"features":           "function-calling,structured-outputs,reasoning,apply-patch,web-search",
@@ -67,12 +87,18 @@ func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 		}
 		if model.ID == "deepseek-v4-pro" {
 			model.DisplayName = "DeepSeek V4 Pro 0813"
+			model.Metadata["model_version"] = "DeepSeek-V4-Pro-0813"
+			model.Metadata["top_p_note"] = "In thinking mode top_p is fixed at 0.95 with tools enabled and 1.0 otherwise. In non-thinking mode it uses the supplied value (default 1.0)."
 		} else {
 			model.DisplayName = "DeepSeek V4.1 Flash"
+			model.Metadata["model_version"] = "DeepSeek-V4.1-Flash-1214"
+			if model.ID == "deepseek-v4-flash-vision-exp" {
+				model.DisplayName = "DeepSeek V4.1 Flash (legacy vision alias)"
+			}
 			model.InputModalities = append(model.InputModalities, "image")
 			model.Capabilities = append(model.Capabilities, "vision")
 			model.SupportedParameters = append(model.SupportedParameters, "image_input")
-			if model.ID == "deepseek-v4-flash" {
+			if model.ID != "deepseek-flash" {
 				model.Metadata["lifecycle_status"] = "redirected"
 				model.Metadata["replacement_model"] = "deepseek-flash"
 			}
