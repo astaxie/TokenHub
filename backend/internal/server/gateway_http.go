@@ -43,6 +43,8 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	identifier, scope := chatCompletionSessionIdentifier(r.Header, req)
+	r = s.openCodeSessionRequest(r, key.ID, identifier, scope)
 	if err := s.runGatewayChatDecodeNormalizeHooks(r.Context(), call, r.Header, &req); err != nil {
 		s.finishFailedRoutedCall(r, RoutedCall{Call: call}, nil, Usage{}, err, guardrailAuditSummary{Model: req.Model})
 		writeError(w, r, err)
@@ -277,6 +279,8 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	identifier, scope := providerResponsesSessionIdentifier(r.Header, req)
+	r = s.openCodeSessionRequest(r, key.ID, identifier, scope)
 	if err := s.runGatewayResponsesDecodeNormalizeHooks(r.Context(), call, r.Header, &req); err != nil {
 		s.finishFailedRoutedCall(r, RoutedCall{Call: call}, nil, Usage{}, err, guardrailAuditSummary{Model: req.Model})
 		writeError(w, r, err)
