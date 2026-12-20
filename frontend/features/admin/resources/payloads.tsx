@@ -1,5 +1,6 @@
 import { retrievalSettings, validEmbeddingSpaces } from "../domain/retrieval-settings";
 import { rerankOptions } from "../domain/provider-rerank-options";
+import { providerUpstreamProtocolPayload } from "../domain/provider-upstream-protocol";
 import { embeddingOptions } from "../domain/provider-embedding-options";
 import { providerBlockedAddressMessage } from "./provider-network-errors";
 import { subscriptionOAuthErrorMessage } from "./subscription-oauth-errors";
@@ -49,7 +50,7 @@ export function providerPayload(values: Record<string, string>, data?: Pick<AppD
     claude_code_attribution_policy: providerSystemPromptTransformPolicy(values) || defaultProviderSystemPromptTransformPolicy(values.type, values.catalog_id, providerTypeOptions),
     catalog_id: values.catalog_id,
     model_category: values.model_category,
-    options: { ...providerReasoningOptions(values), ...providerPluginOptionValues(values), ...embeddingOptions(values), ...rerankOptions(values) },
+    options: { ...providerReasoningOptions(values), ...providerPluginOptionValues(values), ...embeddingOptions(values), ...rerankOptions(values), ...providerUpstreamProtocolPayload(values, values.type) },
     selected_models: splitList(values.selected_models),
     custom_models: parseProviderCatalogModels(values.custom_models),
   };

@@ -17,7 +17,10 @@ func (s *Server) executeAnthropicMessagesRoute(
 	if bridge, ok := s.anthropicRouteBridge(route); ok {
 		return bridge.ExecuteAnthropic(s, ctx, route, req, headers)
 	}
-	if !routeSupportsProviderProtocol(s.adapterRegistry, route, providerRouteProtocolChatCompletions) {
+	if routeUsesResponsesForAnthropicInput(route) {
+		return s.executeCodexAnthropicMessages(ctx, route, req, headers)
+	}
+	if !s.routeSupportsAnthropicChatGateway(route) {
 		return nil, Usage{}, NewHTTPError(
 			http.StatusNotImplemented,
 			"provider_capability_not_supported",
@@ -80,7 +83,11 @@ func (s *Server) validateAnthropicRouteCompatibility(call CallContext, route Rou
 	if bridge, ok := s.anthropicRouteBridge(route); ok {
 		return bridge.ValidateAnthropic(req)
 	}
-	if !routeSupportsProviderProtocol(s.adapterRegistry, route, providerRouteProtocolChatCompletions) {
+	if routeUsesResponsesForAnthropicInput(route) {
+		_, err := anthropicToBridgedResponsesRequest(route.Provider.Type, req)
+		return err
+	}
+	if !s.routeSupportsAnthropicChatGateway(route) {
 		return NewHTTPError(
 			http.StatusNotImplemented,
 			"provider_capability_not_supported",

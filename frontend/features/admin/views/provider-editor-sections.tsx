@@ -4,6 +4,7 @@ import { useState } from "react";
 import { type ApiContext, type ProviderResource } from "../core/types";
 import { providerTypeLabel } from "../domain/labels";
 import { providerAuthMode, providerAuthModeField } from "../domain/provider-custom-upstream";
+import { providerUpstreamProtocolSelectOptions, providerUpstreamProtocolValue } from "../domain/provider-upstream-protocol";
 import { providerReasoningFieldConfigs, providerTypeSupportsReasoningConfig } from "../domain/provider-reasoning";
 import { tx } from "../i18n/runtime";
 import { adminFetch, providerResourceSystemPromptTransformPolicyPayload, readAdminError } from "../resources/payloads";
@@ -101,6 +102,30 @@ function providerAuthModeLabel(mode: string) {
   return mode;
 }
 
+export function ProviderUpstreamProtocolField({ values, onUpdate }: ProviderEditSectionProps) {
+  const options = providerUpstreamProtocolSelectOptions(values.type);
+  if (options.length === 0) return null;
+  const value = providerUpstreamProtocolValue(values.type, values.upstream_protocol);
+  return (
+    <label className="field">
+      <span>{tx("上游协议")}</span>
+      <select
+        aria-label={tx("上游协议")}
+        value={value}
+        disabled={options.length === 1}
+        onChange={(event) => onUpdate("upstream_protocol", event.target.value)}
+      >
+        {options.map((option) => (
+          <option key={option.value || "auto"} value={option.value}>
+            {option.value === "" ? tx("自动（按渠道类型）") : option.label}
+          </option>
+        ))}
+      </select>
+      {options.length > 1 ? <small>{tx("未指定时沿用渠道类型的默认协议。TokenHub 会自动转换 Chat Completions、Responses、Anthropic Messages 与 Gemini 之间的兼容请求。")}</small> : null}
+    </label>
+  );
+}
+
 export function ProviderAdvancedFields({
   values,
   onUpdate,
@@ -130,10 +155,15 @@ export function ProviderAdvancedFields({
         </label>
         <label className="field">
           <span>{tx(accountIntegration ? "兼容协议" : "渠道商类型")}</span>
-          <select value={values.type ?? ""} onChange={(event) => onUpdate("type", event.target.value)} required>
+          <select value={values.type ?? ""} onChange={(event) => {
+            const nextType = event.target.value;
+            onUpdate("type", nextType);
+            if (nextType !== values.type) onUpdate("upstream_protocol", "");
+          }} required>
             {effectiveProviderTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
+        {!accountIntegration ? <ProviderUpstreamProtocolField values={values} onUpdate={onUpdate} /> : null}
         {creating ? (
           <label className="field">
             <span>Base URL</span>

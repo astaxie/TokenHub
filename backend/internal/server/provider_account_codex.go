@@ -473,6 +473,21 @@ func (s *Server) handleStreamingResponses(w http.ResponseWriter, r *http.Request
 			result, _ := response.(map[string]any)
 			return result, usage, classifyStreamError(ctx, hookErr, tracker.Wrote())
 		}
+		if routeUsesTranslatedResponses(prepared) {
+			streamWriter := io.Writer(tracker)
+			var transformer *gatewayStreamTransformWriter
+			if routed.Call.JevResponseBound || routeStrategy(prepared.Route) == RouteStrategyJev || s.hasGatewayStreamTransformHooksForRoute(prepared, providerRouteProtocolResponses) {
+				transformer = s.newGatewayStreamTransformWriter(ctx, routed.Call, prepared, providerRouteProtocolResponses, tracker)
+				streamWriter = transformer
+			}
+			response, translatedUsage, translatedErr := s.streamResponsesThroughChat(ctx, prepared, upstreamRequest, streamWriter)
+			if transformer != nil {
+				if closeErr := transformer.Close(); translatedErr == nil && closeErr != nil {
+					translatedErr = closeErr
+				}
+			}
+			return response, translatedUsage, classifyStreamError(ctx, translatedErr, tracker.Wrote())
+		}
 		adapter, err := s.responsesAdapterForRoute(prepared)
 		if err != nil {
 			return nil, Usage{}, err

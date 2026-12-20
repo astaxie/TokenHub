@@ -116,6 +116,28 @@ type codexResponsesStreamSink interface {
 	Abort()
 }
 
+// codexToolSignatureStreamSink is implemented by sinks that can retain opaque
+// provider state attached to a tool call. Gemini binds thought signatures to
+// function calls rather than to message text, so this is separate from the
+// message-level ReasoningDone callback.
+type codexToolSignatureStreamSink interface {
+	ToolSignature(key string, signature string) error
+}
+
+// codexHostedToolStreamSink receives provider-hosted tool actions carried over
+// the internal Chat stream. Only Responses rendering currently has a native
+// counterpart for them.
+type codexHostedToolStreamSink interface {
+	HostedToolCall(item map[string]any) error
+}
+
+// codexRefusalStreamSink receives model refusals as a distinct Responses
+// message content part instead of flattening them into regular output text.
+type codexRefusalStreamSink interface {
+	RefusalDelta(delta string) error
+	RefusalDone() error
+}
+
 type codexResponsesStreamDecoder struct {
 	sink codexResponsesStreamSink
 
