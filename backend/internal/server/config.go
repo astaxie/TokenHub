@@ -134,6 +134,7 @@ type Config struct {
 	ResponseResultTTLSeconds     int
 	ResponseMaxQueuedJobs        int
 	MaxJSONRequestBytes          int64
+	MaxRequestInputTokens        int
 	MaxMultimodalRequestBytes    int64
 	// AuditPayloadScanKB and AuditPayloadMaxKB bound audit snapshot rendering
 	// and the inline preview size. Defaults keep the historical 64 KiB scan
@@ -217,6 +218,7 @@ func ConfigFromEnv() Config {
 		ResponseResultTTLSeconds:     getenvInt("TOKENHUB_RESPONSE_RESULT_TTL_SECONDS", 3600),
 		ResponseMaxQueuedJobs:        getenvInt("TOKENHUB_RESPONSE_MAX_QUEUED_JOBS", 1000),
 		MaxJSONRequestBytes:          getenvBytes("TOKENHUB_MAX_JSON_REQUEST_BYTES", defaultMaxJSONRequestBytes),
+		MaxRequestInputTokens:        getenvNonNegativeInt("TOKENHUB_MAX_REQUEST_INPUT_TOKENS", 0),
 		MaxMultimodalRequestBytes:    getenvBytes("TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES", defaultMaxMultimodalRequestBytes),
 		AuditPayloadScanKB:           getenvSetInt("TOKENHUB_AUDIT_PAYLOAD_SCAN_KB", defaultAuditPayloadScanKB),
 		AuditPayloadMaxKB:            getenvSetInt("TOKENHUB_AUDIT_PAYLOAD_MAX_KB", defaultAuditPayloadMaxKB),
