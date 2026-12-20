@@ -83,6 +83,7 @@ func (s *Server) catalogAdvisories() (catalogAdvisoryIndex, error) {
 		}
 		index[entry.ID] = models
 	}
+	applyBuiltinCatalogRetirements(index)
 	return index, nil
 }
 

@@ -22,7 +22,7 @@
       },
       "metadata": {
         "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
-        "verified_at": "2026-10-10",
+        "verified_at": "2026-12-20",
         "availability": "active",
         "pricing_status": "unverified",
         "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -36,7 +36,7 @@
         "temperature_note": "temperature has no effect in thinking mode.",
         "context_limit_label": "1M",
         "output_limit_label": "384K (393216)",
-        "catalog_reviewed_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-20",
         "lifecycle_status": "active",
         "reasoning_supported": "true",
         "reasoning_default": "true",
@@ -44,7 +44,11 @@
         "max_output_tokens": "393216",
         "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.",
         "version_source": "https://api-docs.deepseek.com/updates/",
-        "version_effective_from": "2026-12-14"
+        "version_effective_from": "2026-12-14",
+        "request_parameter_profile": "deepseek-v4-chat-responses-v1",
+        "top_logprobs_range": "0,20",
+        "responses_stateful": "false",
+        "responses_source": "https://api-docs.deepseek.com/api/create-response/"
       },
       "limit": {
         "context": 1000000,
@@ -57,12 +61,16 @@
       "tool_call": true,
       "temperature": true,
       "category": "deepseek",
-      "last_updated": "2026-12-19",
+      "last_updated": "2026-12-20",
       "supported_parameters": [
         "max_tokens",
         "max_output_tokens",
         "temperature",
-        "top_p"
+        "top_p",
+        "logprobs",
+        "top_logprobs",
+        "thinking",
+        "text"
       ],
       "endpoints": "responses,chat/completions,anthropic",
       "reasoning_options": [
@@ -75,7 +83,9 @@
             "max"
           ]
         }
-      ]
+      ],
+      "structured_output": true,
+      "tool_choice": true
     },
     {
       "id": "deepseek-v4-flash",
@@ -94,7 +104,7 @@
       },
       "metadata": {
         "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
-        "verified_at": "2026-10-10",
+        "verified_at": "2026-12-20",
         "availability": "active",
         "pricing_status": "unverified",
         "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -108,7 +118,7 @@
         "temperature_note": "temperature has no effect in thinking mode.",
         "context_limit_label": "1M",
         "output_limit_label": "384K (393216)",
-        "catalog_reviewed_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-20",
         "lifecycle_status": "redirected",
         "reasoning_supported": "true",
         "reasoning_default": "true",
@@ -119,7 +129,11 @@
         "lifecycle_note": "Legacy model names are still accepted, served by V4.1 Flash and billed at current Flash price. Original model retirement is not name rejection.",
         "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.",
         "version_source": "https://api-docs.deepseek.com/updates/",
-        "version_effective_from": "2026-12-14"
+        "version_effective_from": "2026-12-14",
+        "request_parameter_profile": "deepseek-v4-chat-responses-v1",
+        "top_logprobs_range": "0,20",
+        "responses_stateful": "false",
+        "responses_source": "https://api-docs.deepseek.com/api/create-response/"
       },
       "limit": {
         "context": 1000000,
@@ -132,12 +146,16 @@
       "tool_call": true,
       "temperature": true,
       "category": "deepseek",
-      "last_updated": "2026-12-19",
+      "last_updated": "2026-12-20",
       "supported_parameters": [
         "max_tokens",
         "max_output_tokens",
         "temperature",
-        "top_p"
+        "top_p",
+        "logprobs",
+        "top_logprobs",
+        "thinking",
+        "text"
       ],
       "endpoints": "responses,chat/completions,anthropic",
       "reasoning_options": [
@@ -151,7 +169,93 @@
           ]
         }
       ],
-      "structured_output": true
+      "structured_output": true,
+      "tool_choice": true
+    },
+    {
+      "id": "deepseek-v4-flash-vision-exp",
+      "name": "DeepSeek V4.1 Flash (legacy vision alias)",
+      "display_name": "DeepSeek V4.1 Flash (legacy vision alias)",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "metadata": {
+        "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
+        "verified_at": "2026-12-20",
+        "availability": "active",
+        "pricing_status": "unverified",
+        "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
+        "pricing_note": "USD per million tokens; use time-dependent schedule rather than a single flat cost. Peak excludes Chinese public holidays.",
+        "pricing_schedule": "{\"currency\":\"USD\",\"unit\":\"per_million_tokens\",\"timezone\":\"UTC\",\"peak_weekdays\":[\"MO\",\"TU\",\"WE\",\"TH\",\"FR\"],\"peak_windows\":[[\"01:00\",\"04:00\"],[\"06:00\",\"10:00\"]],\"holiday_calendar\":\"Chinese public holidays use off_peak for the entire day\",\"peak\":{\"input\":0.3,\"output\":1.2,\"cache_read\":0.006},\"off_peak\":{\"input\":0.15,\"output\":0.6,\"cache_read\":0.003}}",
+        "model_version": "DeepSeek-V4.1-Flash-1214",
+        "reasoning_effort_options": "none,low,high,max",
+        "reasoning_effort_default": "high",
+        "reasoning_effort_aliases": "{\"minimal\":\"low\",\"medium\":\"high\",\"xhigh\":\"high\",\"ultra\":\"max\"}",
+        "parameter_source": "https://api-docs.deepseek.com/api/create-chat-completion/",
+        "temperature_note": "temperature has no effect in thinking mode.",
+        "context_limit_label": "1M",
+        "output_limit_label": "384K (393216)",
+        "catalog_reviewed_at": "2026-12-20",
+        "lifecycle_status": "redirected",
+        "reasoning_supported": "true",
+        "reasoning_default": "true",
+        "endpoints": "responses,chat/completions,anthropic",
+        "max_output_tokens": "393216",
+        "replacement_model": "deepseek-flash",
+        "lifecycle_source": "https://api-docs.deepseek.com/quick_start/pricing/",
+        "lifecycle_note": "Legacy model names are still accepted, served by V4.1 Flash and billed at current Flash price. Original model retirement is not name rejection.",
+        "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.",
+        "version_source": "https://api-docs.deepseek.com/updates/",
+        "version_effective_from": "2026-12-14",
+        "request_parameter_profile": "deepseek-v4-chat-responses-v1",
+        "top_logprobs_range": "0,20",
+        "responses_stateful": "false",
+        "responses_source": "https://api-docs.deepseek.com/api/create-response/"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 393216
+      },
+      "reasoning": {
+        "supported": true,
+        "default": true
+      },
+      "tool_call": true,
+      "temperature": true,
+      "category": "deepseek",
+      "last_updated": "2026-12-20",
+      "supported_parameters": [
+        "max_tokens",
+        "max_output_tokens",
+        "temperature",
+        "top_p",
+        "logprobs",
+        "top_logprobs",
+        "thinking",
+        "text"
+      ],
+      "endpoints": "responses,chat/completions,anthropic",
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ]
+        }
+      ],
+      "structured_output": true,
+      "tool_choice": true
     },
     {
       "id": "deepseek-v4-pro",
@@ -169,7 +273,7 @@
       },
       "metadata": {
         "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
-        "verified_at": "2026-10-10",
+        "verified_at": "2026-12-20",
         "availability": "active",
         "pricing_status": "unverified",
         "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -183,13 +287,17 @@
         "temperature_note": "temperature has no effect in thinking mode.",
         "context_limit_label": "1M",
         "output_limit_label": "384K (393216)",
-        "catalog_reviewed_at": "2026-10-10",
+        "catalog_reviewed_at": "2026-12-20",
         "lifecycle_status": "active",
         "reasoning_supported": "true",
         "reasoning_default": "true",
         "endpoints": "responses,chat/completions,anthropic",
         "max_output_tokens": "393216",
-        "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0."
+        "top_p_note": "In thinking mode top_p is fixed at 0.95 with tools enabled and 1.0 otherwise. In non-thinking mode it uses the supplied value (default 1.0).",
+        "request_parameter_profile": "deepseek-v4-chat-responses-v1",
+        "top_logprobs_range": "0,20",
+        "responses_stateful": "false",
+        "responses_source": "https://api-docs.deepseek.com/api/create-response/"
       },
       "limit": {
         "context": 1000000,
@@ -202,12 +310,16 @@
       "tool_call": true,
       "temperature": true,
       "category": "deepseek",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-20",
       "supported_parameters": [
         "max_tokens",
         "max_output_tokens",
         "temperature",
-        "top_p"
+        "top_p",
+        "logprobs",
+        "top_logprobs",
+        "thinking",
+        "text"
       ],
       "endpoints": "responses,chat/completions,anthropic",
       "reasoning_options": [
@@ -221,7 +333,8 @@
           ]
         }
       ],
-      "structured_output": true
+      "structured_output": true,
+      "tool_choice": true
     },
     {
       "id": "deepseek-reasoner",
@@ -240,7 +353,7 @@
       "temperature": true,
       "knowledge": "2025-09",
       "release_date": "2025-12-01",
-      "last_updated": "2026-02-28",
+      "last_updated": "2026-12-20",
       "modalities": {
         "input": [
           "text"
@@ -254,11 +367,6 @@
         "context": 1000000,
         "output": 384000
       },
-      "cost": {
-        "input": 0.14,
-        "output": 0.28,
-        "cache_read": 0.0028
-      },
       "display_name": "DeepSeek Reasoner",
       "type": "chat",
       "extra_capabilities": {
@@ -271,6 +379,17 @@
             "thinking_blocks"
           ]
         }
+      },
+      "metadata": {
+        "availability": "retired",
+        "lifecycle_status": "retired",
+        "shutdown_date": "2026-07-24",
+        "replacement_model": "deepseek-flash",
+        "lifecycle_source": "https://api-docs.deepseek.com/updates/",
+        "lifecycle_note": "Official DeepSeek API only. Use deepseek-flash with reasoning_effort=high.",
+        "pricing_status": "unverified",
+        "catalog_reviewed_at": "2026-12-20",
+        "verified_at": "2026-12-20"
       }
     },
     {
@@ -285,7 +404,7 @@
       "temperature": true,
       "knowledge": "2025-09",
       "release_date": "2025-12-01",
-      "last_updated": "2026-02-28",
+      "last_updated": "2026-12-20",
       "modalities": {
         "input": [
           "text"
@@ -299,13 +418,19 @@
         "context": 1000000,
         "output": 384000
       },
-      "cost": {
-        "input": 0.14,
-        "output": 0.28,
-        "cache_read": 0.0028
-      },
       "display_name": "DeepSeek Chat",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "availability": "retired",
+        "lifecycle_status": "retired",
+        "shutdown_date": "2026-07-24",
+        "replacement_model": "deepseek-flash",
+        "lifecycle_source": "https://api-docs.deepseek.com/updates/",
+        "lifecycle_note": "Official DeepSeek API only. Use deepseek-flash with reasoning_effort=none.",
+        "pricing_status": "unverified",
+        "catalog_reviewed_at": "2026-12-20",
+        "verified_at": "2026-12-20"
+      }
     }
   ]
 }

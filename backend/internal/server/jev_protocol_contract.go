@@ -73,7 +73,7 @@ func dedupeJevRejections(in []jevParameterRejection) []jevParameterRejection {
 	return out
 }
 
-const jevKnownFields = `model messages input instructions stream stream_options background store user metadata prompt_cache_key previous_response_id client_metadata max_tokens max_completion_tokens max_output_tokens temperature top_p top_logprobs logprobs seed tools tool_choice parallel_tool_calls response_format text reasoning reasoning_effort stop presence_penalty frequency_penalty min_p top_k include truncation service_tier safety_identifier prompt_cache_options prompt_cache_retention max_tool_calls`
+const jevKnownFields = `model messages input instructions stream stream_options background store user metadata prompt_cache_key previous_response_id client_metadata max_tokens max_completion_tokens max_output_tokens temperature top_p top_logprobs logprobs seed tools tool_choice parallel_tool_calls response_format text reasoning reasoning_effort thinking stop presence_penalty frequency_penalty min_p top_k include truncation service_tier safety_identifier prompt_cache_options prompt_cache_retention max_tool_calls`
 
 // jevChatCompatibility reports the first reason the request cannot use the
 // model. jevChatAdmission keeps every parameter-level rejection for diagnostics.
@@ -154,7 +154,7 @@ func jevCheckAdmission(model ProviderModel, endpoint string, raw map[string]json
 	if profile != "" && strings.TrimSpace(model.Metadata["endpoints"]) == "" {
 		return fatal("profile_endpoint_missing", "")
 	}
-	if profile != "" && profile != jevOpenAIProfile {
+	if profile != "" && profile != jevOpenAIProfile && profile != jevDeepSeekProfile {
 		return fatal("unknown_parameter_profile", "")
 	}
 	// Legacy catalog endpoints describe the upstream, which can be reached
@@ -194,11 +194,11 @@ func jevCheckAdmission(model ProviderModel, endpoint string, raw map[string]json
 		if jevSharedProtocolControl(key) && nativeControls {
 			continue
 		}
+		if profile != "" && jevWrongEndpointField(endpoint, key) {
+			reject("parameter_endpoint_mismatch")
+			continue
+		}
 		if profile == jevOpenAIProfile {
-			if jevWrongEndpointField(endpoint, key) {
-				reject("parameter_endpoint_mismatch")
-				continue
-			}
 			if jevProtocolControl(endpoint, key) {
 				continue
 			}
@@ -216,10 +216,11 @@ func jevCheckAdmission(model ProviderModel, endpoint string, raw map[string]json
 	if len(missing) > 0 {
 		return jevAdmission{Missing: dedupeJevRejections(missing)}
 	}
-	if profile == jevOpenAIProfile {
-		if result := jevCheckConditions(model, endpoint, raw); result.Reason != "" {
-			return jevAdmission{jevCompatibility: result}
-		}
+	switch profile {
+	case jevOpenAIProfile:
+		return jevAdmission{jevCompatibility: jevCheckConditions(model, endpoint, raw)}
+	case jevDeepSeekProfile:
+		return jevAdmission{jevCompatibility: jevDeepSeekConditions(endpoint, raw)}
 	}
 	return jevAdmission{}
 }

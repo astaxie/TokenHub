@@ -1,0 +1,163 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func deepSeekCatalogSources(t *testing.T) map[string]ProviderCatalogEntry {
+	t.Helper()
+	local, err := loadLocalProviderCatalog("../../../data/provider-catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("../../../data/builtin-plugins/providers/deepseek/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string]ProviderCatalogEntry{"package": normalizeProviderCatalogEntry("deepseek", raw), "builtin": deepSeekBuiltinCatalogEntry()}
+	for _, entry := range local {
+		if entry.ID == "deepseek" {
+			sources["source"] = entry
+		}
+	}
+	if sources["source"].ID == "" {
+		t.Fatal("missing DeepSeek provider")
+	}
+	models, err := defaultModelCatalog("../../../data/model-catalog.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewMemoryStore()
+	ids := []string{"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro"}
+	for _, model := range models {
+		if slices.Contains(ids, model.Name) {
+			store.AddModel(model)
+		}
+	}
+	sources["standard"] = (&Server{store: store}).providerCatalogEntryWithSelectedStandardModels(ProviderCatalogEntry{ID: "deepseek"}, ids, "")
+	return sources
+}
+
+func TestDeepSeekCatalogAdmission(t *testing.T) {
+	for source, entry := range deepSeekCatalogSources(t) {
+		models := providerModelsByID(entry.Models)
+		for _, id := range []string{"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro"} {
+			t.Run(source+"/"+id, func(t *testing.T) {
+				row, ok := models[id]
+				if !ok {
+					t.Fatal("missing model")
+				}
+				m := providerModelFromCatalog("native", row)
+				checkDeepSeekAdmission(t, m)
+				if id == "deepseek-v4-pro" {
+					if !strings.Contains(m.Metadata["top_p_note"], "tools") || slices.Contains(m.InputModalities, "image") {
+						t.Fatal("incorrect Pro sampling or image support")
+					}
+				} else {
+					if !slices.Contains(m.InputModalities, "image") || m.Metadata["model_version"] != "DeepSeek-V4.1-Flash-1214" {
+						t.Fatal("missing Flash image or version metadata")
+					}
+					if id != "deepseek-flash" && (m.Metadata["lifecycle_status"] != "redirected" || m.Metadata["replacement_model"] != "deepseek-flash") {
+						t.Fatal("missing compatibility redirect")
+					}
+				}
+			})
+		}
+	}
+}
+
+func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
+	t.Helper()
+	const tools = `"tools":[{"type":"function","function":{"name":"find"}}],`
+	for _, tc := range []struct {
+		extra  string
+		reject bool
+	}{
+		{`"response_format":{"type":"json_object"}`, false},
+		{tools + `"tool_choice":"auto"`, false},
+		{`"logprobs":true,"top_logprobs":20`, false},
+		{`"top_p":0.7`, false},
+		{tools + `"tool_choice":"required","reasoning_effort":"none"`, false},
+		{tools + `"tool_choice":{"type":"function","function":{"name":"find"}},"thinking":{"type":"disabled"}`, false},
+		{`"tools":[{"type":"deepseek_web_search"}],"tool_choice":"required"`, false},
+		{tools + `"tool_choice":"required"`, true},
+		{tools + `"tool_choice":{"type":"function","function":{"name":"find"}}`, true},
+		{tools + `"tool_choice":"required","thinking":{"type":"enabled"},"reasoning_effort":"none"`, true},
+		{`"response_format":{"type":"json_schema"}`, true},
+		{`"top_logprobs":5`, true},
+		{`"logprobs":true,"top_logprobs":21`, true},
+		{`"logprobs":"false"`, true},
+		{`"logprobs":false,"top_logprobs":0`, true},
+		{`"logprobs":true,"top_logprobs":0,"tool_choice":null,"response_format":null`, false},
+		{`"text":{"format":{"type":"json_object"}}`, true},
+		{`"parallel_tool_calls":true`, true},
+	} {
+		var req ChatCompletionRequest
+		if err := json.Unmarshal([]byte(`{"model":"auto-chat","messages":[{"role":"user","content":"Return json"}],`+tc.extra+`}`), &req); err != nil {
+			t.Fatal(err)
+		}
+		if got := jevChatAdmission(m, req, true); got.rejected() != tc.reject {
+			t.Errorf("Chat %s: unexpected admission %+v", tc.extra, got)
+		}
+	}
+	for _, tc := range []struct {
+		extra  string
+		reject bool
+	}{
+		{`"top_logprobs":5`, false},
+		{`"text":{"format":{"type":"json_object"}}`, false},
+		{`"text":{"format":{"type":"json_schema","name":"info","schema":{"type":"object"}}}`, false},
+		{`"text":{"format":{"type":"json_schema"}}`, true},
+		{`"thinking":{"type":"disabled"}`, true},
+		{`"tools":[{"type":"function","name":"find"}],"tool_choice":"auto"`, false},
+		{`"logprobs":true`, true},
+		{`"response_format":{"type":"json_object"}`, true},
+		{`"top_logprobs":-1`, true},
+	} {
+		var req ResponsesRequest
+		if err := json.Unmarshal([]byte(`{"model":"auto-chat","input":"Return json",`+tc.extra+`}`), &req); err != nil {
+			t.Fatal(err)
+		}
+		if got := jevResponsesAdmission(m, req, true); got.rejected() != tc.reject {
+			t.Errorf("Responses %s: unexpected admission %+v", tc.extra, got)
+		}
+	}
+}
+
+func TestDeepSeekRetirementIsScopedToOfficialCatalog(t *testing.T) {
+	sources := deepSeekCatalogSources(t)
+	store := NewMemoryStore()
+	app := New(store)
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	direct := Provider{ID: "direct", Type: "deepseek", Options: map[string]string{"catalog_id": "deepseek"}}
+	other := Provider{ID: "hosted", Type: ProviderOpenAICompatible, Options: map[string]string{"catalog_id": "independent"}}
+	for _, source := range []string{"source", "package", "builtin"} {
+		entry := sources[source]
+		if err := store.SaveProviderCatalogSnapshot([]ProviderCatalogEntry{entry}, "test", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"deepseek-chat", "deepseek-reasoner"} {
+			row := providerModelsByID(entry.Models)[id]
+			if source != "builtin" && (row.Metadata["shutdown_date"] != "2026-07-24" || row.Metadata["replacement_model"] != "deepseek-flash" || row.InputPriceUSDPer1M != 0 || row.CacheReadPriceUSDPer1M != 0 || row.OutputPriceUSDPer1M != 0) {
+				t.Errorf("%s: stale retirement or price on %s", source, id)
+			}
+			route := ModelRoute{ProviderModel: id}
+			if err := app.validateCatalogModelPublication(direct, route); err == nil || AsHTTPError(err).Code != "provider_model_retired" {
+				t.Errorf("%s: retired %s publication: %v", source, id, err)
+			}
+			if err := app.validateCatalogModelPublication(other, route); err != nil {
+				t.Errorf("%s: retirement leaked to another provider: %v", source, err)
+			}
+		}
+	}
+}
