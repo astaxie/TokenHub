@@ -1018,6 +1018,135 @@
           ]
         }
       }
+    },
+    {
+      "id": "muse-ember-1.1",
+      "name": "Muse Ember 1.1",
+      "display_name": "Muse Ember 1.1",
+      "category": "custom",
+      "family": "muse",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://opencode.ai/docs/console/models/",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://opencode.ai/zen/go/v1/models",
+        "billing_mode": "subscription",
+        "access_requirement": "Subject to the selected OpenCode account and plan."
+      }
+    },
+    {
+      "id": "jev-1.16",
+      "name": "Jev 1.16",
+      "display_name": "Jev 1.16",
+      "category": "typesafe",
+      "family": "jev",
+      "type": "decision",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://opencode.ai/docs/console/models/",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://opencode.ai/zen/go/v1/models",
+        "billing_mode": "subscription",
+        "access_requirement": "Subject to the selected OpenCode account and plan.",
+        "native_endpoints": "systemone"
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "display_name": "DeepSeek V4.1 Flash",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://opencode.ai/docs/console/models/",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://opencode.ai/zen/go/v1/models",
+        "billing_mode": "subscription",
+        "access_requirement": "Subject to the selected OpenCode account and plan."
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash-fast",
+      "name": "DeepSeek V4.1 Flash Fast",
+      "display_name": "DeepSeek V4.1 Flash Fast",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://opencode.ai/docs/console/models/",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "listing_source": "https://opencode.ai/zen/go/v1/models",
+        "billing_mode": "subscription",
+        "access_requirement": "Subject to the selected OpenCode account and plan."
+      }
     }
   ]
 }

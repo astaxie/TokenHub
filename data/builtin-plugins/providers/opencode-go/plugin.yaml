@@ -27,7 +27,7 @@ capabilities:
       base_url: "https://opencode.ai/zen/go/v1"
       doc_url: "https://opencode.ai/docs/zen"
       categories: []
-      models_count: 18
+      models_count: 22
 permissions:
   network:
     allow: []

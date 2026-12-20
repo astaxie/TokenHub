@@ -27,7 +27,7 @@ capabilities:
       base_url: "https://api.stepfun.com/step_plan/v1"
       doc_url: "https://platform.stepfun.com/docs/zh/step-plan/overview"
       categories: []
-      models_count: 9
+      models_count: 11
 permissions:
   network:
     allow: []

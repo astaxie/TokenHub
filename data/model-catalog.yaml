@@ -1240,18 +1240,22 @@ models:
       verified_at: '2026-10-10'
       availability: preview
       required_endpoint: Chat Completions
-      pricing_source: https://platform.stepfun.ai/docs/en/guides/pricing/details
+      pricing_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
       limits_status: 'unverified: source gives no token window or output limit'
-      pricing_note: Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.
+      pricing_note: "Preview terms are temporary. Confirm the rate for the replacement model."
       pricing_status: unverified
-      catalog_reviewed_at: '2026-10-10'
-      lifecycle_status: active
+      catalog_reviewed_at: "2026-12-19"
+      lifecycle_status: "deprecated"
       reasoning_supported: 'true'
       call_support: unsupported
       support_note: 'Catalog only: a matching media/session adapter and native-unit billing are required.'
       source: tokenhub-standard-catalog
       provider_catalog_id: stepfun-global
       provider_model_id: stepaudio-3-chat-preview
+      shutdown_date: "2026-12-31"
+      replacement_model: "stepaudio-3-chat"
+      lifecycle_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      lifecycle_note: "Switch model to stepaudio-3-chat before December 31, 2026 (UTC+8)."
   - name: stepaudio-3-realtime-preview
     title: StepAudio 3 Realtime Preview
     category: stepfun
@@ -1277,18 +1281,22 @@ models:
       verified_at: '2026-10-10'
       availability: preview
       required_endpoint: Realtime WebSocket
-      pricing_source: https://platform.stepfun.ai/docs/en/guides/pricing/details
+      pricing_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
       limits_status: 'unverified: source gives no token window or output limit'
-      pricing_note: Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.
+      pricing_note: "Preview terms are temporary. Confirm the rate for the replacement model."
       pricing_status: unverified
-      catalog_reviewed_at: '2026-10-10'
-      lifecycle_status: active
+      catalog_reviewed_at: "2026-12-19"
+      lifecycle_status: "deprecated"
       reasoning_supported: 'true'
       call_support: unsupported
       support_note: 'Catalog only: a matching media/session adapter and native-unit billing are required.'
       source: tokenhub-standard-catalog
       provider_catalog_id: stepfun-global
       provider_model_id: stepaudio-3-realtime-preview
+      shutdown_date: "2026-12-31"
+      replacement_model: "stepaudio-3-realtime"
+      lifecycle_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      lifecycle_note: "Switch model to stepaudio-3-realtime before December 31, 2026 (UTC+8)."
   - name: stepaudio-3-gen-preview
     title: StepAudio 3 Gen Preview
     category: stepfun
@@ -1309,17 +1317,21 @@ models:
       verified_at: '2026-10-10'
       availability: preview
       required_endpoint: POST /v1/audio/generate
-      pricing_source: https://platform.stepfun.ai/docs/en/guides/pricing/details
+      pricing_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
       limits_status: 'unverified: source gives no token window or output limit'
-      pricing_note: Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.
+      pricing_note: "Preview terms are temporary. Confirm the rate for the replacement model."
       pricing_status: unverified
-      catalog_reviewed_at: '2026-10-10'
-      lifecycle_status: active
+      catalog_reviewed_at: "2026-12-19"
+      lifecycle_status: "deprecated"
       call_support: unsupported
       support_note: 'Catalog only: a matching media/session adapter and native-unit billing are required.'
       source: tokenhub-standard-catalog
       provider_catalog_id: stepfun-global
       provider_model_id: stepaudio-3-gen-preview
+      shutdown_date: "2026-12-31"
+      replacement_model: "stepaudio-3-gen"
+      lifecycle_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      lifecycle_note: "Switch model to stepaudio-3-gen before December 31, 2026 (UTC+8)."
   - name: stepaudio-3-music-preview
     title: StepAudio 3 Music Preview
     category: stepfun
@@ -1340,17 +1352,21 @@ models:
       verified_at: '2026-10-10'
       availability: preview
       required_endpoint: HTTP asynchronous task
-      pricing_source: https://platform.stepfun.ai/docs/en/guides/pricing/details
+      pricing_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
       limits_status: 'unverified: source gives no token window or output limit'
-      pricing_note: Limited-time free preview; will be retired and replaced after trial. No permanent free promise or paid rates.
+      pricing_note: "Preview terms are temporary. Confirm the rate for the replacement model."
       pricing_status: unverified
-      catalog_reviewed_at: '2026-10-10'
-      lifecycle_status: active
+      catalog_reviewed_at: "2026-12-19"
+      lifecycle_status: "deprecated"
       call_support: unsupported
       support_note: 'Catalog only: a matching media/session adapter and native-unit billing are required.'
       source: tokenhub-standard-catalog
       provider_catalog_id: stepfun-global
       provider_model_id: stepaudio-3-music-preview
+      shutdown_date: "2026-12-31"
+      replacement_model: "stepaudio-3-music"
+      lifecycle_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      lifecycle_note: "Switch model_id to stepaudio-3-music before December 31, 2026 (UTC+8)."
   - name: mimo-v2.6-pro
     title: MiMo V2.6 Pro
     category: mimo
@@ -2638,7 +2654,7 @@ models:
         public holidays.
       pricing_schedule: '{"currency":"USD","unit":"per_million_tokens","timezone":"UTC","peak_weekdays":["MO","TU","WE","TH","FR"],"peak_windows":[["01:00","04:00"],["06:00","10:00"]],"holiday_calendar":"Chinese
         public holidays use off_peak for the entire day","peak":{"input":0.3,"output":1.2,"cache_read":0.006},"off_peak":{"input":0.15,"output":0.6,"cache_read":0.003}}'
-      model_version: DeepSeek-V4.1-Flash
+      model_version: "DeepSeek-V4.1-Flash-1214"
       reasoning_effort_options: none,low,high,max
       reasoning_effort_default: high
       reasoning_effort_aliases: '{"minimal":"low","medium":"high","xhigh":"high","ultra":"max"}'
@@ -2647,7 +2663,7 @@ models:
       top_p_note: Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.
       context_limit_label: 1M
       output_limit_label: 384K (393216)
-      catalog_reviewed_at: '2026-10-10'
+      catalog_reviewed_at: "2026-12-19"
       lifecycle_status: active
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -2656,6 +2672,8 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: deepseek
       provider_model_id: deepseek-flash
+      version_source: "https://api-docs.deepseek.com/updates/"
+      version_effective_from: "2026-12-14"
   - name: grok-4.7
     title: Grok 4.7
     category: grok
@@ -3184,6 +3202,12 @@ models:
       tool_call: "true"
       reasoning_supported: "true"
       reasoning_effort_supported: "false"
+      lifecycle_status: "deprecated"
+      shutdown_at: "2026-12-22T12:00:00+08:00"
+      replacement_model: "step-5"
+      lifecycle_source: "https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement"
+      lifecycle_note: "China Step Plan only. Select step-5 or step-3.7-flash before the cutoff."
+      catalog_reviewed_at: "2026-12-19"
   - name: step-image-edit-2
     title: Step Image Edit 2
     description: StepFun's lightweight model for text-to-image generation and reference-image editing.
@@ -3561,6 +3585,14 @@ models:
       reasoning_default: "true"
       reasoning_mode: "always_on"
       reasoning_effort_options: "low,high,max"
+      provider_catalog_id: "kimi-for-coding"
+      catalog_reviewed_at: "2026-12-19"
+      lifecycle_status: "deprecated"
+      lifecycle_source: "https://www.kimi.com/code/docs/en/kimi-code/models.html"
+      replacement_model: "k3.1-pro"
+      lifecycle_note: "Kimi Code has announced retirement without a confirmed cutoff. Start a new session on an eligible model."
+      billing_mode: "subscription"
+      pricing_status: "unverified"
   - name: "minimax/minimax-m3"
     title: "MiniMax M3"
     description: "MiniMax-M3 is a multimodal foundation model from MiniMax. It supports text, image, and video inputs with text output, a 1M-token context window, and is suited for long-horizon agentic work, coding, and tool use. It is built on MiniMax Sparse Attention (MSA), which replaces full attention with KV-block selection to cut per-token compute at long context — roughly 1/20 the cost of the previous generation at 1M tokens, with substantially faster prefill and decode while retaining quality across most tasks.\nTrained as a native multimodal model on interleaved data and tuned for multi-turn, production-like collaboration via an interactive user-simulator framework, the model is oriented toward sustained, multi-step tasks rather than single-turn execution."
@@ -3807,7 +3839,7 @@ models:
         public holidays.
       pricing_schedule: '{"currency":"USD","unit":"per_million_tokens","timezone":"UTC","peak_weekdays":["MO","TU","WE","TH","FR"],"peak_windows":[["01:00","04:00"],["06:00","10:00"]],"holiday_calendar":"Chinese
         public holidays use off_peak for the entire day","peak":{"input":0.3,"output":1.2,"cache_read":0.006},"off_peak":{"input":0.15,"output":0.6,"cache_read":0.003}}'
-      model_version: DeepSeek-V4.1-Flash
+      model_version: "DeepSeek-V4.1-Flash-1214"
       reasoning_effort_options: none,low,high,max
       reasoning_effort_default: high
       reasoning_effort_aliases: '{"minimal":"low","medium":"high","xhigh":"high","ultra":"max"}'
@@ -3816,7 +3848,7 @@ models:
       top_p_note: Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.
       context_limit_label: 1M
       output_limit_label: 384K (393216)
-      catalog_reviewed_at: '2026-10-10'
+      catalog_reviewed_at: "2026-12-19"
       lifecycle_status: redirected
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -3834,6 +3866,8 @@ models:
       lifecycle_source: https://api-docs.deepseek.com/quick_start/pricing/
       lifecycle_note: Legacy model names are still accepted, served by V4.1 Flash and billed at current Flash price. Original
         model retirement is not name rejection.
+      version_source: "https://api-docs.deepseek.com/updates/"
+      version_effective_from: "2026-12-14"
   - name: deepseek-v4-pro
     title: DeepSeek V4 Pro 0813
     category: deepseek
@@ -9606,16 +9640,17 @@ models:
       provider_model_id: gemini-4-argon
       native_endpoints: generateContent,streamGenerateContent
       verified_at: "2026-12-07"
-      catalog_reviewed_at: "2026-12-12"
+      catalog_reviewed_at: "2026-12-19"
       lifecycle_status: "redirected"
-      lifecycle_source: "https://aistudio.google.com/docs/changelog#12-01-2026"
+      lifecycle_source: "https://aistudio.google.com/docs/changelog#12-15-2026"
       redirect_date: "2026-12-15"
       replacement_model: "gemini-4-carbon"
-      lifecycle_note: "Developer API requests automatically route to Carbon at Carbon rates on the announced date. Review thinking, output budgets, and timeouts."
+      lifecycle_note: "New projects cannot use Argon. Existing projects route to Carbon at Carbon rates. Review thinking, output budgets and timeouts."
       pricing_source: "https://aistudio.google.com/docs/pricing"
       pricing_note: "Standard USD per million tokens from 2026-12-01. Native thinking output is billed."
       reference_token_prices: "{\"input\":4,\"cache_read\":0.2,\"output\":20}"
       pricing_effective_from: "2026-12-01"
+      new_user_restriction_date: "2026-12-15"
   - name: claude-mythos-5-1
     title: Claude Mythos 5.1
     category: claude
@@ -10161,7 +10196,7 @@ models:
       lifecycle_status: active
       pricing_status: unverified
       verified_at: '2026-11-19'
-      catalog_reviewed_at: '2026-11-19'
+      catalog_reviewed_at: "2026-12-19"
       upstream_source: https://aistudio.google.com/docs/models/gemini-3.5-transcribe
       release_date: '2026-08-26'
       audio_limit_note: Up to one hour, or 30 minutes with diarization or word timestamps.
@@ -10177,6 +10212,9 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: google
       provider_model_id: gemini-3.5-transcribe
+      replacement_model: "gemini-transcribe-1"
+      lifecycle_source: "https://aistudio.google.com/docs/deprecations"
+      lifecycle_note: "Upgrade available. No shutdown date announced."
   - name: gemini-3.5-transcribe-live
     title: Gemini 3.5 Transcribe Live
     category: gemini
@@ -10195,7 +10233,7 @@ models:
       lifecycle_status: active
       pricing_status: unverified
       verified_at: '2026-11-19'
-      catalog_reviewed_at: '2026-11-19'
+      catalog_reviewed_at: "2026-12-19"
       upstream_source: https://aistudio.google.com/docs/models/gemini-3.5-transcribe
       release_date: '2026-08-26'
       audio_limit_note: Ten minutes per live session.
@@ -10211,6 +10249,9 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: google
       provider_model_id: gemini-3.5-transcribe-live
+      replacement_model: "gemini-transcribe-live-1"
+      lifecycle_source: "https://aistudio.google.com/docs/deprecations"
+      lifecycle_note: "Upgrade available. No shutdown date announced."
   - name: gpt-6.3-astra
     title: "GPT-6.3 Astra"
     category: "openai"
@@ -10757,3 +10798,798 @@ models:
       source: "tokenhub-standard-catalog"
       provider_catalog_id: "amazon-bedrock"
       provider_model_id: "global.amazon.ergo-1.0"
+  - name: "gemini-helium"
+    title: "Gemini Helium"
+    category: "gemini"
+    family: "gemini"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image"]
+    output_modalities: ["text"]
+    capabilities: ["chat","tools","reasoning","vision"]
+    supported_parameters: ["max_tokens","max_completion_tokens","tool_choice","tools","reasoning_effort","image_input"]
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/changelog#12-18-2026"
+      release_date: "2026-12-18"
+      max_output_tokens: "65536"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-helium"
+      reference_token_prices: "{\"input\":1.5,\"output\":7.5,\"cache_read\":0.075}"
+      pricing_note: "Standard paid-tier USD per million tokens. Thinking tokens are billed as output. The free tier has separate limits."
+      protocols: "generateContent,interactions"
+      native_endpoints: "generateContent,streamGenerateContent"
+      context_note: "Input, thinking, tool calls and final output share 1048576 tokens."
+      output_limit_note: "A response segment is limited to 65536 tokens. Long decode requires native continuation."
+      max_output_tokens_non_streaming: "65536"
+      upstream_input_modalities: "text,image,video,audio,pdf"
+      input_modalities_note: "The chat adapter accepts text and inline base64 images."
+      output_limit_source: "https://aistudio.google.com/docs/long-decode"
+      reasoning_effort_options: "minimal,low,medium,high,xhigh"
+      reasoning_effort_default: "high"
+      reasoning_effort_parameter: "thinking_level"
+      reasoning_supported: "true"
+      reasoning_default: "true"
+      endpoints: "gemini"
+      interactions_api_version: "v1beta"
+      parameter_note: "Native video defaults to AUTO. PDFs use page_image by default. Explicit page_text adds billable text tokens."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-helium"
+  - name: "gemini-transcribe-1"
+    title: "Gemini Transcribe 1"
+    category: "gemini"
+    family: "gemini"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/changelog#12-10-2026"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-10"
+      native_endpoints: "Interactions,generateContent"
+      duration_note: "Up to 8 hours, or 15 minutes with speaker diarization (up to 8 speakers)."
+      parameter_note: "Up to 1,000 custom vocabulary terms."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"audio_input\":1.25,\"text_output\":7.5}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-transcribe-1"
+      pricing_note: "Paid tier audio input and text output are billed by token. Free tier quotas are separate."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-transcribe-1"
+  - name: "gemini-transcribe-live-1"
+    title: "Gemini Transcribe Live 1"
+    category: "gemini"
+    family: "gemini"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/changelog#12-10-2026"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-10"
+      native_endpoints: "Live API WebSocket"
+      duration_note: "10 minutes per connection with session resumption. PCM at 8 or 16 kHz."
+      parameter_note: "Up to 1,000 custom vocabulary terms."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"audio_input\":2.5,\"text_output\":15}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-transcribe-live-1"
+      pricing_note: "Paid tier audio input and text output are billed by token. Free tier quotas are separate."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-transcribe-live-1"
+  - name: "gemini-live-1"
+    title: "Gemini Live 1"
+    category: "gemini"
+    family: "gemini"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","image","audio","video"]
+    output_modalities: ["text","audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-live-1"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-16"
+      max_output_tokens: "65536"
+      max_input_tokens: "131072"
+      native_endpoints: "Live Interactions (WebRTC or WebSocket), BidiGenerateContent (WebSocket)"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"text_input\":0.75,\"audio_input\":3,\"visual_input\":1,\"text_output\":4.5,\"audio_output\":12}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-live-1"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-live-1"
+  - name: "gemini-live-duplex-1"
+    title: "Gemini Live Duplex 1"
+    category: "gemini"
+    family: "gemini"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio","video"]
+    output_modalities: ["text","audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-live-duplex-1"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-16"
+      native_endpoints: "v1beta Live Interactions (WebRTC or WebSocket)"
+      access_note: "Concurrent sessions depend on the tier."
+      input_modalities_note: "Stream audio and 1 FPS video. Silent text history is accepted at session creation only. No standalone images or file URIs."
+      output_note: "Speech and live text transcripts."
+      pricing_note: "Session time is metered in seconds, including silence. Background thinking and tool tokens are additional. Search is separate."
+      original_currency: "USD"
+      original_unit: "mixed"
+      original_prices: "{\"per_minute\":{\"audio\":0.09,\"audio_with_video\":0.105},\"per_million_thinking_tokens\":{\"input\":1.5,\"cache_read\":0.075,\"output\":7.5}}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-live-duplex-1"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-live-duplex-1"
+  - name: "gemini-decision-2"
+    title: "Gemini Decision 2"
+    category: "gemini"
+    family: "gemini"
+    modality: "decision"
+    context_window: 262144
+    input_modalities: ["text","image","audio","video","pdf"]
+    output_modalities: ["decision"]
+    capabilities: ["decision"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-decision-2"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-15"
+      max_output_tokens: "0"
+      native_endpoints: "v1beta/decisions"
+      pricing_note: "Paid tier bills shared inputs once and per-question instructions separately. No output tokens."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.1}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-decision-2"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-decision-2"
+  - name: "lyria-4"
+    title: "Lyria 4"
+    category: "custom"
+    family: "lyria"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio"]
+    output_modalities: ["audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://aistudio.google.com/docs/changelog#12-15-2026"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-15"
+      access_note: "Paid tier only."
+      pricing_note: "Each edit turn is a separate request."
+      original_currency: "USD"
+      original_unit: "per_request"
+      original_prices: "{\"request\":0.1}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#lyria-4"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "lyria-4"
+  - name: "gpt-live-1.2"
+    title: "GPT-Live-1.2"
+    category: "openai"
+    family: "gpt"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio","video"]
+    output_modalities: ["text","audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://developers.openai.com/api/docs/models/gpt-live-1.2"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-18"
+      native_endpoints: "v1/live/sessions"
+      parameter_note: "Video sharing uses WebRTC. Mandarin voices include tanyang and bailin. speech_eagerness accepts low, medium and high."
+      pricing_note: "Session duration rates. Backend model and tool usage is billed separately."
+      original_currency: "USD"
+      original_unit: "per_minute"
+      original_prices: "{\"active_audio\":0.05,\"active_video\":0.07,\"standby\":0.02}"
+      pricing_source: "https://developers.openai.com/api/docs/models/gpt-live-1.2"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openai"
+      provider_model_id: "gpt-live-1.2"
+  - name: "gpt-image-2.6-sunburst"
+    title: "GPT Image 2.6 Sunburst"
+    category: "openai"
+    family: "gpt-image"
+    modality: "image"
+    context_window: 0
+    input_modalities: ["text","image"]
+    output_modalities: ["image"]
+    capabilities: ["image"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-11-04"
+      native_endpoints: "images/generations,images/edits"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"text_input\":5,\"cached_text_input\":1.25,\"image_input\":8,\"cached_image_input\":2,\"image_output\":30}"
+      pricing_source: "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openai"
+      provider_model_id: "gpt-image-2.6-sunburst"
+  - name: "gpt-image-2.6-flare"
+    title: "GPT Image 2.6 Flare"
+    category: "openai"
+    family: "gpt-image"
+    modality: "image"
+    context_window: 0
+    input_modalities: ["text","image"]
+    output_modalities: ["image"]
+    capabilities: ["image"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-11-04"
+      native_endpoints: "images/generations,images/edits"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"text_input\":5,\"cached_text_input\":1.25,\"image_input\":8,\"cached_image_input\":2,\"image_output\":30}"
+      pricing_source: "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openai"
+      provider_model_id: "gpt-image-2.6-flare"
+  - name: "mistral-5-flash"
+    title: "Mistral 5 Flash"
+    category: "mistral"
+    family: "mistral"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image"]
+    output_modalities: ["text"]
+    capabilities: ["chat","reasoning","tool_call"]
+    supported_parameters: []
+    metadata:
+      availability: "preview"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://docs.mistral.ai/models/mistral-5-flash"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-17"
+      context_limit_label: "1M"
+      output_limit_label: "256K"
+      pricing_note: "Standard rates. Regional inference carries a 10% surcharge where available."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.21,\"cache_read\":0.025,\"output\":0.6}"
+      pricing_source: "https://docs.mistral.ai/inference/pricing?currency=usd"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "mistral"
+      provider_model_id: "mistral-5-flash"
+  - name: "mistral-5-nano"
+    title: "Mistral 5 Nano"
+    category: "mistral"
+    family: "mistral"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image"]
+    output_modalities: ["text"]
+    capabilities: ["chat","reasoning","tool_call"]
+    supported_parameters: []
+    metadata:
+      availability: "preview"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://docs.mistral.ai/models/mistral-5-nano"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-17"
+      context_limit_label: "1M"
+      output_limit_label: "256K"
+      pricing_note: "Standard rates. Regional inference carries a 10% surcharge where available."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.105,\"cache_read\":0.0125,\"output\":0.3}"
+      pricing_source: "https://docs.mistral.ai/inference/pricing?currency=usd"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "mistral"
+      provider_model_id: "mistral-5-nano"
+  - name: "MiniMax-M4-Highspeed"
+    title: "MiniMax M4 Highspeed"
+    category: "minimax"
+    family: "minimax"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://platform.minimax.io/docs/guides/pricing-paygo"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      access_requirement: "Pay-as-you-go only."
+      upstream_reasoning_effort_options: "low,medium,high,xhigh,max"
+      upstream_reasoning_effort_default: "max"
+      pricing_note: "International default hosting. US partner hosting uses a separate rate."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":1.6,\"cache_read\":0.1,\"output\":6.2}"
+      pricing_source: "https://platform.minimax.io/docs/guides/pricing-paygo"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "minimax"
+      provider_model_id: "MiniMax-M4-Highspeed"
+  - name: "hy-image-v3.5"
+    title: "Hy Image 3.5"
+    category: "tencent"
+    family: "hunyuan"
+    modality: "image"
+    context_window: 0
+    input_modalities: ["text","image"]
+    output_modalities: ["image"]
+    capabilities: ["image"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://cloud.tencent.com/document/product/1823/130051"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-17"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "tencent-tokenhub"
+      provider_model_id: "hy-image-v3.5"
+  - name: "doubao-seedance-2-6-261215"
+    title: "Seedance 2.6"
+    category: "doubao"
+    family: "seedance"
+    modality: "video"
+    context_window: 0
+    input_modalities: ["text","image","audio","video"]
+    output_modalities: ["video"]
+    capabilities: ["video"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-list"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      max_video_output_seconds: "30"
+      min_video_output_seconds: "4"
+      output_resolutions: "720P,1080P,4K"
+      pricing_note: "Native video token rates depend on resolution and input video. Check the Ark rate table for the selected mode."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "doubao"
+      provider_model_id: "doubao-seedance-2-6-261215"
+  - name: "stepaudio-3-asr"
+    title: "StepAudio 3 ASR"
+    category: "stepfun"
+    family: "stepaudio"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://platform.stepfun.com/docs/zh/announcements/stepaudio-3-release"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      original_currency: "CNY"
+      original_unit: "per_audio_hour"
+      original_prices: "{\"input\":0.35}"
+      pricing_source: "https://platform.stepfun.com/docs/zh/announcements/stepaudio-3-release"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "stepfun"
+      provider_model_id: "stepaudio-3-asr"
+  - name: "stepaudio-3-chat"
+    title: "StepAudio 3 Chat"
+    category: "stepfun"
+    family: "stepaudio"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-18"
+      required_endpoint: "Chat Completions"
+      model_parameter: "model"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.5,\"cache_read\":0.1,\"output\":3.5}"
+      pricing_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "stepfun-global"
+      provider_model_id: "stepaudio-3-chat"
+  - name: "stepaudio-3-realtime"
+    title: "StepAudio 3 Realtime"
+    category: "stepfun"
+    family: "stepaudio"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio"]
+    output_modalities: ["text","audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-18"
+      required_endpoint: "Realtime WebSocket"
+      model_parameter: "model"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "stepfun-global"
+      provider_model_id: "stepaudio-3-realtime"
+  - name: "stepaudio-3-gen"
+    title: "StepAudio 3 Gen"
+    category: "stepfun"
+    family: "stepaudio"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio"]
+    output_modalities: ["audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-18"
+      required_endpoint: "POST /v1/audio/generate"
+      model_parameter: "model"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "stepfun-global"
+      provider_model_id: "stepaudio-3-gen"
+  - name: "stepaudio-3-music"
+    title: "StepAudio 3 Music"
+    category: "stepfun"
+    family: "stepaudio"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio"]
+    output_modalities: ["audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-18"
+      required_endpoint: "HTTP asynchronous task"
+      model_parameter: "model_id"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "stepfun-global"
+      provider_model_id: "stepaudio-3-music"
+  - name: "kimi-k3.1-pro"
+    title: "Kimi K3.1 Pro"
+    category: "kimi"
+    family: "kimi-k3"
+    modality: "chat"
+    context_window: 262144
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://www.kimi.com/code/docs/en/kimi-code/models.html"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      billing_mode: "subscription"
+      access_requirement: "Plus or legacy Moderato and above. 1M context requires Pro or legacy Allegretto and above."
+      context_limit_note: "Up to 1,048,576 tokens depending on membership."
+      thinking_can_disable: "false"
+      upstream_reasoning_effort_options: "low,high,max"
+      upstream_reasoning_effort_default: "high"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "kimi-for-coding"
+      provider_model_id: "k3.1-pro"
+  - name: "kimi-k3.1-pro-highspeed"
+    title: "Kimi K3.1 Pro Highspeed"
+    category: "kimi"
+    family: "kimi-k3"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://www.kimi.com/code/docs/en/kimi-code/models.html"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      billing_mode: "subscription"
+      access_requirement: "Pro or legacy Allegretto and above. About twice the standard quota usage."
+      context_limit_note: "Up to 1,048,576 tokens depending on membership."
+      thinking_can_disable: "false"
+      upstream_reasoning_effort_options: "low,high,max"
+      upstream_reasoning_effort_default: "high"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "kimi-for-coding"
+      provider_model_id: "k3.1-pro-highspeed"
+  - name: "kimi-k2.8-preview"
+    title: "Kimi K2.8 Preview"
+    category: "kimi"
+    family: "kimi-k2.8"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat","reasoning","vision","video_input","tools","structured_outputs"]
+    supported_parameters: ["reasoning","tools","image_input","video_input","response_format"]
+    metadata:
+      upstream_source: "https://www.kimi.com/code/docs/en/kimi-code/models.html"
+      availability: "preview"
+      billing_mode: "subscription"
+      pricing_status: "unverified"
+      access_requirement: "Plus or legacy Andante and above."
+      catalog_reviewed_at: "2026-12-19"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "kimi-for-coding"
+      provider_model_id: "kimi-for-coding"
+  - name: "jev-1.16.0"
+    title: "Jev 1.16.0"
+    category: "typesafe"
+    family: "jev"
+    modality: "decision"
+    context_window: 0
+    input_modalities: ["text"]
+    output_modalities: ["text"]
+    capabilities: ["systemone"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://typesafe.ai/blog/jev-1-16"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      release_date: "2026-12-16"
+      endpoints: "systemone"
+      pricing_source: "https://typesafe.ai/pricing"
+      reference_token_prices: "{\"input\":0.042,\"output\":0}"
+      promotion_end_date: "2026-12-31"
+      pricing_note: "USD 0.042 per million input tokens before the 50% discount through December 31 UTC. US processing has a separate multiplier."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "typesafe"
+      provider_model_id: "jev-1.16.0"
+  - name: "muse-glimmer-1.5"
+    title: "Meta: Muse Glimmer 1.5"
+    category: "custom"
+    family: "custom"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://openrouter.ai/meta/muse-glimmer-1.5"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      max_output_tokens: "943718"
+      listing_source: "https://openrouter.ai/api/v1/models"
+      pricing_source: "https://openrouter.ai/api/v1/models"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.3,\"output\":1.2,\"cache_read\":0.04}"
+      pricing_note: "OpenRouter reference at review time. Provider selection can change costs."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openrouter"
+      provider_model_id: "meta/muse-glimmer-1.5"
+  - name: "intellect-4"
+    title: "Prime Intellect: INTELLECT-4"
+    category: "custom"
+    family: "custom"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://openrouter.ai/prime-intellect/intellect-4"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      max_output_tokens: "131072"
+      listing_source: "https://openrouter.ai/api/v1/models"
+      pricing_source: "https://openrouter.ai/api/v1/models"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.1,\"output\":0.4,\"cache_read\":0.01}"
+      pricing_note: "OpenRouter reference at review time. Provider selection can change costs."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openrouter"
+      provider_model_id: "prime-intellect/intellect-4"
+  - name: "nex-ic"
+    title: "Nex AGI: Nex-IC"
+    category: "custom"
+    family: "custom"
+    modality: "chat"
+    context_window: 262144
+    input_modalities: ["text","image"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      availability: "active"
+      lifecycle_status: "active"
+      pricing_status: "unverified"
+      verified_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-19"
+      upstream_source: "https://openrouter.ai/nex-agi/nex-ic"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify the account, native request and billing contract before publishing a route."
+      max_output_tokens: "235929"
+      listing_source: "https://openrouter.ai/api/v1/models"
+      pricing_source: "https://openrouter.ai/api/v1/models"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.6,\"output\":2.4,\"cache_read\":0.012}"
+      pricing_note: "OpenRouter reference at review time. Provider selection can change costs."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openrouter"
+      provider_model_id: "nex-agi/nex-ic"

@@ -13,8 +13,9 @@ import (
 // generateContent request body.
 func buildGeminiRequest(providerModel string, req ChatCompletionRequest) (map[string]any, error) {
 	modelID := geminiModelID(providerModel)
-	outputLimit := gemini4OutputLimit(modelID, req.Stream)
-	if err := validateGeminiCatalogContract(modelID, req, outputLimit); err != nil {
+	contract := geminiContractFor(modelID)
+	outputLimit := contract.outputLimit(req.Stream)
+	if err := contract.validate(modelID, req, outputLimit); err != nil {
 		return nil, err
 	}
 	if req.ParallelToolCalls != nil && !*req.ParallelToolCalls {

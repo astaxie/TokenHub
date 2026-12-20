@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStandardCatalogIncludesStepFunModels(t *testing.T) {
@@ -90,18 +91,20 @@ func TestTrackedStepFunProvidersSeparateDirectAPIAndStepPlan(t *testing.T) {
 	directModels := []string{
 		"step-1-32k", "step-2-16k", "step-3.5-flash", "step-3.5-flash-2603",
 		"step-3.7-flash", "step-5-preview", "step-tts-2", "stepaudio-2.5-asr", "stepaudio-2.5-chat",
+		"stepaudio-3-chat", "stepaudio-3-realtime", "stepaudio-3-gen", "stepaudio-3-music",
 		"stepaudio-3-asr-max", "stepaudio-3-chat-preview", "stepaudio-3-gen-preview", "stepaudio-3-music-preview", "stepaudio-3-realtime-preview", "stepaudio-3-tts",
 		"stepaudio-2.5-realtime", "stepaudio-2.5-tts",
 	}
-	slices.Sort(directModels)
 	globalDirectModels := append(slices.Clone(directModels), "step-5")
+	directModels = append(directModels, "step-5", "stepaudio-3-asr")
+	slices.Sort(directModels)
 	slices.Sort(globalDirectModels)
 	chinaPlanModels := []string{
-		"step-3.5-flash", "step-3.5-flash-2603", "step-3.7-flash", "step-image-edit-2", "step-router-v1",
+		"step-3.5-flash", "step-3.5-flash-2603", "step-3.7-flash", "step-5", "step-5-preview", "step-image-edit-2", "step-router-v1",
 		"stepaudio-2.5-asr", "stepaudio-2.5-chat", "stepaudio-2.5-realtime", "stepaudio-2.5-tts",
 	}
 	globalPlanModels := []string{
-		"step-3.5-flash", "step-3.5-flash-2603", "step-3.7-flash", "step-image-edit-2", "step-router-v1",
+		"step-3.5-flash", "step-3.5-flash-2603", "step-3.7-flash", "step-5", "step-image-edit-2", "step-router-v1",
 		"stepaudio-2.5-asr", "stepaudio-2.5-tts",
 	}
 	tests := []struct {
@@ -194,6 +197,10 @@ func TestTrackedStepFunProvidersSeparateDirectAPIAndStepPlan(t *testing.T) {
 	}
 
 	chinaPlan := providerModelsByID(byID["stepfun-plan"].Models)
+	preview := chinaPlan["step-5-preview"].Metadata
+	if err := catalogModelPublicationError(preview, time.Now()); err == nil || AsHTTPError(err).Code != "provider_model_retired" {
+		t.Fatalf("expected retired China Step Plan preview, got %v", err)
+	}
 	if chinaPlan["step-router-v1"].Metadata["billing_mode"] != "subscription" ||
 		chinaPlan["step-router-v1"].Metadata["endpoints"] != "chat/completions,anthropic" ||
 		chinaPlan["step-router-v1"].MaxOutputTokens != 384000 ||

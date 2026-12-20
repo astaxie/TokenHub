@@ -123,14 +123,15 @@
     },
     {
       "id": "deepseek/deepseek-flash",
-      "name": "DeepSeek V4.1 Flash 1017 (Direct Supply)",
-      "display_name": "DeepSeek V4.1 Flash 1017 (Direct Supply)",
+      "name": "DeepSeek V4.1 Flash 1214 (Direct Supply)",
+      "display_name": "DeepSeek V4.1 Flash 1214 (Direct Supply)",
       "family": "deepseek",
       "category": "custom",
       "type": "chat",
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "text"
@@ -138,7 +139,7 @@
       },
       "supported_parameters": [],
       "endpoints": "chat/completions",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-19",
       "metadata": {
         "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130055",
@@ -146,11 +147,15 @@
         "availability": "active",
         "lifecycle_status": "active",
         "verified_at": "2026-12-07",
-        "catalog_reviewed_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-19",
         "billing_mode": "payg",
         "call_support": "unsupported",
         "call_support_scope": "catalog-only",
-        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing."
+        "support_note": "Verify the Tencent Cloud endpoint, account entitlement, and billing before publishing.",
+        "model_version": "DeepSeek-V4.1-Flash-1214",
+        "version_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "context_limit_label": "1M",
+        "output_limit_label": "384K"
       }
     },
     {
@@ -337,6 +342,109 @@
         "replacement_model": "deepseek/deepseek-flash",
         "lifecycle_note": "Tencent Cloud can redirect eligible postpaid accounts with pay-as-you-go enabled on the replacement model. Other calls to the old ID may fail."
       }
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "payg",
+        "context_limit_label": "1M",
+        "output_limit_label": "384K",
+        "listing_date": "2026-12-15",
+        "listing_source": "https://cloud.tencent.com/document/product/1823/130675"
+      }
+    },
+    {
+      "id": "minimax-m4-highspeed",
+      "name": "MiniMax M4 Highspeed",
+      "display_name": "MiniMax M4 Highspeed",
+      "category": "minimax",
+      "family": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "payg",
+        "context_limit_label": "1M",
+        "output_limit_label": "256K",
+        "listing_date": "2026-12-14",
+        "listing_source": "https://cloud.tencent.com/document/product/1823/130675"
+      }
+    },
+    {
+      "id": "hy-image-v3.5",
+      "name": "Hy Image 3.5",
+      "display_name": "Hy Image 3.5",
+      "category": "tencent",
+      "family": "hunyuan",
+      "type": "image",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "image"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-17"
+      },
+      "release_date": "2026-12-17"
     }
   ]
 }

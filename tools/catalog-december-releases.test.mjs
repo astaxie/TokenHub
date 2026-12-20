@@ -40,7 +40,7 @@ test("Gemini Developer aliases redirect at current prices while Vertex offers re
   assert.equal(offer("google-vertex", "gemini-4-argon").metadata.redirect_date, undefined);
   for (const id of ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"]) {
     const tts = offer("google", id);
-    assert.equal(tts.metadata.shutdown_date, "2026-12-18");
+    assert.equal(tts.metadata.shutdown_date, "2027-01-30");
     assert.equal(tts.metadata.shutdown_at, undefined);
     assert.equal(tts.metadata.call_support, "unsupported");
   }
@@ -113,4 +113,83 @@ test("US and global Ergo and Beijing and Singapore Qwen keep distinct pricing", 
   assert.equal(beijing.original_currency, "CNY");
   assert.equal(JSON.parse(beijing.original_prices).cache_write_1h, 0.8);
   assert.equal(JSON.parse(singapore.reference_token_prices).cache_write_1h, 0.12);
+});
+
+test("Helium chat stays within the direct adapter contract and Vertex remains restricted", () => {
+  const direct = offer("google", "gemini-helium");
+  assert.deepEqual(direct.limit, { context: 1048576, output: 65536 });
+  assert.deepEqual(direct.modalities.input, ["text", "image"]);
+  assert.deepEqual(direct.reasoning_options[0].values, ["minimal", "low", "medium", "high", "xhigh"]);
+  assert.equal(direct.metadata.reasoning_effort_default, "high");
+  assert.equal(direct.cost, undefined);
+  assert.equal(offer("google-vertex", "gemini-helium").metadata.availability, "restricted");
+  assert.equal(offer("google", "gemini-4-hydrogen").metadata.shutdown_date, undefined);
+  assert.equal(offer("google", "gemini-4-argon").metadata.new_user_restriction_date, "2026-12-15");
+});
+
+test("StepAudio migration keeps region-specific rates, IDs and Step Plan deadlines", () => {
+  for (const provider of ["stepfun", "stepfun-global"]) {
+    for (const kind of ["chat", "realtime", "gen", "music"]) {
+      const id = "stepaudio-3-" + kind;
+      const preview = offer(provider, id + "-preview").metadata;
+      assert.equal(preview.shutdown_date, "2026-12-31");
+      assert.equal(preview.replacement_model, id);
+      const current = offer(provider, id);
+      assert.equal(current.metadata.model_parameter, kind === "music" ? "model_id" : "model");
+      assert.equal(current.metadata.call_support, "unsupported");
+      assert.equal(current.cost, undefined);
+    }
+    assert.equal(offer(provider, "step-5-preview").metadata.shutdown_at, undefined);
+  }
+  const domestic = offer("stepfun", "stepaudio-3-chat").metadata;
+  const global = offer("stepfun-global", "stepaudio-3-chat").metadata;
+  assert.equal(domestic.original_currency, "CNY");
+  assert.equal(global.original_currency, "USD");
+  assert.equal(JSON.parse(domestic.original_prices).output, 22);
+  assert.equal(JSON.parse(global.original_prices).output, 3.5);
+  const preview = offer("stepfun-plan", "step-5-preview").metadata;
+  assert.equal(preview.lifecycle_status, "retired");
+  assert.equal(preview.shutdown_at, "2026-12-18T12:00:00+08:00");
+  assert.equal(preview.replacement_model, "step-5");
+  assert.equal(offer("stepfun-plan", "step-router-v1").metadata.shutdown_at, "2026-12-22T12:00:00+08:00");
+  assert.equal(offer("stepfun-ai", "step-router-v1").metadata?.shutdown_at, undefined);
+});
+
+test("subscription aliases retain independent access and version rules", () => {
+  for (const name of ["k3", "k3-256k"]) {
+    const prior = offer("kimi-for-coding", name).metadata;
+    assert.equal(prior.lifecycle_status, "deprecated");
+    assert.equal(prior.replacement_model, "k3.1-pro");
+    assert.equal(prior.shutdown_date, undefined);
+    assert.equal(prior.shutdown_at, undefined);
+  }
+  assert.equal(offer("kimi-for-coding", "k3.1-pro").limit.context, 262144);
+  assert.equal(offer("kimi-for-coding", "k3.1-pro-highspeed").limit.context, 1048576);
+  const alias = "deepseek/deepseek-flash";
+  const direct = offer("tencent-tokenhub", alias);
+  assert.match(direct.display_name, /1214/);
+  assert.equal(direct.name, direct.display_name);
+  assert.equal(direct.metadata.model_version, "DeepSeek-V4.1-Flash-1214");
+  assert.equal(offer("tencent-token-plan-general-personal", alias).metadata.model_version, undefined);
+  assert.equal(offer("tencent-token-plan-enterprise-pro", alias).metadata.model_version, "DeepSeek-V4.1-Flash-1214");
+  assert.equal(offer("deepseek", "deepseek-flash").metadata.model_version, "DeepSeek-V4.1-Flash-1214");
+  assert.equal(offer("tencent-token-plan-general-personal", "deepseek-v4.1-flash-1214").metadata.billing_unit, "plan_points");
+});
+
+test("native billing units and free offers stay outside flat chat prices", () => {
+  const duplex = offer("google", "gemini-live-duplex-1");
+  assert.deepEqual(duplex.modalities.input, ["audio", "video"]);
+  assert.equal(JSON.parse(duplex.metadata.original_prices).per_minute.audio_with_video, 0.105);
+  assert.equal(offer("google", "lyria-4").metadata.original_unit, "per_request");
+  assert.equal(offer("google", "gemini-decision-2").limit.output, 0);
+  assert.equal(offer("openai", "gpt-live-1.2").metadata.original_unit, "per_minute");
+  for (const [provider, id] of [
+    ["openai", "gpt-live-1.2"], ["google", "gemini-live-duplex-1"], ["typesafe", "jev-1.16.0"],
+    ["vercel", "klingai/kling-4.5-preview"], ["vercel", "langchain/raven-1"],
+    ["openrouter", "prime-intellect/intellect-4:free"], ["doubao", "doubao-seedance-2-6-261215"],
+  ]) {
+    const candidate = offer(provider, id);
+    assert.equal(candidate.cost, undefined);
+    assert.equal(candidate.metadata.call_support, "unsupported");
+  }
 });

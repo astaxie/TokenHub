@@ -98,6 +98,45 @@
         "output": 0
       },
       "endpoints": "systemone"
+    },
+    {
+      "id": "jev-1.16.0",
+      "name": "Jev 1.16.0",
+      "display_name": "Jev 1.16.0",
+      "category": "typesafe",
+      "family": "jev",
+      "type": "decision",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://typesafe.ai/blog/jev-1-16",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-16",
+        "endpoints": "systemone",
+        "pricing_source": "https://typesafe.ai/pricing",
+        "reference_token_prices": "{\"input\":0.042,\"output\":0}",
+        "promotion_end_date": "2026-12-31",
+        "pricing_note": "USD 0.042 per million input tokens before the 50% discount through December 31 UTC. US processing has a separate multiplier."
+      },
+      "release_date": "2026-12-16",
+      "capabilities": [
+        "systemone"
+      ]
     }
   ],
   "categories": [

@@ -2391,6 +2391,116 @@
       },
       "display_name": "Llama 4 Maverick 17B 128E Instruct",
       "type": "chat"
+    },
+    {
+      "id": "gemini-transcribe-1",
+      "name": "Gemini Transcribe 1",
+      "display_name": "Gemini Transcribe 1",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "native_endpoints": "Interactions,generateContent",
+        "duration_note": "Up to 8 hours, or 15 minutes with speaker diarization (up to 8 speakers).",
+        "parameter_note": "Up to 1,000 custom vocabulary terms.",
+        "access_region": "US and EU multi-regions, Standard PayGo"
+      }
+    },
+    {
+      "id": "gemini-transcribe-live-1",
+      "name": "Gemini Transcribe Live 1",
+      "display_name": "Gemini Transcribe Live 1",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "native_endpoints": "Live API WebSocket",
+        "duration_note": "10 minutes per connection with session resumption. PCM at 8 or 16 kHz.",
+        "parameter_note": "Up to 1,000 custom vocabulary terms.",
+        "access_region": "US and EU multi-regions, Standard PayGo"
+      }
+    },
+    {
+      "id": "gemini-helium",
+      "name": "Gemini Helium",
+      "display_name": "Gemini Helium",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "restricted",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.cloud.google.com/gemini/platform/models/gemini/helium",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "release_date": "2026-12-18",
+        "max_output_tokens": "65536",
+        "access_requirement": "Verified enterprise customers in eligible regions only.",
+        "access_region": "Global endpoint",
+        "upstream_reasoning_effort_options": "minimal,low,medium,high,xhigh",
+        "output_limit_note": "65,536 per segment. Longer output requires native continuation within the shared context window."
+      },
+      "release_date": "2026-12-18",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
     }
   ]
 }
