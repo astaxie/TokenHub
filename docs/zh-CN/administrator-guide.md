@@ -325,7 +325,9 @@ GPT-6 Sol／Luna 系列目录条目已携带这些配置，已导入的库存不
 
 ## Provider 资源自动恢复
 
-连续失败达到 `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` 次的 Provider 资源会被摘除：停止接收流量并进入冷却。恢复过程全自动，无需管理员介入。
+同一 API 密钥在同一资源上连续失败达到 `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` 次（默认 `3`）后，仅该密钥在此资源上进入冷却。网关会尝试其他符合条件的资源，若无可用资源则返回 `429 api_key_resource_cooling_down`。密钥与资源共用冷却和退避设置。
+
+资源连续失败达到 `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` 次且涉及至少 `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` 个不同密钥（默认 `2`）时，资源才会对所有密钥进入冷却。一次成功会结束资源的连续失败记录，其他密钥仍保持各自的冷却状态。将不同密钥数阈值设为 `1` 可允许单个密钥触发全局冷却和 `provider_resource_cooling_down` 告警。无密钥探测仅使用资源失败次数阈值。
 
 | 阶段 | 行为 |
 | --- | --- |

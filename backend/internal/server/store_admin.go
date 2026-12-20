@@ -211,7 +211,9 @@ func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
 				updates["failure_count"] = 0
 				updates["cooldown_until"] = nil
 			}
-			_ = s.db.Model(&ProviderResource{}).Where("id = ?", resource.ID).Updates(updates).Error
+			// A healthy reset also clears per-key streaks in the same transaction,
+			// so keys that failed before the monitor cannot combine with later ones.
+			_ = s.updateResourceHealth(resource.ID, updates)
 		}
 	case "model":
 		modelName := strings.TrimSpace(firstStringField(fields, "model", "model_name"))

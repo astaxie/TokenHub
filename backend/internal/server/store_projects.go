@@ -186,6 +186,9 @@ func (s *GormStore) DeleteProject(id string) error {
 			keyIDs = append(keyIDs, key.ID)
 		}
 		if len(keyIDs) > 0 {
+			if err := tx.Where("api_key_id IN ?", keyIDs).Delete(&providerResourceKeyFailure{}).Error; err != nil {
+				return err
+			}
 			if err := tx.Where("scope_type = ? AND scope_id IN ?", "api_key", keyIDs).Delete(&InFlightLease{}).Error; err != nil {
 				return err
 			}
@@ -689,6 +692,9 @@ func (s *GormStore) DeleteAPIKey(id string) error {
 		var key APIKey
 		if err := tx.First(&key, "id = ?", id).Error; err != nil {
 			return notFound(err, "api_key_not_found", "API key not found")
+		}
+		if err := tx.Where("api_key_id = ?", id).Delete(&providerResourceKeyFailure{}).Error; err != nil {
+			return err
 		}
 		if err := tx.Where("scope_type = ? AND scope_id = ?", "api_key", id).Delete(&InFlightLease{}).Error; err != nil {
 			return err
