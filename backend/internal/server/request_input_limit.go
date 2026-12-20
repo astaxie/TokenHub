@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -70,6 +71,17 @@ func estimateInputJSON(value any) int64 {
 	encoded, err := json.Marshal(value)
 	if err != nil || string(encoded) == "null" {
 		return 0
+	}
+	// Raw request fields keep client escapes such as \u4e2d, so re-encode the
+	// decoded value to count literal and escaped JSON the same way.
+	var decoded any
+	if decodeResponsesJSON(encoded, &decoded) == nil {
+		var buf bytes.Buffer
+		encoder := json.NewEncoder(&buf)
+		encoder.SetEscapeHTML(false)
+		if encoder.Encode(decoded) == nil {
+			encoded = bytes.TrimSpace(buf.Bytes())
+		}
 	}
 	return estimateInputText(string(encoded))
 }

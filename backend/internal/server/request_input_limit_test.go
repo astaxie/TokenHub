@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -174,5 +175,75 @@ func TestRequestInputLimitBeforeRouting(t *testing.T) {
 	resp = doJSON(t, handler, http.MethodPost, chat, json.RawMessage(oversized+`}`), secret)
 	if resp.Code != http.StatusOK || calls.Load() != 2 {
 		t.Fatalf("disabled: %d %s, calls=%d", resp.Code, resp.Body, calls.Load())
+	}
+}
+
+func TestEstimateRequestInputTokensDecodesEscapedSchemas(t *testing.T) {
+	description := strings.Repeat("中", 512)
+	escaped := strings.Repeat(`\u4e2d`, 512)
+	body := func(text string) string {
+		return `{"input":"hi","tools":[{"type":"function","name":"lookup","description":"` + text + `","parameters":{"type":"object"}}],` +
+			`"text":{"format":{"type":"json_schema","name":"` + text + `"}}}`
+	}
+	estimates := map[string]int64{}
+	for name, raw := range map[string]string{"literal": body(description), "escaped": body(escaped)} {
+		var req ResponsesRequest
+		var compact map[string]json.RawMessage
+		for _, target := range []any{&req, &compact} {
+			if err := json.Unmarshal([]byte(raw), target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, request := range []any{req, compact} {
+			key := fmt.Sprintf("%s/%T", name, request)
+			estimates[key] = estimateRequestInputTokens(request)
+		}
+	}
+	want := estimates["literal/server.ResponsesRequest"]
+	if want == 0 {
+		t.Fatalf("missing literal estimate: %v", estimates)
+	}
+	for key, got := range estimates {
+		if got != want {
+			t.Fatalf("%s estimate = %d, want %d (all: %v)", key, got, want, estimates)
+		}
+	}
+}
+
+func TestRequestInputLimitEscapedResponsesSchemas(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-ok","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer upstream.Close()
+	server, secret := newMetricsFailoverGateway(t, upstream.URL, upstream.URL)
+	server.config.MaxRequestInputTokens = 600
+	handler := server.Handler()
+	for _, text := range []string{strings.Repeat("中", 512), strings.Repeat(`\u4e2d`, 512)} {
+		body := `{"model":"metrics-failover-model","input":"hi","tools":[{"type":"function","name":"lookup","description":"` + text + `","parameters":{"type":"object"}}]}`
+		for _, path := range []string{"/v1/responses", "/v1/responses/compact"} {
+			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+secret)
+			r.Header.Set("Content-Type", "application/json")
+			resp := httptest.NewRecorder()
+			handler.ServeHTTP(resp, r)
+			if strings.Contains(resp.Body.String(), "input_tokens_exceeded") {
+				t.Fatalf("%s rejected equivalent schema: %d %s", path, resp.Code, resp.Body)
+			}
+		}
+	}
+	server.config.MaxRequestInputTokens = 500
+	for _, text := range []string{strings.Repeat("中", 512), strings.Repeat(`\u4e2d`, 512)} {
+		body := `{"model":"metrics-failover-model","input":"hi","tools":[{"type":"function","name":"lookup","description":"` + text + `","parameters":{"type":"object"}}]}`
+		for _, path := range []string{"/v1/responses", "/v1/responses/compact"} {
+			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+secret)
+			r.Header.Set("Content-Type", "application/json")
+			resp := httptest.NewRecorder()
+			handler.ServeHTTP(resp, r)
+			if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), "input_tokens_exceeded") {
+				t.Fatalf("%s expected input_tokens_exceeded: %d %s", path, resp.Code, resp.Body)
+			}
+		}
 	}
 }
