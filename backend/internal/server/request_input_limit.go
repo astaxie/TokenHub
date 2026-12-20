@@ -39,6 +39,9 @@ func estimateRequestInputTokens(request any) int64 {
 		}
 		add(estimateInputJSON(req.Tools))
 		add(estimateInputJSON(req.ToolChoice))
+		// Legacy Chat function calling is forwarded from raw, so count it like tools.
+		add(estimateInputJSON(req.raw["functions"]))
+		add(estimateInputJSON(req.raw["function_call"]))
 		add(estimateInputJSON(req.ResponseFormat))
 		return total
 	case ResponsesRequest:

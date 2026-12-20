@@ -76,6 +76,8 @@ func TestEstimateRequestInputTokens(t *testing.T) {
 		{`{"messages":[{"role":"tool","content":"result"}],"max_tokens":999999}`, 2},
 		{`{"messages":[{"role":"assistant","tool_calls":[{"function":{"arguments":"12345"}}]}]}`, 9},
 		{`{"tools":[{"type":"function","name":"test"}]}`, 9},
+		{`{"functions":[{"name":"test"}]}`, 5},
+		{`{"functions":[{"name":"test"}],"function_call":{"name":"test"}}`, 9},
 		{`{"response_format":{"type":"json_schema"}}`, 6},
 	} {
 		var req ChatCompletionRequest
@@ -110,6 +112,8 @@ func TestRequestInputLimitBeforeRouting(t *testing.T) {
 	const prefix = `{"model":"metrics-failover-model",`
 	const oversized = prefix + `"messages":[{"role":"user","content":"sensitive"}]`
 	const input = prefix + `"input":"sensitive"`
+	const short = prefix + `"messages":[{"role":"user","content":"hi"}],`
+	const schema = `{"name":"lookup","description":"sensitive ` + "中文" + `","parameters":{"type":"object"}}`
 	for _, tc := range []struct {
 		path string
 		body string
@@ -121,6 +125,8 @@ func TestRequestInputLimitBeforeRouting(t *testing.T) {
 		{responses, input + `,"stream":true}`, "input_tokens_exceeded"},
 		{responses, input + `,"background":true}`, "input_tokens_exceeded"},
 		{responses + "/compact", input + `}`, "input_tokens_exceeded"},
+		{chat, short + `"tools":[{"type":"function","function":` + schema + `}]}`, "input_tokens_exceeded"},
+		{chat, short + `"functions":[` + schema + `]}`, "input_tokens_exceeded"},
 		{chat, `{"messages":[{"content":"sensitive"}]}`, "missing_model"},
 		{responses, `{"input":"sensitive"}`, "missing_model"},
 		{responses + "/compact", `{"input":"sensitive"}`, "missing_model"},
@@ -143,7 +149,7 @@ func TestRequestInputLimitBeforeRouting(t *testing.T) {
 				t.Fatalf("%s expected %s, got %d %s", tc.path, tc.code, w.Code, w.Body)
 			}
 			msg := result.Error.Message
-			if tc.code == "input_tokens_exceeded" && (!strings.Contains(msg, "3") || !strings.Contains(msg, "2") || strings.Contains(msg, "sensitive")) {
+			if tc.code == "input_tokens_exceeded" && (!strings.Contains(msg, "limit of 2 tokens") || strings.Contains(msg, "sensitive")) {
 				t.Fatalf("unexpected limit message %q", msg)
 			}
 		}
