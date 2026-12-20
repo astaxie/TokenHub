@@ -149,6 +149,7 @@ func (s *Server) handleAdminProviderCatalogItem(w http.ResponseWriter, r *http.R
 				return
 			}
 			if supported {
+				pluginEntry = s.withChatGPTAccountManualModels(resourceID, pluginEntry)
 				writeJSON(w, http.StatusOK, map[string]any{"data": pluginEntry, "source": pluginEntry.Source})
 				return
 			}
@@ -158,6 +159,7 @@ func (s *Server) handleAdminProviderCatalogItem(w http.ResponseWriter, r *http.R
 				return
 			}
 			if supported {
+				pluginEntry = s.withChatGPTAccountManualModels(resourceID, pluginEntry)
 				writeJSON(w, http.StatusOK, map[string]any{"data": pluginEntry, "source": pluginEntry.Source})
 				return
 			}
