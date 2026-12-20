@@ -255,3 +255,32 @@ func TestStaleKeyTrialKeepsNewerCooldown(t *testing.T) {
 		t.Fatalf("stale trial cleared the newer cooldown: %v", err)
 	}
 }
+
+func TestResourceMonitorResetClearsDistinctKeyStreak(t *testing.T) {
+	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	store.failureThreshold, store.keyFailureThreshold, store.distinctKeyFailureThreshold = 2, 2, 2
+	fail := func(keyID string) {
+		store.FinishProviderResourceAttempt(withAttemptAPIKey(t.Context(), keyID), id, "", AttemptFailed, Usage{})
+	}
+	fail("key-a")
+	monitor := store.CreateResource("monitors", AdminResource{
+		Name: "Resource monitor", Status: StatusActive,
+		Fields: map[string]any{"target_type": "provider_resource", "provider_resource_id": id},
+	})
+	result, err := store.RunMonitor(monitor.ID)
+	if err != nil || result.Status != "ok" {
+		t.Fatalf("resource monitor did not report healthy: %+v %v", result, err)
+	}
+	if r := findResource(t, store, id); !r.Healthy || r.FailureCount != 0 {
+		t.Fatalf("monitor did not reset the resource streak: %+v", r)
+	}
+	assertKeyFailureRows(t, store, id, 0)
+	fail("key-b")
+	fail("key-b")
+	if !findResource(t, store, id).Healthy {
+		t.Fatal("key B alone tripped the resource breaker after a monitor reset")
+	}
+	if _, _, err := store.CheckProviderResourceCapacity(withAttemptAPIKey(t.Context(), "key-a"), id); err != nil {
+		t.Fatalf("key A should still route after key B failed alone: %v", err)
+	}
+}
