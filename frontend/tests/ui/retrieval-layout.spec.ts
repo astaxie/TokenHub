@@ -12,6 +12,7 @@ for (const mobile of [false, true]) {
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     const overview = shellResponses().get("GET /api/admin/overview") as Record<string, unknown>;
     api.replaceResponse("GET", "/api/admin/overview", { ...overview, models, providers: [provider] });
+    api.replaceResponse("GET", "/api/admin/models", { data: models });
     api.replaceResponse("GET", "/api/admin/provider-models", { data: inventory });
     api.respond("GET", "/api/admin/routing-rules", { data: routes });
     api.respond("GET", "/api/admin/provider-catalog", { data: [] });
@@ -31,7 +32,9 @@ for (const mobile of [false, true]) {
     api.respond("GET", "/api/admin/api-keys", { data: [] });
     const log = { id: "log", request_id: "req-layout", project_id: project.id, api_key_id: "key", model: "ui-bge-rerank", provider_id: "p", provider_model: "bge-reranker-v2-m3", status_code: 200, latency_ms: 70, total_tokens: 53, created_at: fixedTime };
     const detail: RequestDetail = { log, usage: [], attempts: [], payload: { id: "payload", request_id: log.request_id, created_at: fixedTime, request_body: JSON.stringify({ query: "capital", documents: ["Paris"] }), response_body: JSON.stringify({ results: [{ index: 0, relevance_score: 0.99, document: { text: "Paris is the capital of France." } }] }, null, 2), request_truncated: false, response_truncated: false } };
-    api.define("GET", "/api/admin/audit/requests", () => ({ json: { data: [log], pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 }, summary: { all: 1, ok: 1, error: 0, average_latency_ms: 70 } } }), query => expect(Object.fromEntries(query)).toEqual({ page: "1", page_size: "20", status: "all", q: "" }));
+    const filters = { status: "all", q: "", since: "2026-09-06T02:00:00.000Z", until: fixedTime };
+    api.define("GET", "/api/admin/audit/requests", () => ({ json: { data: [log], pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 }, summary: { all: 0, ok: 0, error: 0, average_latency_ms: 0 } } }), query => expect(Object.fromEntries(query)).toEqual({ ...filters, page: "1", page_size: "20", include_summary: "false" }));
+    api.define("GET", "/api/admin/audit/requests/summary", () => ({ json: { all: 1, ok: 1, error: 0, average_latency_ms: 70 } }), query => expect(Object.fromEntries(query)).toEqual(filters));
     api.respond("GET", "/api/admin/audit/requests/req-layout", detail);
     await page.goto("/audit");
     const panel = page.locator(".request-detail-panel");
@@ -100,6 +103,7 @@ test("retrieval-layout distinguishes free and unknown prices", async ({ page, ap
   ];
   const overview = shellResponses().get("GET /api/admin/overview") as Record<string, unknown>;
   api.replaceResponse("GET", "/api/admin/overview", { ...overview, models: freeModels, providers: [provider] });
+  api.replaceResponse("GET", "/api/admin/models", { data: freeModels });
   api.respond("GET", "/api/admin/routing-rules", { data: freeModels.map((model, index) => ({ ...routes[0], id: `free-route-${index}`, model_name: model.name })) });
   api.respond("GET", "/api/admin/provider-catalog", { data: [] });
   await page.goto("/models");
@@ -117,7 +121,9 @@ for (const mobile of [false, true]) {
     const log = { id: "rejected", request_id: "req-rejected", project_id: project.id, api_key_id: "key", model: "ui-embedding", status_code: 501, error_code: "provider_capability_not_supported", latency_ms: 10, created_at: fixedTime };
     const message = "No eligible embedding route remains. The upstream inventory model type is not embedding.";
     const detail: RequestDetail = { log, usage: [], attempts: [], payload: { id: "payload", request_id: log.request_id, created_at: fixedTime, request_body: "{}", response_body: JSON.stringify({ error: { message, details: { stage: "route_selection", upstream_attempted: false } } }), request_truncated: false, response_truncated: false } };
-    api.define("GET", "/api/admin/audit/requests", () => ({ json: { data: [log], pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 }, summary: { all: 1, ok: 0, error: 1, average_latency_ms: 10 } } }), query => expect(Object.fromEntries(query)).toEqual({ page: "1", page_size: "20", status: "all", q: "" }));
+    const filters = { status: "all", q: "", since: "2026-09-06T02:00:00.000Z", until: fixedTime };
+    api.define("GET", "/api/admin/audit/requests", () => ({ json: { data: [log], pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 }, summary: { all: 0, ok: 0, error: 0, average_latency_ms: 0 } } }), query => expect(Object.fromEntries(query)).toEqual({ ...filters, page: "1", page_size: "20", include_summary: "false" }));
+    api.define("GET", "/api/admin/audit/requests/summary", () => ({ json: { all: 1, ok: 0, error: 1, average_latency_ms: 10 } }), query => expect(Object.fromEntries(query)).toEqual(filters));
     api.respond("GET", "/api/admin/audit/requests/req-rejected", detail);
     await page.goto("/audit");
     const panel = page.locator(".request-detail-panel");

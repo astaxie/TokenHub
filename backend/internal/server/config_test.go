@@ -432,3 +432,35 @@ func TestConfigMetricsAreDisabledByDefault(t *testing.T) {
 		t.Fatal("TOKENHUB_METRICS_ENABLED=true must enable metrics")
 	}
 }
+
+func TestConfigUsageRollupRunTime(t *testing.T) {
+	t.Setenv("TOKENHUB_USAGE_ROLLUP_RUN_TIME", "")
+	if got := ConfigFromEnv().UsageRollupRunTime; got != "04:00" {
+		t.Fatalf("default rollup time = %q, want 04:00", got)
+	}
+	for _, value := range []string{"00:00", "23:59"} {
+		t.Setenv("TOKENHUB_USAGE_ROLLUP_RUN_TIME", value)
+		if err := ConfigFromEnv().ValidateForStartup(); err != nil {
+			t.Fatalf("valid rollup time %q: %v", value, err)
+		}
+	}
+	for _, value := range []string{"24:00", "4:00", "02:60", "not-a-time"} {
+		t.Setenv("TOKENHUB_USAGE_ROLLUP_RUN_TIME", value)
+		if err := ConfigFromEnv().ValidateForStartup(); err == nil {
+			t.Fatalf("invalid rollup time %q accepted", value)
+		}
+	}
+}
+
+func TestConfigUsageRollupIsEnabledByDefault(t *testing.T) {
+	t.Setenv("TOKENHUB_USAGE_ROLLUP", "")
+
+	if !ConfigFromEnv().UsageRollupEnabled {
+		t.Fatal("the usage rollup must be on unless explicitly disabled")
+	}
+
+	t.Setenv("TOKENHUB_USAGE_ROLLUP", "false")
+	if ConfigFromEnv().UsageRollupEnabled {
+		t.Fatal("TOKENHUB_USAGE_ROLLUP=false must disable the usage rollup")
+	}
+}

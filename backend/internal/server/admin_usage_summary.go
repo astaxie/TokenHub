@@ -11,7 +11,7 @@ func (s *Server) usageSummaryForUser(ctx context.Context, user AdminUser) (map[s
 	ctx, cancel := context.WithTimeout(ctx, maximumUsageQueryDuration)
 	defer cancel()
 	s = s.usageQueryServer(ctx)
-	summary, err := s.store.QueryUsageSummary(ctx, s.usageSummaryQueryForUser(user))
+	summary, err := s.store.QueryUsageSummaryWithRollup(ctx, s.usageSummaryQueryForUser(user), s.dashboardTimezone())
 	if err != nil {
 		return nil, err
 	}

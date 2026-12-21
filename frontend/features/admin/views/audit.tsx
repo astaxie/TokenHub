@@ -3,7 +3,7 @@ import { Activity, AlertCircle, Check, Copy, Gauge, Search, ShieldCheck } from "
 import { useEffect, useMemo, useState } from "react";
 import { canViewAdminAudit } from "../core/navigation";
 import { type AdminUser, type ApiContext, type AppData, type RequestDetail, type RequestLogPage, type RequestLogPagination, type RequestLogSummary, type RequestPayloadLog } from "../core/types";
-import { auditRequestPagePath, auditRequestTimeRangeParameters, type AuditRequestStatus, type AuditRequestTimeRange } from "../domain/audit-request-page";
+import { auditRequestPagePath, auditRequestSummaryPath, auditRequestTimeRangeParameters, type AuditRequestStatus, type AuditRequestTimeRange } from "../domain/audit-request-page";
 import { copyText } from "../domain/clipboard";
 import { apiKeyAuditLabel, projectName, providerAttemptLabel, providerAuditLabel, providerResourceAuditLabel } from "../domain/entities";
 import { compactNumber, formatMoney, formatNumber, formatTime } from "../domain/formatting";
@@ -17,7 +17,7 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
   const [activeAuditTab, setActiveAuditTab] = useState<"requests" | "admin">("requests");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<AuditRequestStatus>("all");
-  const [timeRange, setTimeRange] = useState<AuditRequestTimeRange>("all");
+  const [timeRange, setTimeRange] = useState<AuditRequestTimeRange>("24h");
   const [modelFilter, setModelFilter] = useState("");
   const [requestLogs, setRequestLogs] = useState<RequestLogPage["data"]>([]);
   const [requestPage, setRequestPage] = useState(1);
@@ -42,33 +42,37 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
     }
   }, [activeAuditTab, showAdminAudit]);
 
+  // Keep both requests and subsequent pages on the same filter snapshot.
+  const requestFilters = useMemo(() => ({
+    status: statusFilter,
+    query,
+    model: modelFilter,
+    ...auditRequestTimeRangeParameters(timeRange, new Date()),
+  }), [modelFilter, query, statusFilter, timeRange]);
+
   useEffect(() => {
     if (activeAuditTab !== "requests") return;
     const controller = new AbortController();
-    const delay = query.trim() ? 250 : 0;
+    const delay = requestFilters.query.trim() ? 250 : 0;
     setRequestListLoading(true);
     setRequestListError("");
     setRequestLogs([]);
     setRequestPagination(emptyRequestLogPagination(requestPage, requestPageSize));
-    setRequestSummary(emptyRequestLogSummary());
     const timeout = window.setTimeout(() => {
-	  const requestTimeRange = auditRequestTimeRangeParameters(timeRange, new Date());
       adminFetch(api, auditRequestPagePath({
+        ...requestFilters,
         page: requestPage,
         pageSize: requestPageSize,
-        status: statusFilter,
-        query,
-		model: modelFilter,
-		...requestTimeRange,
+        includeSummary: false,
       }), { signal: controller.signal })
         .then(async (resp) => {
           if (!resp.ok) throw new Error(`request logs ${resp.status}`);
           return (await resp.json()) as RequestLogPage;
         })
         .then((payload) => {
+          if (controller.signal.aborted) return;
           setRequestLogs(payload.data ?? []);
           setRequestPagination(payload.pagination);
-          setRequestSummary(payload.summary);
           const lastPage = Math.max(1, payload.pagination.total_pages);
           if (requestPage > lastPage) setRequestPage(lastPage);
         })
@@ -84,7 +88,31 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [activeAuditTab, api, modelFilter, query, requestPage, requestPageSize, statusFilter, timeRange]);
+  }, [activeAuditTab, api, requestFilters, requestPage, requestPageSize]);
+
+  useEffect(() => {
+    if (activeAuditTab !== "requests") return;
+    setRequestSummary(emptyRequestLogSummary());
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      adminFetch(api, auditRequestSummaryPath(requestFilters), { signal: controller.signal })
+        .then(async (resp) => {
+          if (!resp.ok) throw new Error(`request log summary ${resp.status}`);
+          return (await resp.json()) as RequestLogSummary;
+        })
+        .then((summary) => {
+          if (!controller.signal.aborted) setRequestSummary(summary);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted || isAuthExpiredError(err)) return;
+          setRequestSummary(emptyRequestLogSummary());
+        });
+    }, requestFilters.query.trim() ? 250 : 0);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [activeAuditTab, api, requestFilters]);
 
   const requestLogPagination = useMemo<PaginationState>(() => {
     const pageCount = Math.max(1, requestPagination.total_pages);

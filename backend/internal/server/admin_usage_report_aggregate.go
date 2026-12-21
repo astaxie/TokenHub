@@ -97,6 +97,47 @@ func (a *usageReportAggregate) addUsage(record UsageRecord) {
 	}
 }
 
+// addRollup folds one published rollup row: a closed day's totals for a single
+// dimension, which the detail path would otherwise rebuild row by row.
+func (a *usageReportAggregate) addRollup(row usageDailyRollup) {
+	day, err := time.ParseInLocation("2006-01-02", row.BucketDay, a.location)
+	if err != nil {
+		return
+	}
+	summary := usageGroupFromRollup(row).UsageSummary
+	if row.Dimension == "projects" {
+		// One dimension already covers every record, so its totals are the
+		// global totals. Cost centers are derived from the project dimension.
+		mergeUsageReportSummary(&a.summary, summary)
+		mergeUsageReportSummary(usageReportBucket(a.buckets, usageReportBucketKey(day, a.location, a.granularity)), summary)
+		mergeUsageReportSummary(usageReportBucket(a.dimensions["cost_centers"], usageReportDimensionKey(a.costCenters[row.ProjectID])), summary)
+	}
+	key := map[string]string{
+		"projects":           row.ProjectID,
+		"models":             row.ModelName,
+		"providers":          row.ProviderID,
+		"provider_resources": row.ProviderResourceID,
+		"api_keys":           row.APIKeyID,
+	}[row.Dimension]
+	if row.Dimension == "members" {
+		key = usageReportMemberID(a.user, UsageRecord{ProjectID: row.ProjectID, APIKeyID: row.APIKeyID, AttributedUserID: row.AttributedUserID}, a.keysByID, a.projectsByID, a.usersByID)
+		if row.APIKeyID != "" {
+			if a.usedKeysByMember[key] == nil {
+				a.usedKeysByMember[key] = map[string]bool{}
+			}
+			a.usedKeysByMember[key][row.APIKeyID] = true
+		}
+	}
+	mergeUsageReportSummary(usageReportBucket(a.dimensions[row.Dimension], usageReportDimensionKey(key)), summary)
+}
+
+func usageReportDimensionKey(key string) string {
+	if key == "" {
+		return "unknown"
+	}
+	return key
+}
+
 func (a *usageReportAggregate) addRequest(log UsageReportRequest) {
 	a.observe(log.CreatedAt)
 	bucket := usageReportBucket(a.buckets, usageReportBucketKey(log.CreatedAt, a.location, a.granularity))
@@ -106,6 +147,23 @@ func (a *usageReportAggregate) addRequest(log UsageReportRequest) {
 		a.summary.Errors++
 		bucket.Errors++
 	}
+}
+
+// addRequestRollup folds one published request rollup row, which stores the
+// same whole-day counts the detail path rebuilds by streaming every log.
+func (a *usageReportAggregate) addRequestRollup(row requestDailyRollup) {
+	if row.RequestCount == 0 {
+		return
+	}
+	day, err := time.ParseInLocation("2006-01-02", row.BucketDay, a.location)
+	if err != nil {
+		return
+	}
+	bucket := usageReportBucket(a.buckets, usageReportBucketKey(day, a.location, a.granularity))
+	a.summary.RequestCount += row.RequestCount
+	bucket.RequestCount += row.RequestCount
+	a.summary.Errors += row.ErrorCount
+	bucket.Errors += row.ErrorCount
 }
 
 func (a *usageReportAggregate) breakdown() map[string]any {
@@ -194,10 +252,21 @@ func addUsageReportTokens(summary *UsageSummary, record UsageRecord) {
 	summary.InputTokens += record.InputTokens
 	summary.CachedInputTokens += record.CachedInputTokens
 	summary.CacheWriteTokens += record.CacheWriteTokens
+	summary.CacheWrite5mTokens += record.CacheWrite5mTokens
+	summary.CacheWrite1hTokens += record.CacheWrite1hTokens
+	summary.InputAudioTokens += record.InputAudioTokens
 	summary.OutputTokens += record.OutputTokens
 	summary.ReasoningTokens += record.ReasoningTokens
+	summary.OutputAudioTokens += record.OutputAudioTokens
+	summary.AcceptedPredictionTokens += record.AcceptedPredictionTokens
+	summary.RejectedPredictionTokens += record.RejectedPredictionTokens
 	summary.TotalTokens += record.TotalTokens
+	summary.InputCostUSD += record.InputCostUSD
+	summary.CacheReadCostUSD += record.CacheReadCostUSD
+	summary.CacheWriteCostUSD += record.CacheWriteCostUSD
+	summary.OutputCostUSD += record.OutputCostUSD
 	summary.EstimatedCostUSD += record.CostUSD
+	summary.ProviderCostUSD += record.ProviderCostUSD
 }
 
 func mergeUsageReportSummary(summary *UsageSummary, other UsageSummary) {
@@ -206,9 +275,20 @@ func mergeUsageReportSummary(summary *UsageSummary, other UsageSummary) {
 	summary.InputTokens += other.InputTokens
 	summary.CachedInputTokens += other.CachedInputTokens
 	summary.CacheWriteTokens += other.CacheWriteTokens
+	summary.CacheWrite5mTokens += other.CacheWrite5mTokens
+	summary.CacheWrite1hTokens += other.CacheWrite1hTokens
+	summary.InputAudioTokens += other.InputAudioTokens
 	summary.OutputTokens += other.OutputTokens
 	summary.ReasoningTokens += other.ReasoningTokens
+	summary.OutputAudioTokens += other.OutputAudioTokens
+	summary.AcceptedPredictionTokens += other.AcceptedPredictionTokens
+	summary.RejectedPredictionTokens += other.RejectedPredictionTokens
 	summary.TotalTokens += other.TotalTokens
+	summary.InputCostUSD += other.InputCostUSD
+	summary.CacheReadCostUSD += other.CacheReadCostUSD
+	summary.CacheWriteCostUSD += other.CacheWriteCostUSD
+	summary.OutputCostUSD += other.OutputCostUSD
 	summary.EstimatedCostUSD += other.EstimatedCostUSD
+	summary.ProviderCostUSD += other.ProviderCostUSD
 	summary.Errors += other.Errors
 }
