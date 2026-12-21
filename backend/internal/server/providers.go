@@ -1100,6 +1100,9 @@ func copyOpenAIStreamAndUsageWithLimit(w io.Writer, body io.Reader, provider Pro
 			// instead of recording the stream as a silent success.
 			return usage, failure
 		}
+		if strings.TrimSpace(event.Data) == "[DONE]" {
+			return usage, nil
+		}
 	}
 }
 
