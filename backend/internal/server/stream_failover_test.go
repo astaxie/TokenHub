@@ -289,9 +289,9 @@ func TestCommittedStreamErrorIsNeverRetryable(t *testing.T) {
 	}
 }
 
-// An upstream that answers 200 with an empty body never triggers onFirstWrite,
-// so the handler must install the deferred headers itself.
-func TestEmptySuccessfulStreamStillWritesHeaders(t *testing.T) {
+// An upstream that answers 200 with an empty body delivered nothing, so the
+// gateway rejects it before committing a response to the client.
+func TestEmptyStreamIsRejectedBeforeCommit(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
@@ -305,17 +305,11 @@ func TestEmptySuccessfulStreamStillWritesHeaders(t *testing.T) {
 		"stream":   true,
 	}, secret)
 
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body)
+	if resp.Code != http.StatusBadGateway {
+		t.Fatalf("expected an empty stream to be rejected, got %d: %s", resp.Code, resp.Body)
 	}
-	if got := resp.Header().Get("content-type"); got != "text/event-stream" {
-		t.Fatalf("streaming content-type missing on an empty stream, got %q", got)
-	}
-	if resp.Header().Get("x-tokenhub-route-id") == "" {
-		t.Fatal("route headers missing on an empty successful stream")
-	}
-	if got := resp.Header().Get("x-tokenhub-route-attempts"); got != "1" {
-		t.Fatalf("expected one attempt, got %q", got)
+	if got := resp.Header().Get("content-type"); got == "text/event-stream" {
+		t.Fatalf("a rejected empty stream must not be committed as a stream")
 	}
 }
 
