@@ -419,7 +419,7 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_METRICS_ENABLED` | `false` | 采集 Prometheus 指标并提供 `GET /metrics` |
 | `TOKENHUB_METRICS_TOKEN` | 空 | `/metrics` 的 Bearer 令牌；留空时回落到管理员令牌 |
 | `TOKENHUB_METRICS_PROJECT_LABEL` | `false` | 为网关指标添加 `project_id` 标签，会按项目数放大时间序列数量 |
-| `TOKENHUB_USAGE_ROLLUP` | `true` | 全局用量分项、时间序列与汇总中有效且已发布的完整日期读取日汇总；未发布、失效日期及不足整日的区间读取明细并无重叠合并。无可用汇总或关闭开关时全部读取明细；全局按天统计始终采用仪表盘时区 |
+| `TOKENHUB_USAGE_ROLLUP` | `true` | 全局用量分项与汇总中有效且已发布的完整日期读取日汇总；未发布、失效日期及不足整日的区间读取明细并无重叠合并。无可用汇总或关闭开关时读取明细；现有全时段概览汇总保留原有投影读取策略，用量时间序列保留原有 UTC 日边界 |
 | `TOKENHUB_USAGE_ROLLUP_RUN_TIME` | `04:00` | 按仪表盘时区的每天 HH:MM（00:00–23:59）收盘并校验前一天；服务启动时仍补算缺失的历史日期，逐日与明细校验通过后才发布；校验失败的日期继续读取明细，等待下次重试。夏令时切换导致不存在的本地时间跳过该日，等待下一有效日期 |
 | `TOKENHUB_TRACING_ENABLED` | `false` | 通过 OTLP/HTTP 为每次网关调用导出一条 OpenTelemetry 链路 |
 | `TOKENHUB_TRACING_ENDPOINT` | 空 | OTLP traces 的信号级 URL，按原样使用；Langfuse 为 `<host>/api/public/otel/v1/traces` |

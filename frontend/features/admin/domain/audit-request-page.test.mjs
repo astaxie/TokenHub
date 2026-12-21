@@ -42,6 +42,15 @@ test("audit summary preserves explicit all-time filters without pagination", () 
   assert.equal(auditRequestPagePath({ ...filters, page: 2, pageSize: 20 }), "/api/admin/audit/requests?status=error&q=Alpha&api_key_id=key_123&time_range=all&page=2&page_size=20");
 });
 
+test("audit page can opt out of summary while preserving shared filters", () => {
+  const filters = { status: "error", query: "Alpha", ...auditRequestTimeRangeParameters("24h", new Date("2026-08-16T01:00:00Z")) };
+  const list = new URL(auditRequestPagePath({ ...filters, page: 2, pageSize: 20, includeSummary: false }), "https://example.test");
+  const summary = new URL(auditRequestSummaryPath(filters), "https://example.test");
+  assert.equal(list.searchParams.get("include_summary"), "false");
+  for (const key of ["page", "page_size", "include_summary"]) list.searchParams.delete(key);
+  assert.equal(list.search, summary.search);
+});
+
 test("audit request time ranges use an inclusive UTC window", () => {
   const now = new Date("2026-08-16T01:00:00.000Z");
   assert.deepEqual(auditRequestTimeRangeParameters("15m", now), {

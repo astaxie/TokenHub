@@ -419,7 +419,7 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_METRICS_ENABLED` | `false` | Prometheus メトリクスを収集し `GET /metrics` を提供 |
 | `TOKENHUB_METRICS_TOKEN` | 空 | `/metrics` の Bearer トークン。空の場合は管理者トークンにフォールバック |
 | `TOKENHUB_METRICS_PROJECT_LABEL` | `false` | ゲートウェイメトリクスに `project_id` を追加。プロジェクト数だけ系列数が増加 |
-| `TOKENHUB_USAGE_ROLLUP` | `true` | グローバル利用状況の内訳・時系列・集計では、有効な公開済みの完了日を日次ロールアップから読み、未公開・無効な日と日未満の区間は明細から重複なく結合する。利用可能な集計がない場合や無効化時は全範囲を明細から読む。グローバルの日境界は常にダッシュボードのタイムゾーンに従う |
+| `TOKENHUB_USAGE_ROLLUP` | `true` | グローバル利用状況の内訳・集計では、有効な公開済みの完了日を日次ロールアップから読み、未公開・無効な日と日未満の区間は明細から重複なく結合する。利用可能な集計がない場合や無効化時は明細から読む。既存の全期間の概要集計は従来の投影方式を維持し、利用状況の時系列は UTC の日境界を維持する |
 | `TOKENHUB_USAGE_ROLLUP_RUN_TIME` | `04:00` | ダッシュボードのタイムゾーンで毎日 HH:MM（00:00–23:59）に前日分を締め切って検証する。起動時には未集計の過去の日付も補完し、日ごとに明細と照合してから公開する。検証に失敗した日は明細を読み、次回再試行する。夏時間への移行で存在しない現地時刻は、その日を飛ばして次の有効な日を待つ |
 | `TOKENHUB_TRACING_ENABLED` | `false` | ゲートウェイ呼び出しごとに 1 本の OpenTelemetry トレースを OTLP/HTTP でエクスポート |
 | `TOKENHUB_TRACING_ENDPOINT` | 空 | シグナル固有の OTLP traces URL。そのまま使用。Langfuse は `<host>/api/public/otel/v1/traces` |

@@ -42,36 +42,37 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
     }
   }, [activeAuditTab, showAdminAudit]);
 
+  // Keep both requests and subsequent pages on the same filter snapshot.
+  const requestFilters = useMemo(() => ({
+    status: statusFilter,
+    query,
+    model: modelFilter,
+    ...auditRequestTimeRangeParameters(timeRange, new Date()),
+  }), [modelFilter, query, statusFilter, timeRange]);
+
   useEffect(() => {
     if (activeAuditTab !== "requests") return;
     const controller = new AbortController();
-    const delay = query.trim() ? 250 : 0;
+    const delay = requestFilters.query.trim() ? 250 : 0;
     setRequestListLoading(true);
     setRequestListError("");
     setRequestLogs([]);
     setRequestPagination(emptyRequestLogPagination(requestPage, requestPageSize));
     const timeout = window.setTimeout(() => {
-	  const requestTimeRange = auditRequestTimeRangeParameters(timeRange, new Date());
       adminFetch(api, auditRequestPagePath({
+        ...requestFilters,
         page: requestPage,
         pageSize: requestPageSize,
-        status: statusFilter,
-        query,
-		model: modelFilter,
-		...requestTimeRange,
+        includeSummary: false,
       }), { signal: controller.signal })
         .then(async (resp) => {
           if (!resp.ok) throw new Error(`request logs ${resp.status}`);
           return (await resp.json()) as RequestLogPage;
         })
         .then((payload) => {
+          if (controller.signal.aborted) return;
           setRequestLogs(payload.data ?? []);
           setRequestPagination(payload.pagination);
-          // Kept from the previous implementation for reference only: totals now
-          // come from /api/admin/audit/requests/summary so paging stops
-          // recomputing the whole range, and this response reports an always
-          // empty summary. Do not restore this line.
-          // setRequestSummary(payload.summary);
           const lastPage = Math.max(1, payload.pagination.total_pages);
           if (requestPage > lastPage) setRequestPage(lastPage);
         })
@@ -87,30 +88,31 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [activeAuditTab, api, modelFilter, query, requestPage, requestPageSize, statusFilter, timeRange]);
+  }, [activeAuditTab, api, requestFilters, requestPage, requestPageSize]);
 
   useEffect(() => {
     if (activeAuditTab !== "requests") return;
     setRequestSummary(emptyRequestLogSummary());
     const controller = new AbortController();
-    const requestTimeRange = auditRequestTimeRangeParameters(timeRange, new Date());
-    adminFetch(api, auditRequestSummaryPath({
-      status: statusFilter,
-      query,
-      model: modelFilter,
-      ...requestTimeRange,
-    }), { signal: controller.signal })
-      .then(async (resp) => {
-        if (!resp.ok) throw new Error(`request log summary ${resp.status}`);
-        return (await resp.json()) as RequestLogSummary;
-      })
-      .then((summary) => setRequestSummary(summary))
-      .catch((err) => {
-        if (controller.signal.aborted || isAuthExpiredError(err)) return;
-        setRequestSummary(emptyRequestLogSummary());
-      });
-    return () => controller.abort();
-  }, [activeAuditTab, api, modelFilter, query, statusFilter, timeRange]);
+    const timeout = window.setTimeout(() => {
+      adminFetch(api, auditRequestSummaryPath(requestFilters), { signal: controller.signal })
+        .then(async (resp) => {
+          if (!resp.ok) throw new Error(`request log summary ${resp.status}`);
+          return (await resp.json()) as RequestLogSummary;
+        })
+        .then((summary) => {
+          if (!controller.signal.aborted) setRequestSummary(summary);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted || isAuthExpiredError(err)) return;
+          setRequestSummary(emptyRequestLogSummary());
+        });
+    }, requestFilters.query.trim() ? 250 : 0);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [activeAuditTab, api, requestFilters]);
 
   const requestLogPagination = useMemo<PaginationState>(() => {
     const pageCount = Math.max(1, requestPagination.total_pages);

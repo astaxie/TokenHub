@@ -4,6 +4,7 @@ export type AuditRequestTimeRange = "all" | "15m" | "1h" | "24h";
 export type AuditRequestPageParameters = {
   page: number;
   pageSize: number;
+  includeSummary?: boolean;
 	status: AuditRequestStatus;
 	query: string;
 	model?: string;
@@ -13,7 +14,7 @@ export type AuditRequestPageParameters = {
 	until?: string;
 };
 
-export type AuditRequestFilterParameters = Omit<AuditRequestPageParameters, "page" | "pageSize">;
+export type AuditRequestFilterParameters = Omit<AuditRequestPageParameters, "page" | "pageSize" | "includeSummary">;
 
 export function auditRequestTimeRangeParameters(range: AuditRequestTimeRange, now: Date) {
 	const durations: Record<Exclude<AuditRequestTimeRange, "all">, number> = {
@@ -44,6 +45,7 @@ export function auditRequestPagePath(parameters: AuditRequestPageParameters) {
 	const query = auditRequestFilterQuery(parameters);
 	query.set("page", String(parameters.page));
 	query.set("page_size", String(parameters.pageSize));
+	if (parameters.includeSummary === false) query.set("include_summary", "false");
 	return `/api/admin/audit/requests?${query.toString()}`;
 }
 
