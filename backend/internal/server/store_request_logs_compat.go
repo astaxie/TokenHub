@@ -5,7 +5,14 @@ func (s *GormStore) QueryRequestLogs(query RequestLogQuery) (RequestLogPage, err
 	if err != nil {
 		return RequestLogPage{}, err
 	}
-	page, err := s.QueryRequestLogPage(query)
+	total := summary.All
+	switch query.Status {
+	case "ok":
+		total = summary.OK
+	case "error":
+		total = summary.Error
+	}
+	page, err := s.queryRequestLogPage(query, total)
 	if err != nil {
 		return RequestLogPage{}, err
 	}

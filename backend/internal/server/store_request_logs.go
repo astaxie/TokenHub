@@ -61,6 +61,10 @@ func (s *GormStore) QueryRequestLogPage(query RequestLogQuery) (RequestLogPage, 
 	if err := countQuery.Count(&total).Error; err != nil {
 		return RequestLogPage{}, err
 	}
+	return s.queryRequestLogPage(query, total)
+}
+
+func (s *GormStore) queryRequestLogPage(query RequestLogQuery, total int64) (RequestLogPage, error) {
 	logs := make([]RequestLog, 0, query.PageSize)
 	offset := (query.Page - 1) * query.PageSize
 	if err := applyRequestLogStatus(requestLogBaseQuery(s.db, query), query.Status).Order("created_at DESC, id DESC").Limit(query.PageSize).Offset(offset).Find(&logs).Error; err != nil {

@@ -106,6 +106,8 @@ func usageRowsByID(rows []map[string]any) map[string]map[string]any {
 func TestUsageTimeseriesPreservesUTCRollingWindow(t *testing.T) {
 	store := NewMemoryStore()
 	t.Cleanup(func() { _ = store.Close() })
+	store.CreateResource("settings", AdminResource{ID: gatewaySettingsID, Status: StatusActive, Fields: map[string]any{dashboardTimezoneField: "Asia/Shanghai"}})
+	store.usageRollupEnabled = true
 	server := &Server{store: store}
 	now := time.Date(2026, 10, 20, 15, 0, 0, 0, time.FixedZone("UTC+08", 8*60*60))
 	first := now.UTC().AddDate(0, 0, -2)

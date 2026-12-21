@@ -309,9 +309,6 @@ func newStoreWithDialect(databaseURL string, config Config, publishHeartbeat boo
 	if schemaErr != nil {
 		return nil, schemaErr
 	}
-	if err := registerRollupInvalidation(db); err != nil {
-		return nil, err
-	}
 	if postgresMaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(postgresMaxOpenConns)
 	}

@@ -21,7 +21,15 @@ func (s *Server) usageBreakdownForScope(ctx context.Context, user AdminUser, sco
 	if !redactProviders || isPlatformAdminRole(user.Role) {
 		dimensions = append(dimensions, "providers", "provider_resources")
 	}
-	if err := s.store.StreamUsageGroupsWithRollup(ctx, scope, s.dashboardTimezone(), dimensions, aggregate.addGroup); err != nil {
+	// Keep the upstream lifetime projection, including its readiness and
+	// compensated financial totals. Daily rollups serve bounded windows only.
+	var err error
+	if scope.CreatedAtFrom.IsZero() && scope.CreatedAtBefore.IsZero() {
+		err = s.store.StreamUsageGroups(ctx, scope, dimensions, aggregate.addGroup)
+	} else {
+		err = s.store.StreamUsageGroupsWithRollup(ctx, scope, s.dashboardTimezone(), dimensions, aggregate.addGroup)
+	}
+	if err != nil {
 		return nil, err
 	}
 	breakdown := aggregate.breakdownForVisibility(redactProviders)
@@ -69,24 +77,12 @@ func (s *Server) usageTimeseriesForUser(ctx context.Context, user AdminUser, day
 	}
 	now = now.UTC()
 	scope := s.usageSummaryQueryForUser(user).UsageRecords
-	// Global usage groups local days in the dashboard timezone, matching the
-	// daily card and the rollup buckets. Restricted scopes keep the legacy UTC
-	// bucketing because detail rows are bucketed in SQL, which has no timezone
-	// database in SQLite.
-	location := time.UTC
-	if scope.Global {
-		dashboardLocation, _, err := usageDailyLocation(s.dashboardTimezone())
-		if err != nil {
-			return nil, err
-		}
-		location = dashboardLocation
-	}
-	localNow := now.In(location)
-	dayStart := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, location)
-	// Preserve the legacy rolling cutoff on the oldest calendar day.
-	scope.CreatedAtFrom = now.In(location).AddDate(0, 0, -days+1)
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	// Preserve the upstream rolling cutoff and UTC labels for every role. A
+	// non-UTC dashboard's local-day rollups cannot answer this UTC query.
+	scope.CreatedAtFrom = now.AddDate(0, 0, -days+1)
 	scope.CreatedAtBefore = dayStart.AddDate(0, 0, 1)
-	groups, err := s.store.QueryUsageTimeseriesWithRollup(ctx, scope, s.dashboardTimezone())
+	groups, err := s.store.QueryUsageTimeseriesWithRollup(ctx, scope, "UTC")
 	if err != nil {
 		return nil, err
 	}

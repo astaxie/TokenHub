@@ -15,6 +15,15 @@ func TestUsageRollupMigrationUpgradesVersion21(t *testing.T) {
 	if err := store.db.Exec("DELETE FROM schema_migrations WHERE version = 22").Error; err != nil {
 		t.Fatal(err)
 	}
+	// Recreate the v21 schema by removing v22 triggers from the existing
+	// detail tables as well as the rollup tables themselves.
+	for _, table := range []string{"usage_records", "request_logs"} {
+		for _, event := range []string{"insert", "update", "delete", "replace"} {
+			if err := store.db.Exec("DROP TRIGGER usage_rollup_" + table + "_" + event).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for _, table := range []string{"usage_rollup_days", "usage_daily_rollups", "request_daily_rollups"} {
 		if err := store.db.Exec("DROP TABLE " + table).Error; err != nil {
 			t.Fatal(err)

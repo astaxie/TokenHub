@@ -38,20 +38,28 @@ func TestUsageRollupReadPathMatchesDetail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	scope := UsageSummaryScope{Global: true}
 	dimensions := []string{"projects", "models", "members", "api_keys", "providers", "provider_resources"}
-	want := collectUsageGroups(t, func(visit func(string, UsageGroup)) error {
-		return store.StreamUsageGroups(ctx, scope, dimensions, visit)
-	})
-	// Dropping the closed detail rows proves the closed days are answered by the
-	// published rollups instead of a detail rescan, and the current day by detail.
-	if err := store.db.Where("created_at < ?", cutoff).Delete(&UsageRecord{}).Error; err != nil {
-		t.Fatal(err)
+	for _, scope := range []UsageSummaryScope{
+		{Global: true},
+		{Global: true, CreatedAtFrom: firstDay, CreatedAtBefore: cutoff.AddDate(0, 0, 1)},
+		{APIKeyIDs: []string{"key-a"}, CreatedAtFrom: firstDay, CreatedAtBefore: cutoff.AddDate(0, 0, 1)},
+	} {
+		want := collectUsageGroups(t, func(visit func(string, UsageGroup)) error {
+			return store.StreamUsageGroups(ctx, scope, dimensions, visit)
+		})
+		// Compare every dimension to the original bounded or lifetime read.
+		got := collectUsageGroups(t, func(visit func(string, UsageGroup)) error {
+			return store.StreamUsageGroupsWithRollup(ctx, scope, timezone, dimensions, visit)
+		})
+		assertUsageGroupsEqual(t, got, want)
+		for dimension, groups := range got {
+			for _, group := range groups {
+				if group.ProviderCostUSD != 0 || group.InputCostUSD != 0 || group.CacheReadCostUSD != 0 || group.CacheWriteCostUSD != 0 || group.OutputCostUSD != 0 {
+					t.Fatalf("scope %+v dimension %s exposed internal cost metrics: %+v", scope, dimension, group.UsageSummary)
+				}
+			}
+		}
 	}
-	got := collectUsageGroups(t, func(visit func(string, UsageGroup)) error {
-		return store.StreamUsageGroupsWithRollup(ctx, scope, timezone, dimensions, visit)
-	})
-	assertUsageGroupsEqual(t, got, want)
 }
 
 func TestUsageRollupReadPathStitchesPublishedDayWithMissingDay(t *testing.T) {
@@ -79,12 +87,8 @@ func TestUsageRollupReadPathStitchesPublishedDayWithMissingDay(t *testing.T) {
 	if err := store.RecomputeUsageRollupDay(ctx, firstDay, timezone); err != nil {
 		t.Fatal(err)
 	}
-	// The second closed day is unpublished. Dropping the first day's detail rows
-	// proves the answer stitches the published rollup with the missing day's
-	// detail instead of rescanning both days.
-	if err := store.db.Where("created_at < ?", secondDay).Delete(&UsageRecord{}).Error; err != nil {
-		t.Fatal(err)
-	}
+	// The second closed day is unpublished, so the answer must stitch the
+	// published first day with the missing day's detail.
 	groups := collectUsageGroups(t, func(visit func(string, UsageGroup)) error {
 		return store.StreamUsageGroupsWithRollup(ctx, UsageSummaryScope{Global: true}, timezone, []string{"projects"}, visit)
 	})

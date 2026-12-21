@@ -162,6 +162,43 @@ func TestUsageRollupPostgresMatchesDetailRows(t *testing.T) {
 	}
 }
 
+func TestUsageRollupPostgresPublicationSerializesLateWrites(t *testing.T) {
+	store := openUsageRollupPostgresStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	seedUsageRollupRecords(t, store, []UsageRecord{{ID: NewID("usage"), ProjectID: "project-a", CreatedAt: day.Add(time.Hour), TotalTokens: 5}})
+	// Hold a late writer open before the first publication. The publisher may
+	// not mark this bucket ready from a snapshot that excludes the writer.
+	writer := store.db.WithContext(ctx).Begin()
+	defer writer.Rollback()
+	if err := writer.Create(&UsageRecord{ID: NewID("usage"), ProjectID: "project-a", CreatedAt: day.Add(2 * time.Hour), TotalTokens: 7}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecomputeUsageRollupDay(ctx, day, "UTC"); err == nil {
+		t.Fatal("published with an uncommitted late insert")
+	}
+	if err := writer.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecomputeUsageRollupDay(ctx, day, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	mismatches, err := store.ValidateUsageRollupDay(ctx, day, "UTC")
+	if err != nil || len(mismatches) != 0 {
+		t.Fatalf("recompute after writer: mismatches=%+v err=%v", mismatches, err)
+	}
+	// Writes into a disjoint hour must not block publication of this day.
+	other := store.db.WithContext(ctx).Begin()
+	defer other.Rollback()
+	if err := other.Create(&RequestLog{ID: NewID("log"), CreatedAt: day.Add(48 * time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecomputeUsageRollupDay(ctx, day, "UTC"); err != nil {
+		t.Fatalf("unrelated writer blocked historical publication: %v", err)
+	}
+}
+
 func TestUsageRollupPostgresRecomputeStaysReadableForReaders(t *testing.T) {
 	store := openUsageRollupPostgresStore(t)
 

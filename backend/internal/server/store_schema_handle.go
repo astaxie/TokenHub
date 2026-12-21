@@ -156,10 +156,12 @@ func SchemaMigrationRegistry() []dbschema.Migration {
 			ChecksumOverride: "tokenhub-schema-image-job-worker-instance-v1",
 		},
 		{
-			Version:          usageRollupMigrationVersion,
-			Name:             "add-usage-rollup-tables",
-			Go:               usageRollupMigration,
-			StatementBudget:  12,
+			Version: usageRollupMigrationVersion,
+			Name:    "add-usage-rollup-tables",
+			Go:      usageRollupMigration,
+			// Four storage statements, twelve PostgreSQL trigger/function
+			// statements (eight SQLite triggers), and the dialect probe.
+			StatementBudget:  20,
 			ChecksumOverride: usageRollupSchemaVersion,
 		},
 	}...)

@@ -28,11 +28,40 @@ func (s *GormStore) StreamUsageReportRecords(ctx context.Context, query UsageSum
 // report range no longer streams its whole history through the caller. Request
 // counts follow the same split for day and month buckets; hour buckets stay on
 // detail because request rollups store whole days.
-func (s *GormStore) StreamUsageReportWithRollup(ctx context.Context, query UsageSummaryQuery, timezone, granularity string, rollup func(usageDailyRollup), requestRollup func(requestDailyRollup), usage func(UsageRecord), request func(UsageReportRequest)) error {
+func (s *GormStore) StreamUsageReportWithRollup(ctx context.Context, query UsageSummaryQuery, timezone, granularity string, rollup func(usageDailyRollup), requestRollup func(requestDailyRollup), usage func(UsageRecord), request func(UsageReportRequest), observe func(time.Time)) error {
 	if !s.usageRollupEnabled {
 		return s.StreamUsageReportRecords(ctx, query, usage, request)
 	}
 	return s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
+		// Preserve the exact earliest source timestamp (and therefore the report
+		// granularity) instead of substituting a rollup day's midnight.
+		if observe != nil {
+			for _, source := range []struct {
+				scope UsageSummaryScope
+				model any
+			}{
+				{query.UsageRecords, &UsageRecord{}},
+				{query.RequestLogs, &RequestLog{}},
+			} {
+				if !source.scope.Global || !source.scope.CreatedAtFrom.IsZero() {
+					continue
+				}
+				oldest, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(source.model), s.dbDriver, source.scope)
+				if err != nil {
+					return err
+				}
+				if _, isRequest := source.model.(*RequestLog); isRequest {
+					oldest = oldest.Where("COALESCE(project_id, '') <> ?", "admin_playground")
+				}
+				var row struct{ CreatedAt time.Time }
+				if err := oldest.Select("created_at").Order("created_at").Limit(1).Scan(&row).Error; err != nil {
+					return err
+				}
+				if !row.CreatedAt.IsZero() {
+					observe(row.CreatedAt)
+				}
+			}
+		}
 		window, ok, err := resolveUsageRollupReadWindow(ctx, tx, query.UsageRecords, timezone, time.Now().UTC())
 		if err != nil {
 			return err

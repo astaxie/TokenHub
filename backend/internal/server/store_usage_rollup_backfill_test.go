@@ -475,8 +475,8 @@ func TestUsageRollupBackfillAcceptsPostgresDateText(t *testing.T) {
 		}
 		// Write the spelling PostgreSQL produces instead of the SQLite one.
 		if err := store.db.Exec(
-			"INSERT INTO usage_rollup_days (bucket_day, timezone, status, generation, updated_at) VALUES (?, ?, ?, ?, ?)",
-			day.Format("2006-01-02")+"T00:00:00Z", timezone, "ready", 1, now,
+			"INSERT INTO usage_rollup_days (bucket_day, timezone, status, generation, updated_at, starts_at, ends_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			day.Format("2006-01-02")+"T00:00:00Z", timezone, "ready", 1, now, day, day.AddDate(0, 0, 1),
 		).Error; err != nil {
 			t.Fatal(err)
 		}

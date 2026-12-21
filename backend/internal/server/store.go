@@ -226,7 +226,7 @@ type Store interface {
 	QueryUsageTimeseries(ctx context.Context, scope UsageSummaryScope) ([]UsageDay, error)
 	QueryUsageTimeseriesWithRollup(ctx context.Context, scope UsageSummaryScope, timezone string) ([]UsageDay, error)
 	StreamUsageReportRecords(ctx context.Context, query UsageSummaryQuery, usage func(UsageRecord), request func(UsageReportRequest)) error
-	StreamUsageReportWithRollup(ctx context.Context, query UsageSummaryQuery, timezone, granularity string, rollup func(usageDailyRollup), requestRollup func(requestDailyRollup), usage func(UsageRecord), request func(UsageReportRequest)) error
+	StreamUsageReportWithRollup(ctx context.Context, query UsageSummaryQuery, timezone, granularity string, rollup func(usageDailyRollup), requestRollup func(requestDailyRollup), usage func(UsageRecord), request func(UsageReportRequest), observe func(time.Time)) error
 	QueryAPIKeyUsage(ctx context.Context, query APIKeyUsageQuery) (APIKeyUsage, error)
 	CreateAnalyticsCredential(credential AnalyticsCredential, rawSecret string) (AnalyticsCredential, string, error)
 	ListAnalyticsCredentials() []AnalyticsCredential

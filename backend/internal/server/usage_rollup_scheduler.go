@@ -202,9 +202,16 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 		log.Printf("[tokenhub] usage rollup startup catch-up published %d day(s) in %s timezone=%s",
 			published, time.Since(started).Round(time.Millisecond), timezone)
 	}
-	missing, err := store.missingUsageRollupDays(context.WithoutCancel(ctx), timezone, target.AddDate(0, 0, 1), usageRollupStartupWarnLimit)
+	if ctx.Err() != nil {
+		return
+	}
+	probeCtx, cancelProbe := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelProbe()
+	missing, err := store.missingUsageRollupDays(probeCtx, timezone, target.AddDate(0, 0, 1), usageRollupStartupWarnLimit)
 	if err != nil {
-		log.Printf("[tokenhub] usage rollup startup check failed timezone=%s: %v", timezone, err)
+		if ctx.Err() == nil {
+			log.Printf("[tokenhub] usage rollup startup check failed timezone=%s: %v", timezone, err)
+		}
 		return
 	}
 	if len(missing) > 0 {

@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"math"
 	"net/http"
 	"testing"
 	"time"
@@ -49,6 +48,10 @@ func TestUsageReportRollupMatchesDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	detailAll, err := server.usageReportForUser(ctx, user, "all", now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	store.usageRollupEnabled = true
 	// Publish only the days that hold records. The empty days in between are
 	// unpublished and must be stitched from detail segments without changing the
@@ -58,16 +61,19 @@ func TestUsageReportRollupMatchesDetail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Dropping the closed detail rows proves the closed days are answered by the
-	// published rollups, and today by the surrounding detail segment.
-	if err := store.db.Where("created_at < ?", cutoff).Delete(&UsageRecord{}).Error; err != nil {
-		t.Fatal(err)
-	}
 	rollupReport, err := server.usageReportForUser(ctx, user, "7d", now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertUsageReportRollupMatchesDetail(t, detailReport, rollupReport)
+	rollupAll, err := server.usageReportForUser(ctx, user, "all", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertUsageReportRollupMatchesDetail(t, detailAll, rollupAll)
+	if rollupAll["window_start"] != detailAll["window_start"] || rollupAll["granularity"] != detailAll["granularity"] {
+		t.Fatalf("all-time rollup window/granularity = %v/%v, want %v/%v", rollupAll["window_start"], rollupAll["granularity"], detailAll["window_start"], detailAll["granularity"])
+	}
 }
 
 func TestUsageReportRequestRollupsUseIndependentCoverage(t *testing.T) {
@@ -111,7 +117,7 @@ func TestUsageReportRequestRollupsUseIndependentCoverage(t *testing.T) {
 					if row.StatusCode >= 500 {
 						errors++
 					}
-				})
+				}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -130,7 +136,7 @@ func TestUsageReportRequestRollupsUseIndependentCoverage(t *testing.T) {
 	var fallbackCount int64
 	global := UsageSummaryScope{Global: true}
 	if err := store.StreamUsageReportWithRollup(ctx, UsageSummaryQuery{UsageRecords: global, RequestLogs: global}, "UTC", "day",
-		func(usageDailyRollup) {}, func(requestDailyRollup) { t.Fatal("pending request bucket was used") }, func(UsageRecord) {}, func(UsageReportRequest) { fallbackCount++ }); err != nil {
+		func(usageDailyRollup) {}, func(requestDailyRollup) { t.Fatal("pending request bucket was used") }, func(UsageRecord) {}, func(UsageReportRequest) { fallbackCount++ }, nil); err != nil {
 		t.Fatal(err)
 	}
 	if fallbackCount != 4 {
@@ -139,16 +145,16 @@ func TestUsageReportRequestRollupsUseIndependentCoverage(t *testing.T) {
 	if err := store.RecomputeUsageRollupDay(ctx, published, "UTC"); err != nil {
 		t.Fatal(err)
 	}
-	// A request-only published day still works when no usage record survives.
+	// Republish the request-only day after deleting its usage records.
 	if err := store.db.Where("1 = 1").Delete(&UsageRecord{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := store.db.Where("1 = 1").Delete(&usageDailyRollup{}).Error; err != nil {
+	if err := store.RecomputeUsageRollupDay(ctx, published, "UTC"); err != nil {
 		t.Fatal(err)
 	}
 	var requestOnlyCount int64
 	if err := store.StreamUsageReportWithRollup(ctx, UsageSummaryQuery{UsageRecords: global, RequestLogs: global}, "UTC", "day",
-		func(usageDailyRollup) {}, func(row requestDailyRollup) { requestOnlyCount += row.RequestCount }, func(UsageRecord) {}, func(UsageReportRequest) { requestOnlyCount++ }); err != nil {
+		func(usageDailyRollup) {}, func(row requestDailyRollup) { requestOnlyCount += row.RequestCount }, func(UsageRecord) {}, func(UsageReportRequest) { requestOnlyCount++ }, nil); err != nil {
 		t.Fatal(err)
 	}
 	if requestOnlyCount != 4 {
@@ -157,7 +163,7 @@ func TestUsageReportRequestRollupsUseIndependentCoverage(t *testing.T) {
 	var count int64
 	scope := UsageSummaryScope{Global: true, CreatedAtFrom: published.Add(time.Minute), CreatedAtBefore: published.Add(2 * time.Hour)}
 	if err := store.StreamUsageReportWithRollup(ctx, UsageSummaryQuery{UsageRecords: UsageSummaryScope{Global: true}, RequestLogs: scope}, "UTC", "day",
-		func(usageDailyRollup) {}, func(row requestDailyRollup) { count += row.RequestCount }, func(UsageRecord) {}, func(UsageReportRequest) { count++ }); err != nil {
+		func(usageDailyRollup) {}, func(row requestDailyRollup) { count += row.RequestCount }, func(UsageRecord) {}, func(UsageReportRequest) { count++ }, nil); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -165,11 +171,26 @@ func TestUsageReportRequestRollupsUseIndependentCoverage(t *testing.T) {
 	}
 }
 
+func TestUsageReportEmptyRequestRollupKeepsWindowEmpty(t *testing.T) {
+	store := NewMemoryStore()
+	t.Cleanup(func() { _ = store.Close() })
+	server := &Server{store: store}
+	now := time.Now().UTC()
+	aggregate := server.newUsageReportAggregate(AdminUser{Role: "admin"}, "all", now, time.UTC)
+	aggregate.addRequestRollup(requestDailyRollup{BucketDay: now.AddDate(0, 0, -100).Format(bucketDayLayout)})
+	if !aggregate.earliest.IsZero() || len(aggregate.buckets) != 0 || aggregate.granularity != "day" {
+		t.Fatalf("empty bucket changed report history: earliest=%s buckets=%v granularity=%s", aggregate.earliest, aggregate.buckets, aggregate.granularity)
+	}
+}
+
 func assertUsageCostFieldsEqual(t *testing.T, label string, actual, expected map[string]any) {
 	t.Helper()
-	for _, key := range []string{"input_cost_usd", "cache_read_cost_usd", "cache_write_cost_usd", "output_cost_usd"} {
-		if math.Abs(usageSummaryNumber(t, actual[key])-usageSummaryNumber(t, expected[key])) > 1e-9 {
-			t.Fatalf("%s.%s = %v, want %v", label, key, actual[key], expected[key])
+	for _, key := range []string{"input_cost_usd", "cache_read_cost_usd", "cache_write_cost_usd", "output_cost_usd", "provider_cost_usd"} {
+		if _, ok := actual[key]; ok {
+			t.Fatalf("%s.%s unexpectedly exposed", label, key)
+		}
+		if _, ok := expected[key]; ok {
+			t.Fatalf("%s.%s unexpectedly exposed by detail path", label, key)
 		}
 	}
 }

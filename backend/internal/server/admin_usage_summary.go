@@ -20,26 +20,16 @@ func (s *Server) usageSummaryForUser(ctx context.Context, user AdminUser) (map[s
 
 func usageSummaryPayload(summary UsageSummary) map[string]any {
 	return map[string]any{
-		"request_count":               summary.RequestCount,
-		"usage_record_count":          summary.UsageRecordCount,
-		"input_tokens":                summary.InputTokens,
-		"cached_input_tokens":         summary.CachedInputTokens,
-		"cache_write_input_tokens":    summary.CacheWriteTokens,
-		"cache_write_5m_input_tokens": summary.CacheWrite5mTokens,
-		"cache_write_1h_input_tokens": summary.CacheWrite1hTokens,
-		"input_audio_tokens":          summary.InputAudioTokens,
-		"output_tokens":               summary.OutputTokens,
-		"reasoning_output_tokens":     summary.ReasoningTokens,
-		"output_audio_tokens":         summary.OutputAudioTokens,
-		"accepted_prediction_tokens":  summary.AcceptedPredictionTokens,
-		"rejected_prediction_tokens":  summary.RejectedPredictionTokens,
-		"total_tokens":                summary.TotalTokens,
-		"input_cost_usd":              summary.InputCostUSD,
-		"cache_read_cost_usd":         summary.CacheReadCostUSD,
-		"cache_write_cost_usd":        summary.CacheWriteCostUSD,
-		"output_cost_usd":             summary.OutputCostUSD,
-		"estimated_cost_usd":          summary.EstimatedCostUSD,
-		"errors":                      summary.Errors,
+		"request_count":            summary.RequestCount,
+		"usage_record_count":       summary.UsageRecordCount,
+		"input_tokens":             summary.InputTokens,
+		"cached_input_tokens":      summary.CachedInputTokens,
+		"cache_write_input_tokens": summary.CacheWriteTokens,
+		"output_tokens":            summary.OutputTokens,
+		"reasoning_output_tokens":  summary.ReasoningTokens,
+		"total_tokens":             summary.TotalTokens,
+		"estimated_cost_usd":       summary.EstimatedCostUSD,
+		"errors":                   summary.Errors,
 	}
 }
 

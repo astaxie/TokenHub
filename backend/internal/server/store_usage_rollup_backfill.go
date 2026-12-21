@@ -199,14 +199,31 @@ func (s *GormStore) missingUsageRollupDays(ctx context.Context, timezone string,
 	if err != nil {
 		return nil, err
 	}
-	var oldestRecord UsageRecord
-	if err := s.db.WithContext(ctx).Model(&UsageRecord{}).Select("created_at").Order("created_at").Limit(1).Take(&oldestRecord).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil
+	var earliest time.Time
+	for _, model := range []any{&UsageRecord{}, &RequestLog{}} {
+		var oldest struct{ CreatedAt time.Time }
+		err := s.db.WithContext(ctx).Model(model).Select("created_at").Order("created_at").Limit(1).Take(&oldest).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
 		}
+		if !oldest.CreatedAt.IsZero() && (earliest.IsZero() || oldest.CreatedAt.Before(earliest)) {
+			earliest = oldest.CreatedAt
+		}
+	}
+	// A deletion can leave a pending day older than all remaining detail rows.
+	var pending []string
+	if err := s.db.WithContext(ctx).Model(&usageRollupDay{}).Where("timezone = ? AND status = ?", timezone, "pending").Order("bucket_day").Limit(1).Pluck("bucket_day", &pending).Error; err != nil {
 		return nil, err
 	}
-	earliest := oldestRecord.CreatedAt
+	if len(pending) > 0 {
+		day, err := time.ParseInLocation(bucketDayLayout, normalizeBucketDay(pending[0]), loc)
+		if err != nil {
+			return nil, err
+		}
+		if earliest.IsZero() || day.Before(earliest) {
+			earliest = day
+		}
+	}
 	if earliest.IsZero() {
 		return nil, nil
 	}

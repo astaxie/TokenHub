@@ -80,11 +80,12 @@ func TestAdminRequestLogSummaryEndpoint(t *testing.T) {
 	store := NewMemoryStore()
 	now := time.Now().UTC().Add(-time.Hour)
 	for index, status := range []int{http.StatusOK, http.StatusBadGateway} {
-		if err := store.db.Create(&RequestLog{ID: fmt.Sprintf("summary_%d", index), RequestID: fmt.Sprintf("summary_req_%d", index), StatusCode: status, LatencyMS: int64(100 + index*100), CreatedAt: now}).Error; err != nil {
+		if err := store.db.Create(&RequestLog{ID: fmt.Sprintf("summary_%d", index), RequestID: fmt.Sprintf("summary_req_%d", index), StatusCode: status, LatencyMS: int64(100 + index*100), CreatedAt: now.Add(-time.Duration(index) * 48 * time.Hour)}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests/summary", nil, "")
+	app := New(store).Handler()
+	response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests/summary", nil, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected summary 200, got %d: %s", response.Code, response.Body)
 	}
@@ -94,6 +95,26 @@ func TestAdminRequestLogSummaryEndpoint(t *testing.T) {
 	}
 	if summary.All != 2 || summary.OK != 1 || summary.Error != 1 || summary.AverageLatencyMS != 150 {
 		t.Fatalf("unexpected summary: %+v", summary)
+	}
+	for _, suffix := range []string{"", "&include_summary=true", "&include_summary=false"} {
+		response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?status=error"+suffix, nil, "")
+		if response.Code != http.StatusOK {
+			t.Fatalf("expected page 200, got %d: %s", response.Code, response.Body)
+		}
+		var page RequestLogPage
+		if err := json.Unmarshal([]byte(response.Body), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Pagination.Total != 1 || len(page.Data) != 1 || page.Data[0].ID != "summary_1" {
+			t.Fatalf("expected older error log, got %+v", page)
+		}
+		want := summary
+		if suffix == "&include_summary=false" {
+			want = RequestLogSummary{}
+		}
+		if page.Summary != want {
+			t.Fatalf("unexpected summary for %q: %+v", suffix, page.Summary)
+		}
 	}
 }
 

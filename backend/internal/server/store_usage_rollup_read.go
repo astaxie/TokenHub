@@ -66,13 +66,14 @@ func (s *GormStore) StreamUsageGroupsWithRollup(ctx context.Context, scope Usage
 	if !s.usageRollupEnabled {
 		return s.StreamUsageGroups(ctx, scope, dimensions, visit)
 	}
+	legacyVisit := func(dimension string, group UsageGroup) { visit(dimension, legacyUsageGroup(group)) }
 	return s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
 		window, ok, err := resolveUsageRollupReadWindow(ctx, tx, scope, timezone, time.Now().UTC())
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return s.streamUsageGroupsOnDB(ctx, tx, scope, dimensions, visit)
+			return s.streamUsageGroupsOnDB(ctx, tx, scope, dimensions, legacyVisit)
 		}
 		for _, dimension := range dimensions {
 			groups, err := s.usageGroupsAcrossRollupWindow(ctx, tx, scope, window, dimension)
@@ -85,7 +86,7 @@ func (s *GormStore) StreamUsageGroupsWithRollup(ctx context.Context, scope Usage
 			}
 			sort.Strings(keys)
 			for _, key := range keys {
-				visit(dimension, groups[key])
+				legacyVisit(dimension, groups[key])
 			}
 		}
 		return ctx.Err()
@@ -205,15 +206,9 @@ func resolveUsageRollupReadWindow(ctx context.Context, db *gorm.DB, scope UsageS
 		window.segments = append(window.segments, usageDetailSegment{from: scope.CreatedAtFrom, before: first.UTC()})
 	}
 	if scope.CreatedAtBefore.IsZero() || scope.CreatedAtBefore.After(end.UTC()) {
-		// The tail segment must stay bounded even when the caller asks for all
-		// time: dropping the upper bound makes SQLite abandon the created_at
-		// range scan for a covering-index scan of the whole table, which costs
-		// seconds per dimension on a million-row history.
-		before := scope.CreatedAtBefore
-		if before.IsZero() || before.After(now) {
-			before = now
-		}
-		window.segments = append(window.segments, usageDetailSegment{from: end.UTC(), before: before})
+		// Preserve unbounded all-history semantics, including rows whose
+		// timestamps are ahead of the current clock.
+		window.segments = append(window.segments, usageDetailSegment{from: end.UTC(), before: scope.CreatedAtBefore})
 	}
 	window.segments = mergeAdjacentSegments(window.segments)
 	return window, true, nil
@@ -229,8 +224,8 @@ func mergeAdjacentSegments(segments []usageDetailSegment) []usageDetailSegment {
 	merged := make([]usageDetailSegment, 0, len(segments))
 	for _, segment := range segments {
 		last := len(merged) - 1
-		if last >= 0 && !segment.from.After(merged[last].before) {
-			if segment.before.After(merged[last].before) {
+		if last >= 0 && (merged[last].before.IsZero() || !segment.from.After(merged[last].before)) {
+			if !merged[last].before.IsZero() && (segment.before.IsZero() || segment.before.After(merged[last].before)) {
 				merged[last].before = segment.before
 			}
 			continue
@@ -331,6 +326,13 @@ func (s *GormStore) QueryUsageTimeseriesWithRollup(ctx context.Context, scope Us
 			}
 		}
 		if !ok {
+			if timezone == "UTC" {
+				query, err := s.usageTimeseriesQueryOnDB(ctx, tx, scope)
+				if err != nil {
+					return err
+				}
+				return query.Scan(&days).Error
+			}
 			from := scope.CreatedAtFrom
 			if from.IsZero() {
 				query, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, scope)

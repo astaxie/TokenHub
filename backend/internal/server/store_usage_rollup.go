@@ -93,6 +93,17 @@ func (s *GormStore) recomputeUsageRollupDay(ctx context.Context, day time.Time, 
 	// switch to staging tables plus a generation switch instead of splitting the
 	// read and the swap into separate transactions.
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if s.dbDriver == "postgres" {
+			// Do not wait while holding an exclusive lock on another hour: a
+			// gateway transaction may span both hours. Retry on a later tick.
+			var locked bool
+			if err := tx.Raw("SELECT bool_and(pg_try_advisory_xact_lock(?, hour)) FROM generate_series(CAST(? AS integer), CAST(? AS integer)) AS hour", usageRollupLockNamespace, rollupLockHour(from), rollupLockHour(before.Add(-time.Nanosecond))).Scan(&locked).Error; err != nil {
+				return err
+			}
+			if !locked {
+				return fmt.Errorf("usage rollup day %s has concurrent detail writes", bucketDay)
+			}
+		}
 		if err := tx.Exec("DELETE FROM usage_daily_rollups WHERE bucket_day = ? AND timezone = ?", bucketDay, timezone).Error; err != nil {
 			return err
 		}
@@ -124,7 +135,7 @@ func (s *GormStore) recomputeUsageRollupDay(ctx context.Context, day time.Time, 
 		if err := tx.Exec("DELETE FROM usage_rollup_days WHERE bucket_day = ? AND timezone = ?", bucketDay, timezone).Error; err != nil {
 			return err
 		}
-		return tx.Exec("INSERT INTO usage_rollup_days (bucket_day, timezone, status, generation, updated_at) VALUES (?, ?, ?, ?, ?)", bucketDay, timezone, "ready", 1, time.Now().UTC()).Error
+		return tx.Exec("INSERT INTO usage_rollup_days (bucket_day, timezone, status, generation, updated_at, starts_at, ends_at) VALUES (?, ?, ?, ?, ?, ?, ?)", bucketDay, timezone, "ready", 1, time.Now().UTC(), from.UTC(), before.UTC()).Error
 	})
 }
 

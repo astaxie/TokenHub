@@ -85,6 +85,74 @@ func TestUsageRollupRepairsYesterdayOnSameDay(t *testing.T) {
 	}
 }
 
+func TestUsageRollupMutationTriggers(t *testing.T) {
+	store := NewMemoryStoreWithConfig(Config{})
+	t.Cleanup(func() { _ = store.Close() })
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -3)
+	next := day.AddDate(0, 0, 1)
+	if err := store.db.Create(&UsageRecord{ID: "move", ProjectID: "project-a", InputTokens: 12, CreatedAt: day.Add(time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Create(&RequestLog{ID: "delete", CreatedAt: next.Add(time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	publish := func() {
+		t.Helper()
+		for _, bucket := range []time.Time{day, next} {
+			if err := store.RecomputeUsageRollupDay(t.Context(), bucket, "UTC"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	assertStatus := func(bucket time.Time, want string) {
+		t.Helper()
+		var row usageRollupDay
+		if err := store.db.Where("bucket_day = ? AND timezone = ?", bucket.Format(bucketDayLayout), "UTC").Take(&row).Error; err != nil || row.Status != want {
+			t.Fatalf("bucket %s status=%q want=%q err=%v", bucket, row.Status, want, err)
+		}
+	}
+	publish()
+	// SQL (as emitted by legacy binaries) bypasses GORM's model callbacks.
+	if err := store.db.Exec("UPDATE usage_records SET created_at = ? WHERE id = 'move'", next.Add(2*time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(day, "pending")
+	assertStatus(next, "pending")
+	publish()
+	if err := store.db.Exec("UPDATE request_logs SET status_code = 503 WHERE id = 'delete'").Error; err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(day, "ready")
+	assertStatus(next, "pending")
+	publish()
+	if err := store.db.Exec("DELETE FROM request_logs WHERE id = 'delete'").Error; err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(next, "pending")
+	publish()
+	if err := store.db.Exec("DELETE FROM usage_records WHERE id = 'move'").Error; err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(next, "pending")
+	missing, err := store.missingUsageRollupDays(t.Context(), "UTC", next.AddDate(0, 0, 1), 2)
+	if err != nil || len(missing) != 1 || !missing[0].Equal(next) {
+		t.Fatalf("backfill after all detail deleted: %v err=%v", missing, err)
+	}
+}
+
+func TestRequestOnlyHistoryRollupBacklog(t *testing.T) {
+	store := NewMemoryStoreWithConfig(Config{})
+	t.Cleanup(func() { _ = store.Close() })
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	if err := store.db.Create(&RequestLog{ID: "request-only", CreatedAt: day.Add(time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	missing, err := store.missingUsageRollupDays(t.Context(), "UTC", day.AddDate(0, 0, 1), 1)
+	if err != nil || len(missing) != 1 || !missing[0].Equal(day) {
+		t.Fatalf("request-only backlog: %v err=%v", missing, err)
+	}
+}
+
 func TestRequestRollupInvalidationUsesExactDayAndTransaction(t *testing.T) {
 	store := NewMemoryStoreWithConfig(Config{})
 	defer func() {

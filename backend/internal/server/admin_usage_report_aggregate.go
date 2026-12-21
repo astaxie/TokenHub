@@ -104,7 +104,6 @@ func (a *usageReportAggregate) addRollup(row usageDailyRollup) {
 	if err != nil {
 		return
 	}
-	a.observe(day)
 	summary := usageGroupFromRollup(row).UsageSummary
 	if row.Dimension == "projects" {
 		// One dimension already covers every record, so its totals are the
@@ -153,11 +152,13 @@ func (a *usageReportAggregate) addRequest(log UsageReportRequest) {
 // addRequestRollup folds one published request rollup row, which stores the
 // same whole-day counts the detail path rebuilds by streaming every log.
 func (a *usageReportAggregate) addRequestRollup(row requestDailyRollup) {
+	if row.RequestCount == 0 {
+		return
+	}
 	day, err := time.ParseInLocation("2006-01-02", row.BucketDay, a.location)
 	if err != nil {
 		return
 	}
-	a.observe(day)
 	bucket := usageReportBucket(a.buckets, usageReportBucketKey(day, a.location, a.granularity))
 	a.summary.RequestCount += row.RequestCount
 	bucket.RequestCount += row.RequestCount
@@ -202,14 +203,8 @@ func (a *usageReportAggregate) breakdownForVisibility(redactProviders bool) map[
 			bucket := buckets[key]
 			row := map[string]any{
 				"id": key, "request_count": bucket.UsageRecordCount, "input_tokens": bucket.InputTokens,
-				"cached_input_tokens": bucket.CachedInputTokens, "cache_write_input_tokens": bucket.CacheWriteTokens,
-				"cache_write_5m_input_tokens": bucket.CacheWrite5mTokens, "cache_write_1h_input_tokens": bucket.CacheWrite1hTokens,
-				"input_audio_tokens": bucket.InputAudioTokens, "output_tokens": bucket.OutputTokens,
-				"reasoning_output_tokens": bucket.ReasoningTokens, "output_audio_tokens": bucket.OutputAudioTokens,
-				"accepted_prediction_tokens": bucket.AcceptedPredictionTokens, "rejected_prediction_tokens": bucket.RejectedPredictionTokens,
-				"total_tokens": bucket.TotalTokens, "input_cost_usd": bucket.InputCostUSD,
-				"cache_read_cost_usd": bucket.CacheReadCostUSD, "cache_write_cost_usd": bucket.CacheWriteCostUSD,
-				"output_cost_usd": bucket.OutputCostUSD, "estimated_cost_usd": bucket.EstimatedCostUSD,
+				"cached_input_tokens": bucket.CachedInputTokens, "output_tokens": bucket.OutputTokens,
+				"total_tokens": bucket.TotalTokens, "estimated_cost_usd": bucket.EstimatedCostUSD,
 			}
 			if dimension == "members" {
 				row["owned_key_count"], row["used_key_count"] = a.ownedKeyCount[key], len(a.usedKeysByMember[key])

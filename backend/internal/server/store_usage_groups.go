@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"gorm.io/gorm"
 )
@@ -47,12 +46,39 @@ const usageGroupMetrics = "COUNT(*) AS usage_record_count, " +
 	"COALESCE(SUM(cost_usd), 0) AS estimated_cost_usd, " +
 	"COALESCE(SUM(provider_cost_usd), 0) AS provider_cost_usd"
 
+// Lifetime overview totals contain only the metrics provided by the upstream
+// overview projection. Detailed rollups use the full usageGroupMetrics instead.
+const overviewUsageGroupMetrics = "COALESCE(SUM(usage_record_count), 0) AS usage_record_count, " +
+	"COALESCE(SUM(input_tokens), 0) AS input_tokens, " +
+	"COALESCE(SUM(cached_input_tokens), 0) AS cached_input_tokens, " +
+	"COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens, " +
+	"COALESCE(SUM(output_tokens), 0) AS output_tokens, " +
+	"COALESCE(SUM(reasoning_tokens), 0) AS reasoning_tokens, " +
+	"COALESCE(SUM(total_tokens), 0) AS total_tokens, " +
+	"COALESCE(SUM(estimated_cost_usd + cost_compensation), 0) AS estimated_cost_usd"
+
 // StreamUsageGroups aggregates each requested dimension in SQL. Streaming the
 // grouped rows also bounds temporary memory when attribution has many values.
 func (s *GormStore) StreamUsageGroups(ctx context.Context, scope UsageSummaryScope, dimensions []string, visit func(string, UsageGroup)) error {
 	return s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
-		return s.streamUsageGroupsOnDB(ctx, tx, scope, dimensions, visit)
+		return s.streamUsageGroupsOnDB(ctx, tx, scope, dimensions, func(dimension string, group UsageGroup) {
+			visit(dimension, legacyUsageGroup(group))
+		})
 	})
+}
+
+// Only legacy breakdown metrics cross the group-stream boundary. Internal
+// daily rollup computations still retain the complete accounting metrics.
+func legacyUsageGroup(group UsageGroup) UsageGroup {
+	summary := group.UsageSummary
+	group.UsageSummary = UsageSummary{
+		UsageRecordCount: summary.UsageRecordCount,
+		InputTokens:      summary.InputTokens, CachedInputTokens: summary.CachedInputTokens,
+		CacheWriteTokens: summary.CacheWriteTokens, OutputTokens: summary.OutputTokens,
+		ReasoningTokens: summary.ReasoningTokens, TotalTokens: summary.TotalTokens,
+		EstimatedCostUSD: summary.EstimatedCostUSD,
+	}
+	return group
 }
 
 func (s *GormStore) streamUsageGroupsOnDB(ctx context.Context, db *gorm.DB, scope UsageSummaryScope, dimensions []string, visit func(string, UsageGroup)) error {
@@ -120,8 +146,7 @@ func (s *GormStore) usageGroupQuery(ctx context.Context, scope UsageSummaryScope
 		if !progress.useRaw || s.dbDriver != "sqlite" {
 			projected = true
 			base = s.analyticsDB.WithContext(ctx).Table("overview_totals").Where("scope = ? AND source = ?", "tuple", "usage_records")
-			metrics = strings.ReplaceAll(usageGroupMetrics, "COUNT(*)", "SUM(usage_record_count)")
-			metrics = strings.ReplaceAll(metrics, "SUM(cost_usd)", "SUM(estimated_cost_usd + cost_compensation)")
+			metrics = overviewUsageGroupMetrics
 		}
 	}
 	query, err := applyUsageSummaryScope(base, s.dbDriver, scope)

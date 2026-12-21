@@ -190,9 +190,9 @@
       "name": "add-usage-rollup-tables",
       "phase": "expand",
       "dialect": "",
-      "checksum": "tokenhub-schema-usage-rollup-v1",
+      "checksum": "tokenhub-schema-usage-rollup-v2",
       "lock_timeout_seconds": 30,
-      "statement_budget": 12
+      "statement_budget": 20
     }
   ]
 }
