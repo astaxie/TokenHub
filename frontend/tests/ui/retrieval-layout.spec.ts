@@ -12,6 +12,7 @@ for (const mobile of [false, true]) {
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     const overview = shellResponses().get("GET /api/admin/overview") as Record<string, unknown>;
     api.replaceResponse("GET", "/api/admin/overview", { ...overview, models, providers: [provider] });
+    api.replaceResponse("GET", "/api/admin/models", { data: models });
     api.replaceResponse("GET", "/api/admin/provider-models", { data: inventory });
     api.respond("GET", "/api/admin/routing-rules", { data: routes });
     api.respond("GET", "/api/admin/provider-catalog", { data: [] });
@@ -102,6 +103,7 @@ test("retrieval-layout distinguishes free and unknown prices", async ({ page, ap
   ];
   const overview = shellResponses().get("GET /api/admin/overview") as Record<string, unknown>;
   api.replaceResponse("GET", "/api/admin/overview", { ...overview, models: freeModels, providers: [provider] });
+  api.replaceResponse("GET", "/api/admin/models", { data: freeModels });
   api.respond("GET", "/api/admin/routing-rules", { data: freeModels.map((model, index) => ({ ...routes[0], id: `free-route-${index}`, model_name: model.name })) });
   api.respond("GET", "/api/admin/provider-catalog", { data: [] });
   await page.goto("/models");
