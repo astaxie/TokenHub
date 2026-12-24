@@ -583,6 +583,7 @@ func priceUsageAt(model Model, usage Usage, requestStartedAt time.Time) Usage {
 			usage.CostUSD = usage.InputCostUSD + usage.CacheReadCostUSD + usage.CacheWriteCostUSD + usage.OutputCostUSD
 		}
 	}
+	usage = applyToolCallPricing(model, usage)
 	return restoreIndependentCacheEvidence(usage, cacheEvidence, hasCacheEvidence)
 }
 
