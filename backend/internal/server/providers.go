@@ -1030,6 +1030,11 @@ func usageFromMap(body map[string]any) Usage {
 		)),
 		TotalTokens: int64FromAny(usageMap["total_tokens"]),
 	}
+	toolCalls, toolCallsOK := toolCallUsage(body)
+	if !toolCallsOK {
+		usage.MeteringInvalid = true
+	}
+	usage.ToolCalls = toolCalls
 	if usage.TotalTokens == 0 {
 		usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 	}

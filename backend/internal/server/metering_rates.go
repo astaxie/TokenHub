@@ -15,15 +15,17 @@ type meteringPeriod struct {
 }
 
 type meteringRateCard struct {
-	Revision      int64            `json:"revision"`
-	ID            string           `json:"id"`
-	Kind          string           `json:"kind"`
-	Target        string           `json:"target"`
-	Currency      string           `json:"currency"`
-	Source        string           `json:"source"`
-	EffectiveFrom time.Time        `json:"effective_from"`
-	Rates         metering.Rates   `json:"rates"`
-	Periods       []meteringPeriod `json:"periods,omitempty"`
+	Revision        int64             `json:"revision"`
+	ID              string            `json:"id"`
+	Kind            string            `json:"kind"`
+	Target          string            `json:"target"`
+	Currency        string            `json:"currency"`
+	Source          string            `json:"source"`
+	EffectiveFrom   time.Time         `json:"effective_from"`
+	Rates           metering.Rates    `json:"rates"`
+	ToolCallEnabled bool              `json:"tool_call_enabled,omitempty"`
+	ToolCallRates   map[string]string `json:"tool_call_rates,omitempty"`
+	Periods         []meteringPeriod  `json:"periods,omitempty"`
 }
 
 type meteringPriceSnapshot struct {
@@ -33,6 +35,8 @@ type meteringPriceSnapshot struct {
 	TextPrice           string                 `json:"text_price_usd,omitempty"`
 	TextPriceQuantum    string                 `json:"text_price_quantum,omitempty"`
 	SearchUnitPrice     string                 `json:"search_unit_price,omitempty"`
+	ToolCallEnabled     bool                   `json:"tool_call_enabled,omitempty"`
+	ToolCallRates       map[string]string      `json:"tool_call_rates,omitempty"`
 	ExchangeRateVersion string                 `json:"exchange_rate_version,omitempty"`
 	ExchangeRate        string                 `json:"exchange_rate,omitempty"`
 	Version             string                 `json:"version"`
@@ -59,6 +63,14 @@ func (card meteringRateCard) validate() error {
 	if err := card.Rates.Validate(card.Kind == "tenant"); err != nil {
 		return err
 	}
+	for kind, rate := range card.ToolCallRates {
+		if strings.TrimSpace(kind) == "" {
+			return fmt.Errorf("tool call rate kinds must be non-empty")
+		}
+		if _, err := metering.Decimal(rate); err != nil {
+			return fmt.Errorf("tool call rate %s: %w", kind, err)
+		}
+	}
 	periods := make([]ModelPricingPeriod, len(card.Periods))
 	for i, p := range card.Periods {
 		periods[i] = p.ModelPricingPeriod
@@ -75,7 +87,7 @@ func (card meteringRateCard) validate() error {
 }
 
 func (card meteringRateCard) at(at time.Time) meteringPriceSnapshot {
-	snapshot := meteringPriceSnapshot{Version: card.ID, Currency: card.Currency, Source: card.Source, At: at, Rates: card.Rates}
+	snapshot := meteringPriceSnapshot{Version: card.ID, Currency: card.Currency, Source: card.Source, At: at, Rates: card.Rates, ToolCallEnabled: card.ToolCallEnabled, ToolCallRates: card.ToolCallRates}
 	for _, period := range card.Periods {
 		if !pricingPeriodMatches(period.ModelPricingPeriod, at) {
 			continue

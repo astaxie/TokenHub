@@ -226,5 +226,7 @@ func applyNativePriceMetadata(price *meteringPriceSnapshot, model Model) {
 	price.SearchUnitPrice = model.Metadata[retrievalSearchUnitPriceKey]
 	price.TextPrice = model.Metadata[textPriceKey]
 	price.TextPriceQuantum = model.Metadata[textPriceQuantumKey]
+	price.ToolCallEnabled = model.Metadata[toolCallBillingEnabledKey] == "true"
+	price.ToolCallRates = parseToolCallPrices(model.Metadata[toolCallPricesKey])
 	price.Modality = model.Modality
 }

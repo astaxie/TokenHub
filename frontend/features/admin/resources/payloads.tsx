@@ -344,6 +344,8 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     delete pricingMetadata.reasoning_effort_default;
   }
   applyTextPriceFields(pricingMetadata, values.modality, values);
+  pricingMetadata.tool_call_billing_enabled = values.tool_call_billing_enabled === "true" ? "true" : "false";
+  if (values.tool_call_prices_usd !== undefined) pricingMetadata.tool_call_prices_usd = values.tool_call_prices_usd.trim();
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);
   if (routes.length > 0) payload.routes = routes;

@@ -453,6 +453,8 @@ type Usage struct {
 	AudioDurationRaw     string                  `json:"audio_duration_raw,omitempty"`
 	TextEvidence         *TextUsageEvidence      `json:"text_evidence,omitempty"`
 	RetrievalEvidence    *RetrievalUsageEvidence `json:"retrieval_evidence,omitempty"`
+	ToolCalls            map[string]int64        `json:"tool_calls,omitempty"`
+	ToolCallCostUSD      float64                 `json:"tool_call_cost_usd,omitempty"`
 	MeteringRaw          *metering.Units         `json:"-"`
 	MeteringInvalid      bool                    `json:"-"`
 

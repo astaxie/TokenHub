@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Select, { type MultiValue } from "react-select";
 import { type AdminUser, type AppData, type FieldConfig, type Model } from "../core/types";
 import { modelCategory, modelCategoryLabel } from "../domain/catalog";
@@ -66,6 +66,36 @@ export function SearchableSelect({
   );
 }
 
+type KeyValueRow = { kind: string; price: string };
+
+// Key-value fields store a JSON object of string keys to decimal string values.
+// Rows are kept as a local draft so empty in-progress rows can be edited before
+// they are serialized; empty rows never reach the stored value.
+function parseKeyValueRows(value: string): KeyValueRow[] {
+  if (!value.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+    return Object.entries(parsed as Record<string, unknown>).map(([kind, price]) => ({
+      kind,
+      price: typeof price === "string" || typeof price === "number" ? String(price) : "",
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function serializeKeyValueRows(rows: KeyValueRow[]): string {
+  const result: Record<string, string> = {};
+  for (const row of rows) {
+    const kind = row.kind.trim();
+    const price = row.price.trim();
+    if (!kind || !price) continue;
+    result[kind] = price;
+  }
+  return Object.keys(result).length > 0 ? JSON.stringify(result) : "";
+}
+
 export function ConfirmDialog({
   title,
   message,
@@ -122,6 +152,11 @@ export function FieldInput({
   onChange: (value: string) => void;
 }) {
   const [filter, setFilter] = useState("");
+  const [keyValueDraft, setKeyValueDraft] = useState<KeyValueRow[] | null>(null);
+  const lastKeyValueValue = useRef(value);
+  useEffect(() => {
+    if (value !== lastKeyValueValue.current) setKeyValueDraft(null);
+  }, [value]);
   const readOnly = editing && field.readOnlyOnEdit;
   const autoComplete = field.autoComplete ?? "off";
   const inputName = `tokenhub-${field.key}`;
@@ -263,6 +298,54 @@ export function FieldInput({
         />
         {field.help ? <small>{tx(field.help)}</small> : null}
       </label>
+    );
+  }
+  if (field.type === "key-value") {
+    const rows = keyValueDraft ?? parseKeyValueRows(value);
+    const commit = (next: KeyValueRow[]) => {
+      setKeyValueDraft(next);
+      const serialized = serializeKeyValueRows(next);
+      lastKeyValueValue.current = serialized;
+      onChange(serialized);
+    };
+    return (
+      <div className="field key-value-field" data-field-key={field.key}>
+        <span>{tx(field.label)}</span>
+        <div className="key-value-rows">
+          {rows.map((row, index) => (
+            <div className="key-value-row" key={index}>
+              <input
+                aria-label={tx("工具类型")}
+                disabled={readOnly}
+                onChange={(event) => commit(rows.map((item, i) => i === index ? { ...item, kind: event.target.value } : item))}
+                placeholder={tx("工具类型")}
+                type="text"
+                value={row.kind}
+              />
+              <input
+                aria-label={tx("每次单价 USD")}
+                disabled={readOnly}
+                onChange={(event) => commit(rows.map((item, i) => i === index ? { ...item, price: event.target.value } : item))}
+                placeholder={tx("每次单价 USD")}
+                type="text"
+                value={row.price}
+              />
+              <button
+                aria-label={tx("删除")}
+                className="icon-button"
+                disabled={readOnly}
+                onClick={() => commit(rows.filter((_, i) => i !== index))}
+                title={tx("删除")}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+        <button className="secondary-button" disabled={readOnly} onClick={() => commit([...rows, { kind: "", price: "" }])} type="button">{tx("添加工具定价项")}</button>
+        {field.help ? <small>{tx(field.help)}</small> : null}
+      </div>
     );
   }
   if (field.type === "boolean") {
