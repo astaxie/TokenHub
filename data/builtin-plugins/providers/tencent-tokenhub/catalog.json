@@ -445,6 +445,48 @@
         "release_date": "2026-12-17"
       },
       "release_date": "2026-12-17"
+    },
+    {
+      "id": "hy4-flash",
+      "name": "Hy4.1 Flash",
+      "display_name": "Hy4.1 Flash",
+      "category": "custom",
+      "family": "hunyuan",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130051",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "64000",
+        "model_version": "Hy4.1 flash",
+        "max_input_tokens": "960000",
+        "billing_mode": "payg",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.5,\"output\":2,\"cache_read\":0.02}",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/130055"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 64000
+      }
     }
   ]
 }

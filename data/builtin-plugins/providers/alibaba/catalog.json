@@ -4190,6 +4190,148 @@
         "support_note": "Catalog only: the regional media/session operation, adapter and native billing units require verification."
       },
       "last_updated": "2026-10-16"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://www.alibabacloud.com/help/en/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "393216",
+        "release_date": "2026-12-15",
+        "access_region": "International (Singapore)",
+        "pricing_note": "Monday through Friday 09:00-12:00 and 14:00-18:00 UTC+8. Weekends and Chinese public holidays are off-peak. Verify the deployment scope.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"peak\":{\"input\":0.3,\"output\":1.2},\"off_peak\":{\"input\":0.15,\"output\":0.6}}",
+        "pricing_source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 393216
+      },
+      "release_date": "2026-12-15"
+    },
+    {
+      "id": "happyoyster-1.5-adventure",
+      "name": "HappyOyster 1.5 Adventure",
+      "display_name": "HappyOyster 1.5 Adventure",
+      "category": "custom",
+      "family": "custom",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://www.alibabacloud.com/help/en/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-22",
+        "access_region": "International (Singapore)"
+      },
+      "release_date": "2026-12-22"
+    },
+    {
+      "id": "mindlab/macaron-v1.1-venti-ultra",
+      "name": "Macaron V1.1 Venti Ultra",
+      "display_name": "Macaron V1.1 Venti Ultra",
+      "category": "custom",
+      "family": "macaron",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://www.alibabacloud.com/help/en/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-25",
+        "access_region": "International (Singapore)"
+      },
+      "release_date": "2026-12-25"
+    },
+    {
+      "id": "mindlab/macaron-v1.1-venti-max",
+      "name": "Macaron V1.1 Venti Max",
+      "display_name": "Macaron V1.1 Venti Max",
+      "category": "custom",
+      "family": "macaron",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://www.alibabacloud.com/help/en/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-25",
+        "access_region": "International (Singapore)"
+      },
+      "release_date": "2026-12-25"
     }
   ]
 }

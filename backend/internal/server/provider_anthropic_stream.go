@@ -119,6 +119,9 @@ func (d *anthropicStreamDecoder) consume(event serverSentEvent) (bool, error) {
 		d.sawMessage = true
 		if message, ok := payload["message"].(map[string]any); ok {
 			d.mergeUsage(message["usage"])
+			if message["stop_reason"] == anthropicStopReasonSchemaFailed {
+				return false, anthropicSchemaFailureError()
+			}
 		}
 		return false, d.encoder.EmitRole()
 	case "content_block_start":
@@ -134,6 +137,9 @@ func (d *anthropicStreamDecoder) consume(event serverSentEvent) (bool, error) {
 			}
 		}
 		d.mergeUsage(payload["usage"])
+		if d.stopReason == anthropicStopReasonSchemaFailed {
+			return false, anthropicSchemaFailureError()
+		}
 		return false, nil
 	case "message_stop":
 		d.sawTerminal = true

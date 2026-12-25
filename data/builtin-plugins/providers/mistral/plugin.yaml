@@ -26,7 +26,7 @@ capabilities:
       base_url: ""
       doc_url: "https://docs.mistral.ai/getting-started/models/"
       categories: []
-      models_count: 35
+      models_count: 39
 permissions:
   network:
     allow: []

@@ -1367,6 +1367,150 @@
         "reasoning",
         "tool_call"
       ]
+    },
+    {
+      "id": "voxtral-mini-transcribe-3-1",
+      "name": "Voxtral Mini Transcribe 3.1",
+      "display_name": "Voxtral Mini Transcribe 3.1",
+      "category": "mistral",
+      "family": "voxtral",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/",
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-21",
+        "operation": "transcription",
+        "original_currency": "USD",
+        "original_unit": "per_audio_minute",
+        "original_prices": "{\"rate\":0.0035}",
+        "pricing_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      },
+      "release_date": "2026-12-21"
+    },
+    {
+      "id": "voxtral-mini-transcribe-realtime-3-1",
+      "name": "Voxtral Mini Transcribe Realtime 3.1",
+      "display_name": "Voxtral Mini Transcribe Realtime 3.1",
+      "category": "mistral",
+      "family": "voxtral",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/",
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-21",
+        "operation": "realtime_transcription",
+        "original_currency": "USD",
+        "original_unit": "per_audio_minute",
+        "original_prices": "{\"rate\":0.008}",
+        "pricing_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      },
+      "release_date": "2026-12-21"
+    },
+    {
+      "id": "voxtral-small-transcribe-3-1",
+      "name": "Voxtral Small Transcribe 3.1",
+      "display_name": "Voxtral Small Transcribe 3.1",
+      "category": "mistral",
+      "family": "voxtral",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/",
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-21",
+        "operation": "transcription",
+        "original_currency": "USD",
+        "original_unit": "per_audio_minute",
+        "original_prices": "{\"rate\":0.004}",
+        "pricing_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      },
+      "release_date": "2026-12-21"
+    },
+    {
+      "id": "voxtral-mini-tts-3-1",
+      "name": "Voxtral Mini TTS 3.1",
+      "display_name": "Voxtral Mini TTS 3.1",
+      "category": "mistral",
+      "family": "voxtral",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/",
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-21",
+        "operation": "tts",
+        "original_currency": "USD",
+        "original_unit": "per_million_characters",
+        "original_prices": "{\"rate\":13}",
+        "pricing_source": "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      },
+      "release_date": "2026-12-21"
     }
   ]
 }

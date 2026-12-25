@@ -4,6 +4,14 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 目录核查补充了上游模型，并记录访问条件、生命周期、调用兼容性和价格边界。目录收录用于发现候选模型，不代表已具备调用支持、账号已获授权、上游实时健康或生产环境已上线。
 
+## 2026 年 12 月 25 日 · Claude 5.6 与年末迁移
+
+**先排查存量路由。** 12 月 28 日前迁移OpenRouter 的 `google/gemini-2.5-pro-preview`、`google/gemini-3-pro-image-preview`、`google/gemini-3.1-flash-image-preview`、`google/gemini-3.1-flash-lite-preview`。腾讯 Hy 个人版的 `hy3`、`hy3-preview`、`hy3-202608` 将于 12 月 30 日下线。12 月 31 日还需检查 OpenRouter 的 `mistralai/codestral-2508` 和 `microsoft/phi-4`。2027 年 1 月 4 日前迁移 Together Serverless 的 `Qwen/Qwen3.7-Max` 和 `Qwen/Qwen3.6-Plus`，1 月 8 日前迁移硅基流动中国站的 DeepSeek R1、V3 和 V3.1 Terminus（普通版及 Pro）。阶跃星辰国内按量 API 将 12 月 24 日列为两款旧语音模型的预计停用日，请确认实际状态。
+
+**Claude 直连聊天。** `claude-opus-5-6`、`claude-sonnet-5-6`、`claude-fable-5-2` 的上下文为 1M，输出上限为 128K。使用 `reasoning_effort`，思考始终开启。工具选择只用 `auto` 或 `none`，省略采样参数。保持历史消息、系统提示和工具定义不变。切换到 Opus 5.6 或 Fable 5.2 前请核对 30 天数据保留要求及零保留资格。结构化输出失败时，丢弃已收到的部分结果。
+
+**核对渠道再发布。** Kimi Code 的 `k3.2-flash`、方舟套餐的 `kimi-k3.2-flash` 和 OpenRouter 的 `moonshotai/kimi-k3.2-flash` 分别收录，不能据此判断官方按量账号有权限。新增的受限、托管和媒体条目须先验证端点和计费。Gemini 4 自 2027 年 1 月 12 日起，符合条件的缓存写入按对应服务档输入价的 1.25 倍计，读取为 0.05 倍。此次只记录计费条件。刷新目录后，核对已导入的能力、上游成本和现有路由，已配置的费率不会自动替换。 [Claude](https://platform.claude.com/docs/en/release-notes/overview) · [Gemini](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) · [Tencent](https://cloud.tencent.com/document/product/1823/130060) · [Together](https://docs.together.ai/docs/deprecations) · [SiliconFlow](https://docs.siliconflow.cn/docs/release-notes/overview) · [OpenRouter](https://openrouter.ai/api/v1/models)
+
 ## 2026 年 12 月 20 日 · DeepSeek 官方直连
 
 V4.1 Flash 1214 请用 `deepseek-flash`。官方仍接受 `deepseek-v4-flash` 和 `deepseek-v4-flash-vision-exp`，按当前 Flash 费率计费。`deepseek-chat` 和 `deepseek-reasoner` 已于 7 月 24 日停用，官方目录会阻止用这两个 ID 发布新路由。请手动迁移已有路由。使用 Chat 时，前者将 `reasoning_effort` 设为 `none`，后者设为 `high`。独立托管渠道沿用各自的规则。
@@ -16,7 +24,7 @@ Flash 在思考模式下将低于 0.95 的 `top_p` 提升至 0.95，非思考模
 
 Google 直连聊天适配器已支持 `gemini-helium` 的文本和内联图片输入。`reasoning_effort` 可选 `minimal`、`low`、`medium`、`high`（默认）和 `xhigh`。输入、推理和输出共享 1,048,576 token，单次请求的推理与输出合计上限为 65,536 token，更长的生成需要使用原生续写。Vertex 还要求企业验证和地域资格。Google API 新项目请用 Carbon 替代 Argon。[Google 发布说明](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex 访问条件](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
 
-国内 Step Plan 将于北京时间 12 月 22 日 12:00 停用 `step-router-v1`，请按账号权限和适配器支持情况选择 `step-5` 或 `step-3.7-flash`。国内 Step Plan 的 `step-5-preview` 已于 12 月 18 日停用，按量付费 API 单独管理。StepAudio 3 的 Chat、Realtime、Gen 和 Music 请在北京时间 12 月 31 日前移除型号的 `-preview` 后缀。Music 修改 `model_id`，其他三项修改 `model`。Google 将两个 Gemini 2.5 预览版 TTS 型号的停用日期更新为 2027 年 1 月 30 日。[Step Plan 公告](https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement) · [Step 5 预览版](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement) · [StepAudio 公告](https://platform.stepfun.com/docs/zh/announcements/stepaudio-3-release) · [Google 退役表](https://aistudio.google.com/docs/deprecations)
+国内 Step Plan 已于北京时间 12 月 22 日 12:00 停用 `step-router-v1`，请按账号权限和适配器支持情况选择 `step-5` 或 `step-3.7-flash`。国内 Step Plan 的 `step-5-preview` 已于 12 月 18 日停用，按量付费 API 单独管理。StepAudio 3 的 Chat、Realtime、Gen 和 Music 请在北京时间 12 月 31 日前移除型号的 `-preview` 后缀。Music 修改 `model_id`，其他三项修改 `model`。Google 将两个 Gemini 2.5 预览版 TTS 型号的停用日期更新为 2027 年 1 月 30 日。[Step Plan 公告](https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement) · [Step 5 预览版](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement) · [StepAudio 公告](https://platform.stepfun.com/docs/zh/announcements/stepaudio-3-release) · [Google 退役表](https://aistudio.google.com/docs/deprecations)
 
 DeepSeek 直连的 `deepseek-flash` 已指向 V4.1 Flash 1214。腾讯个人版套餐对原厂直供别名的版本说明存在差异，需固定版本时请核对独立的 1214 型号。Kimi Code 建议将 `k3` 和 `k3-256k` 迁至 `k3.1-pro`，具体下线时间待确认，TokenHub 目前仅收录 `k3.1-pro`、`k3.1-pro-highspeed` 和 Step Plan 新增的 `step-5`，适配验证完成前无法用这些条目发布新路由。在上游切换前请核对套餐上下文限制。新增的媒体、判定及托管模型中，标为仅目录收录的条目需单独验证调用和计价单位后再开放发布。[DeepSeek 价格页](https://api-docs.deepseek.com/quick_start/pricing/) · [Kimi Code 型号表](https://www.kimi.com/code/docs/kimi-code/models.html)
 

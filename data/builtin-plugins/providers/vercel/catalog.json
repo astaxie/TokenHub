@@ -11235,6 +11235,433 @@
         "context": 1050000,
         "output": 128000
       }
+    },
+    {
+      "id": "anthropic/claude-fable-5.2",
+      "name": "Claude Fable 5.2",
+      "display_name": "Claude Fable 5.2",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":8.0,\"output\":40.0,\"cache_read\":0.2}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-fable-5.2-fast",
+      "name": "Claude Fable 5.2 (Fast)",
+      "display_name": "Claude Fable 5.2 (Fast)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Fast tier only. Do not use for standard requests.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":16.0,\"output\":80.0,\"cache_read\":0.4}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "service_tier": "fast"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-fable-5.2-batch",
+      "name": "Claude Fable 5.2 (Batch)",
+      "display_name": "Claude Fable 5.2 (Batch)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":4.0,\"output\":20.0,\"cache_read\":0.1}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-opus-5.6",
+      "name": "Claude Opus 5.6",
+      "display_name": "Claude Opus 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":4.0,\"output\":20.0,\"cache_read\":0.2}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-opus-5.6-batch",
+      "name": "Claude Opus 5.6 (Batch)",
+      "display_name": "Claude Opus 5.6 (Batch)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":2.0,\"output\":10.0,\"cache_read\":0.1}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.6",
+      "name": "Claude Sonnet 5.6",
+      "display_name": "Claude Sonnet 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":2.0,\"output\":10.0,\"cache_read\":0.1}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.6-batch",
+      "name": "Claude Sonnet 5.6 (Batch)",
+      "display_name": "Claude Sonnet 5.6 (Batch)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":1.0,\"output\":5.0,\"cache_read\":0.05}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "google/gemini-nano-banana-3",
+      "name": "Gemini Nano Banana 3",
+      "display_name": "Gemini Nano Banana 3",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "image-generation",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg"
+      },
+      "limit": {
+        "context": 131072,
+        "output": 65536
+      }
+    },
+    {
+      "id": "subquadratic/subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
+      "display_name": "SubQ Savant 1.5",
+      "category": "custom",
+      "family": "subquadratic",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "output_limit_note": "The feed repeats the full context as max_tokens. Confirm the independent output limit.",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.05,\"output\":0.25,\"cache_read\":0.005}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 4194304
+      }
+    },
+    {
+      "id": "tencent/hy4.1-flash",
+      "name": "Tencent Hy4.1 Flash",
+      "display_name": "Tencent Hy4.1 Flash",
+      "category": "custom",
+      "family": "tencent",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://ai-gateway.vercel.sh/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "64000",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.07,\"output\":0.281,\"cache_read\":0.003}",
+        "pricing_source": "https://ai-gateway.vercel.sh/v1/models"
+      },
+      "limit": {
+        "context": 1024000,
+        "output": 64000
+      }
     }
   ]
 }

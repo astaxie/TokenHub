@@ -15,6 +15,17 @@ const anthropicDefaultMaxTokens = 1024
 // buildAnthropicRequest renders an OpenAI chat request as an Anthropic Messages
 // request body.
 func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reasoningEffort *string) (map[string]any, error) {
+	switch currentAnthropicModelContract(providerModel) {
+	case "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2":
+		if req.requestedMaxTokens() > 128000 {
+			return nil, NewHTTPError(400, "model_output_limit_exceeded", "This model supports up to 128000 output tokens")
+		}
+		for _, key := range []string{"thinking", "reasoning"} {
+			if v := req.raw[key]; len(v) > 0 && string(v) != "null" {
+				return nil, NewHTTPError(400, "unsupported_reasoning_effort", "This chat adapter accepts reasoning_effort for adaptive thinking")
+			}
+		}
+	}
 	system, messages, err := anthropicMessagesFromChat(req.Messages)
 	if err != nil {
 		return nil, err
@@ -56,6 +67,10 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 	if err != nil {
 		return nil, err
 	}
+	// Validate the requested choice before omitting an empty tools list.
+	if err := validateCurrentAnthropicToolChoice(providerModel, choice); err != nil {
+		return nil, err
+	}
 	if len(tools) > 0 {
 		if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
 			return nil, unsupportedContentError(fmt.Sprintf("tool_choice names %q which is not present in tools", choice.Name))
@@ -65,9 +80,6 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 		// would change the tool system prompt, token usage and prompt-cache
 		// prefix, so it is not an equivalent rewrite.
 		payload["tool_choice"] = anthropicToolChoice(choice, req.ParallelToolCalls)
-	}
-	if err := validateCurrentAnthropicToolChoice(providerModel, payload); err != nil {
-		return nil, err
 	}
 	return payload, nil
 }

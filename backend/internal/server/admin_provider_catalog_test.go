@@ -609,6 +609,7 @@ func TestAdminKimiCodingTemplateImportsOfficialModels(t *testing.T) {
 		"k3-256k":                   "kimi-k3-256k",
 		"k3.1-pro":                  "kimi-k3.1-pro",
 		"k3.1-pro-highspeed":        "kimi-k3.1-pro-highspeed",
+		"k3.2-flash":                "kimi-k3.2-flash",
 		"kimi-for-coding":           "kimi-k2.8-preview",
 		"kimi-for-coding-highspeed": "kimi-k2.7-code-highspeed",
 	}
@@ -630,7 +631,7 @@ func TestAdminKimiCodingTemplateImportsOfficialModels(t *testing.T) {
 		"status":          "active",
 		"healthy":         true,
 		"model_category":  "kimi",
-		"selected_models": []string{"k3", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed", "kimi-for-coding", "kimi-for-coding-highspeed"},
+		"selected_models": []string{"k3", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed", "k3.2-flash", "kimi-for-coding", "kimi-for-coding-highspeed"},
 	}, "")
 	if createResp.Code != http.StatusCreated {
 		t.Fatalf("expected Kimi provider creation, got %d: %s", createResp.Code, createResp.Body)

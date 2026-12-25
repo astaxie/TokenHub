@@ -991,7 +991,7 @@
       "temperature": true,
       "knowledge": "2023-09",
       "release_date": "2024-05-13",
-      "last_updated": "2024-08-06",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text",
@@ -1012,7 +1012,13 @@
         "cache_read": 1.25
       },
       "display_name": "GPT-4o",
-      "type": "chat"
+      "type": "chat",
+      "metadata": {
+        "regional_lifecycle_status": "deployment-version-specific",
+        "lifecycle_source": "https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirements",
+        "lifecycle_note": "Only version 2024-05-13 retires January 14, 2027. Eligible Global Standard and Data Zone Standard deployments auto-upgrade to gpt-5.1 (2025-11-13). Migrate provisioned deployments manually.",
+        "catalog_reviewed_at": "2026-12-25"
+      }
     },
     {
       "id": "gpt-4",

@@ -323,7 +323,7 @@
       "tool_call": true,
       "temperature": true,
       "release_date": "2026-05-21",
-      "last_updated": "2026-05-21",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -347,6 +347,13 @@
         "reasoning": {
           "supported": true
         }
+      },
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-04",
+        "lifecycle_source": "https://docs.together.ai/docs/deprecations",
+        "lifecycle_note": "Removal from Together Serverless. On-demand dedicated endpoints are not offered for these IDs.",
+        "catalog_reviewed_at": "2026-12-25"
       }
     },
     {
@@ -366,7 +373,7 @@
       "tool_call": true,
       "temperature": true,
       "release_date": "2026-04-30",
-      "last_updated": "2026-04-30",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -396,6 +403,13 @@
             "thinking_blocks"
           ]
         }
+      },
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-04",
+        "lifecycle_source": "https://docs.together.ai/docs/deprecations",
+        "lifecycle_note": "Removal from Together Serverless. On-demand dedicated endpoints are not offered for these IDs.",
+        "catalog_reviewed_at": "2026-12-25"
       }
     },
     {
