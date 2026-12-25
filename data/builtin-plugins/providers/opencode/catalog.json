@@ -4132,6 +4132,171 @@
         "billing_mode": "payg",
         "access_requirement": "Subject to the selected OpenCode account and plan."
       }
+    },
+    {
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "display_name": "Claude Fable 5.2",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Base text rates only. Check cache rates and applicable multipliers.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":8,\"output\":40}",
+        "pricing_source": "https://opencode.ai/zen/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "gemini-nano-banana-3",
+      "name": "Nano Banana 3",
+      "display_name": "Nano Banana 3",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "image-generation",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg"
+      },
+      "limit": {
+        "context": 131072,
+        "output": 65536
+      }
+    },
+    {
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "display_name": "Claude Opus 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Base text rates only. Check cache rates and applicable multipliers.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":4,\"output\":20}",
+        "pricing_source": "https://opencode.ai/zen/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "display_name": "Claude Sonnet 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Base text rates only. Check cache rates and applicable multipliers.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":2,\"output\":10}",
+        "pricing_source": "https://opencode.ai/zen/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
     }
   ]
 }

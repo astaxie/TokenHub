@@ -2113,6 +2113,289 @@
         }
       ],
       "release_date": "2026-09-01"
+    },
+    {
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "display_name": "Claude Opus 5.6",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+        "verified_at": "2026-12-25",
+        "availability": "active",
+        "reasoning_effort_options": "low,medium,high,xhigh,max",
+        "reasoning_effort_parameter": "output_config.effort",
+        "sampling_note": "Omit temperature, top_p and top_k; non-default sampling can fail.",
+        "pricing_note": "Standard USD per million tokens. Cache write prices apply to the specified 5-minute or 1-hour TTL. Excludes batch, fast and regional pricing.",
+        "compatibility_source": "https://platform.claude.com/docs/en/release-notes/overview",
+        "tool_choice_allowed": "auto,none",
+        "thinking_mode": "adaptive",
+        "thinking_can_disable": "false",
+        "thinking_history_note": "Keep system, tools and previous turns unchanged. Preserve signed thinking across turns on the same account.",
+        "catalog_reviewed_at": "2026-12-25",
+        "lifecycle_status": "active",
+        "reasoning_effort_default": "medium",
+        "reasoning_supported": "true",
+        "reasoning_default": "true",
+        "endpoints": "anthropic",
+        "max_output_tokens": "128000",
+        "pricing_status": "reference",
+        "release_date": "2026-12-21",
+        "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "access_requirement": "30-day retention required unless eligible for zero data retention. Check account and cloud deployment policy."
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "cost": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write_5m": 5,
+        "cache_write_1h": 8
+      },
+      "tool_call": true,
+      "temperature": false,
+      "category": "claude",
+      "last_updated": "2026-12-25",
+      "supported_parameters": [
+        "max_tokens",
+        "max_completion_tokens",
+        "tool_choice",
+        "reasoning_effort"
+      ],
+      "endpoints": "anthropic",
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "release_date": "2026-12-21",
+      "capabilities": [
+        "chat",
+        "reasoning"
+      ]
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "display_name": "Claude Sonnet 5.6",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+        "verified_at": "2026-12-25",
+        "availability": "active",
+        "reasoning_effort_options": "low,medium,high,xhigh,max",
+        "reasoning_effort_parameter": "output_config.effort",
+        "sampling_note": "Omit temperature, top_p and top_k; non-default sampling can fail.",
+        "pricing_note": "Standard USD per million tokens. Cache write prices apply to the specified 5-minute or 1-hour TTL. Excludes batch, fast and regional pricing.",
+        "compatibility_source": "https://platform.claude.com/docs/en/release-notes/overview",
+        "tool_choice_allowed": "auto,none",
+        "thinking_mode": "adaptive",
+        "thinking_can_disable": "false",
+        "thinking_history_note": "Keep system, tools and previous turns unchanged. Preserve signed thinking across turns on the same account.",
+        "catalog_reviewed_at": "2026-12-25",
+        "lifecycle_status": "active",
+        "reasoning_effort_default": "medium",
+        "reasoning_supported": "true",
+        "reasoning_default": "true",
+        "endpoints": "anthropic",
+        "max_output_tokens": "128000",
+        "pricing_status": "reference",
+        "release_date": "2026-12-21",
+        "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "access_requirement": "Check model availability for the account and deployment region."
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "cost": {
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4
+      },
+      "tool_call": true,
+      "temperature": false,
+      "category": "claude",
+      "last_updated": "2026-12-25",
+      "supported_parameters": [
+        "max_tokens",
+        "max_completion_tokens",
+        "tool_choice",
+        "reasoning_effort"
+      ],
+      "endpoints": "anthropic",
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "release_date": "2026-12-21",
+      "capabilities": [
+        "chat",
+        "reasoning"
+      ]
+    },
+    {
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "display_name": "Claude Fable 5.2",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+        "verified_at": "2026-12-25",
+        "availability": "active",
+        "reasoning_effort_options": "low,medium,high,xhigh,max",
+        "reasoning_effort_parameter": "output_config.effort",
+        "sampling_note": "Omit temperature, top_p and top_k; non-default sampling can fail.",
+        "pricing_note": "Standard USD per million tokens. Cache write prices apply to the specified 5-minute or 1-hour TTL. Excludes batch, fast and regional pricing.",
+        "compatibility_source": "https://platform.claude.com/docs/en/release-notes/overview",
+        "tool_choice_allowed": "auto,none",
+        "thinking_mode": "adaptive",
+        "thinking_can_disable": "false",
+        "thinking_history_note": "Keep system, tools and previous turns unchanged. Preserve signed thinking across turns on the same account.",
+        "catalog_reviewed_at": "2026-12-25",
+        "lifecycle_status": "active",
+        "reasoning_effort_default": "high",
+        "reasoning_supported": "true",
+        "reasoning_default": "true",
+        "endpoints": "anthropic",
+        "max_output_tokens": "128000",
+        "pricing_status": "reference",
+        "release_date": "2026-11-09",
+        "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "access_requirement": "30-day retention required unless eligible for zero data retention. Check account and cloud deployment policy."
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "cost": {
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_write_5m": 10,
+        "cache_write_1h": 16
+      },
+      "tool_call": true,
+      "temperature": false,
+      "category": "claude",
+      "last_updated": "2026-12-25",
+      "supported_parameters": [
+        "max_tokens",
+        "max_completion_tokens",
+        "tool_choice",
+        "reasoning_effort"
+      ],
+      "endpoints": "anthropic",
+      "reasoning_options": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "release_date": "2026-11-09",
+      "capabilities": [
+        "chat",
+        "reasoning"
+      ]
+    },
+    {
+      "id": "claude-mythos-5-2",
+      "name": "Claude Mythos 5.2",
+      "display_name": "Claude Mythos 5.2",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/models/mythos-5-2/overview",
+        "availability": "restricted",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "release_date": "2026-11-09",
+        "access_requirement": "Only for organizations verified through an eligible Anthropic program.",
+        "thinking_can_disable": "false",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":8,\"output\":40,\"cache_read\":0.2,\"cache_write_5m\":10,\"cache_write_1h\":16}",
+        "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "release_date": "2026-11-09"
     }
   ]
 }

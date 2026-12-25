@@ -343,7 +343,7 @@
         "output": 65536
       },
       "release_date": "2026-11-18",
-      "last_updated": "2026-11-19",
+      "last_updated": "2026-12-25",
       "supported_parameters": [
         "max_tokens",
         "max_completion_tokens",
@@ -354,7 +354,7 @@
         "lifecycle_status": "active",
         "pricing_status": "unverified",
         "verified_at": "2026-11-19",
-        "catalog_reviewed_at": "2026-11-19",
+        "catalog_reviewed_at": "2026-12-25",
         "upstream_source": "https://aistudio.google.com/docs/models/gemini-4-neon",
         "release_date": "2026-11-18",
         "max_output_tokens": "65536",
@@ -370,7 +370,7 @@
         "upstream_input_modalities": "text,image,video,audio,pdf",
         "input_modalities_note": "The chat adapter accepts text and inline base64 images.",
         "output_limit_source": "https://aistudio.google.com/docs/long-decode",
-        "cache_note": "Implicit caching only.",
+        "cache_note": "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads.",
         "reasoning_effort_options": "low,medium,high,xhigh",
         "reasoning_effort_default": "high",
         "reasoning_effort_parameter": "thinking_level",
@@ -380,7 +380,10 @@
         "interactions_api_version": "v1beta",
         "interactions_system_input_status": "public-preview",
         "interactions_system_input_source": "https://aistudio.google.com/docs/changelog#12-03-2026",
-        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
+        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API.",
+        "cache_write_effective_from": "2027-01-12",
+        "cache_write_pricing_source": "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes",
+        "cache_write_policy": "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
       },
       "reasoning": {
         "supported": true,
@@ -422,7 +425,7 @@
         "output": 65536
       },
       "release_date": "2026-11-12",
-      "last_updated": "2026-11-19",
+      "last_updated": "2026-12-25",
       "supported_parameters": [
         "max_tokens",
         "max_completion_tokens",
@@ -433,7 +436,7 @@
         "lifecycle_status": "active",
         "pricing_status": "unverified",
         "verified_at": "2026-11-19",
-        "catalog_reviewed_at": "2026-11-19",
+        "catalog_reviewed_at": "2026-12-25",
         "upstream_source": "https://aistudio.google.com/docs/models/gemini-4-hydrogen",
         "release_date": "2026-11-12",
         "max_output_tokens": "65536",
@@ -449,7 +452,7 @@
         "upstream_input_modalities": "text,image,video,audio,pdf",
         "input_modalities_note": "The chat adapter accepts text and inline base64 images.",
         "output_limit_source": "https://aistudio.google.com/docs/long-decode",
-        "cache_note": "Implicit caching only.",
+        "cache_note": "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads.",
         "reasoning_effort_options": "low,medium,high,xhigh",
         "reasoning_effort_default": "high",
         "reasoning_effort_parameter": "thinking_level",
@@ -459,7 +462,10 @@
         "interactions_api_version": "v1beta",
         "interactions_system_input_status": "public-preview",
         "interactions_system_input_source": "https://aistudio.google.com/docs/changelog#12-03-2026",
-        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
+        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API.",
+        "cache_write_effective_from": "2027-01-12",
+        "cache_write_pricing_source": "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes",
+        "cache_write_policy": "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
       },
       "reasoning": {
         "supported": true,
@@ -501,7 +507,7 @@
         "output": 65536
       },
       "release_date": "2026-11-10",
-      "last_updated": "2026-11-19",
+      "last_updated": "2026-12-25",
       "supported_parameters": [
         "max_tokens",
         "max_completion_tokens",
@@ -512,7 +518,7 @@
         "lifecycle_status": "active",
         "pricing_status": "unverified",
         "verified_at": "2026-12-07",
-        "catalog_reviewed_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-25",
         "upstream_source": "https://aistudio.google.com/docs/models/gemini-4-carbon",
         "release_date": "2026-11-10",
         "max_output_tokens": "65536",
@@ -528,7 +534,7 @@
         "upstream_input_modalities": "text,image,video,audio,pdf",
         "input_modalities_note": "The chat adapter accepts text and inline base64 images.",
         "output_limit_source": "https://aistudio.google.com/docs/long-decode",
-        "cache_note": "Implicit caching only.",
+        "cache_note": "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads.",
         "reasoning_effort_options": "low,medium,high",
         "reasoning_effort_default": "medium",
         "reasoning_effort_parameter": "thinking_level",
@@ -539,7 +545,10 @@
         "interactions_api_version": "v1beta",
         "interactions_system_input_status": "public-preview",
         "interactions_system_input_source": "https://aistudio.google.com/docs/changelog#12-03-2026",
-        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
+        "interactions_system_input_note": "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API.",
+        "cache_write_effective_from": "2027-01-12",
+        "cache_write_pricing_source": "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes",
+        "cache_write_policy": "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
       },
       "reasoning": {
         "supported": true,
@@ -2485,7 +2494,7 @@
         "protocols": "generateContent,interactions",
         "reasoning_effort_options": "low,medium,high",
         "reasoning_effort_parameter": "thinking_level",
-        "catalog_reviewed_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-25",
         "lifecycle_status": "redirected",
         "reasoning_effort_default": "medium",
         "reasoning_supported": "true",
@@ -2496,7 +2505,7 @@
         "migration_source": "https://ai.google.dev/gemini-api/docs/latest-model",
         "reference_token_prices": "{\"input\":4,\"cache_read\":0.2,\"output\":20}",
         "context_note": "Unified input and output limit: 1048576 tokens.",
-        "cache_note": "Implicit caching only; explicit caching is unsupported.",
+        "cache_note": "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads. Argon redirects use Carbon rates.",
         "output_limit_note": "Single segment: 32768 tokens non-streaming or 65536 streaming. Long decode requires native continuation.",
         "adapter_verification": "Synthetic native GenerateContent contract only; account entitlement and live billing remain unverified.",
         "native_endpoints": "generateContent,streamGenerateContent",
@@ -2508,7 +2517,10 @@
         "redirect_date": "2026-12-15",
         "replacement_model": "gemini-4-carbon",
         "lifecycle_note": "New projects cannot use Argon. Existing projects route to Carbon at Carbon rates. Review thinking, output budgets and timeouts.",
-        "new_user_restriction_date": "2026-12-15"
+        "new_user_restriction_date": "2026-12-15",
+        "cache_write_effective_from": "2027-01-12",
+        "cache_write_pricing_source": "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes",
+        "cache_write_policy": "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
       },
       "limit": {
         "context": 1048576,
@@ -2521,7 +2533,7 @@
       "tool_call": true,
       "temperature": false,
       "category": "gemini",
-      "last_updated": "2026-12-19",
+      "last_updated": "2026-12-25",
       "supported_parameters": [
         "max_tokens",
         "max_completion_tokens",
@@ -2865,6 +2877,53 @@
         "pricing_source": "https://aistudio.google.com/docs/pricing#lyria-4"
       },
       "release_date": "2026-12-15"
+    },
+    {
+      "id": "gemini-nano-banana-3",
+      "name": "Gemini Nano Banana 3",
+      "display_name": "Gemini Nano Banana 3",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "image-generation",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text",
+          "image"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://aistudio.google.com/docs/models/gemini-nano-banana-3",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "release_date": "2026-12-08",
+        "native_endpoints": "generateContent,interactions",
+        "access_requirement": "Paid tier only.",
+        "output_note": "1K through 8K. Verify layered SVG, alpha PNG and segmentation handling.",
+        "pricing_note": "Standard tier. Batch and service-specific fees are separate.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":1.5,\"output_text_and_thinking\":7.5,\"output_image\":30}",
+        "pricing_source": "https://aistudio.google.com/docs/pricing#gemini-nano-banana-3"
+      },
+      "limit": {
+        "context": 131072,
+        "output": 65536
+      },
+      "release_date": "2026-12-08"
     }
   ]
 }

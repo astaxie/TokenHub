@@ -371,7 +371,7 @@
       "tool_call": false,
       "temperature": false,
       "release_date": "2026-03-01",
-      "last_updated": "2026-07-02",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -386,7 +386,15 @@
         "output": 8192
       },
       "display_name": "Step TTS 2",
-      "type": "audio"
+      "type": "audio",
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "planned_shutdown_date": "2026-12-24",
+        "replacement_model": "stepaudio-3-tts",
+        "lifecycle_source": "https://platform.stepfun.com/docs/zh/guides/models/deprecations",
+        "lifecycle_note": "China direct API only. December 24, 2026 was an estimated date. Confirm status and test the replacement protocol or voices before migration.",
+        "catalog_reviewed_at": "2026-12-25"
+      }
     },
     {
       "id": "stepaudio-2.5-asr",
@@ -703,7 +711,16 @@
       },
       "display_name": "StepAudio 2.5 Realtime",
       "type": "audio",
-      "endpoints": "realtime"
+      "endpoints": "realtime",
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "planned_shutdown_date": "2026-12-24",
+        "replacement_model": "stepaudio-3-realtime",
+        "lifecycle_source": "https://platform.stepfun.com/docs/zh/guides/models/deprecations",
+        "lifecycle_note": "China direct API only. December 24, 2026 was an estimated date. Confirm status and test the replacement protocol or voices before migration.",
+        "catalog_reviewed_at": "2026-12-25"
+      }
     },
     {
       "id": "stepaudio-3-chat",

@@ -238,6 +238,48 @@
         "context": 1048576
       },
       "canonical_name": "kimi-k3.1-pro-highspeed"
+    },
+    {
+      "id": "k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "display_name": "Kimi K3.2 Flash",
+      "category": "kimi",
+      "family": "kimi-k3",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://www.kimi.com/code/docs/kimi-code/models.html",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-21",
+        "billing_mode": "subscription",
+        "access_requirement": "Plus or legacy Andante and above. Use the exact ID in a new session to avoid falling back to K2.8 Preview without thinking.",
+        "thinking_can_disable": "false",
+        "upstream_reasoning_effort_options": "low,high,max",
+        "upstream_reasoning_effort_default": "high"
+      },
+      "limit": {
+        "context": 1048576
+      },
+      "release_date": "2026-12-21",
+      "canonical_name": "kimi-k3.2-flash"
     }
   ]
 }

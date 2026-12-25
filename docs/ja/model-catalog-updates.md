@@ -4,6 +4,14 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 カタログ確認では、上流モデルと、アクセス条件、提供終了、呼び出し互換性、料金の適用範囲を記録しました。カタログへの掲載は候補の発見を支援するものであり、呼び出し対応、アカウント権限、稼働状況、本番デプロイを保証しません。
 
+## 2026 年 12 月 25 日 · Claude 5.6 と年末の移行
+
+**既存ルートの確認。** OpenRouter の `google/gemini-2.5-pro-preview`、`google/gemini-3-pro-image-preview`、`google/gemini-3.1-flash-image-preview`、`google/gemini-3.1-flash-lite-preview`は 12 月 28 日までに移行してください。Tencent Hy 個人プランの `hy3`、`hy3-preview`、`hy3-202608` は 12 月 30 日に終了します。12 月 31 日までに OpenRouter の `mistralai/codestral-2508` と `microsoft/phi-4` を確認してください。2027 年 1 月 4 日までに Together Serverless の `Qwen/Qwen3.7-Max` と `Qwen/Qwen3.6-Plus`、1 月 8 日までに SiliconFlow 中国の DeepSeek R1、V3、V3.1 Terminus の通常版と Pro 版を移行してください。StepFun 中国の従量課金の旧音声モデル 2 件は 12 月 24 日が終了予定日です。提供状況を確認してください。
+
+**Claude の直接接続。** `claude-opus-5-6`、`claude-sonnet-5-6`、`claude-fable-5-2` はコンテキスト 1M、出力上限 128K です。思考は常に有効で、`reasoning_effort` で調整します。ツール選択は `auto` または `none` とし、サンプリングパラメーターは省略してください。履歴、システムプロンプト、ツール定義を変更しないでください。Opus 5.6 と Fable 5.2 では、30 日間のデータ保持要件とゼロ保持の適用条件を確認してください。スキーマ検証に失敗した場合は部分出力を破棄してください。
+
+**公開前の確認。** Kimi Code の `k3.2-flash`、Ark プランの `kimi-k3.2-flash`、OpenRouter の `moonshotai/kimi-k3.2-flash` は別の項目です。公式の従量課金 API の権限は別途確認してください。新しい制限付きモデル、ホスト型モデル、メディアモデルはエンドポイントと課金条件の検証が必要です。2027 年 1 月 12 日から、Gemini 4 の対象キャッシュ書き込みは各サービスの入力料金の 1.25 倍、読み取りは 0.05 倍です。今回は条件のみを記録します。更新後は取り込み済みの機能、原価と既存ルートを確認してください。設定済み料金は変更されません。 [Claude](https://platform.claude.com/docs/en/release-notes/overview) · [Gemini](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) · [Tencent](https://cloud.tencent.com/document/product/1823/130060) · [Together](https://docs.together.ai/docs/deprecations) · [SiliconFlow](https://docs.siliconflow.cn/docs/release-notes/overview) · [OpenRouter](https://openrouter.ai/api/v1/models)
+
 ## 2026 年 12 月 20 日 · DeepSeek 公式 API
 
 V4.1 Flash 1214 には `deepseek-flash` を使用してください。公式 API は引き続き `deepseek-v4-flash` と `deepseek-v4-flash-vision-exp` を受け付け、現在の Flash 料金を適用します。7 月 24 日に提供を終了した `deepseek-chat` と `deepseek-reasoner` は公式カタログで新規ルートを公開できません。既存のルートは手動で移行してください。Chat の `reasoning_effort` は前者が `none`、後者が `high` です。独立したホストにはそれぞれの規則が適用されます。
@@ -16,7 +24,7 @@ Flash の `top_p` は思考時の下限が 0.95、非思考時は 1.0 固定で�
 
 Google 直接接続のチャットアダプターは `gemini-helium` でテキストとインライン画像に対応しました。`reasoning_effort` は `minimal`、`low`、`medium`、`high`（既定）、`xhigh` から選択できます。入力、推論、出力で 1,048,576 トークンを共有し、1 回の推論と出力は合計 65,536 トークンまでです。より長い生成にはネイティブ API の継続処理が必要です。Vertex には企業認証と地域の制限があります。Google API の新規プロジェクトでは Argon の代わりに Carbon を使用してください。[Google の発表](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex の条件](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
 
-中国国内の Step Plan は北京時間 12 月 22 日 12:00 に `step-router-v1` を終了します。利用権限とアダプターに応じて `step-5` または `step-3.7-flash` に移行してください。中国国内の Step Plan の `step-5-preview` は 12 月 18 日に終了しました。従量課金 API の提供期間は別に管理されます。StepAudio 3 の Chat、Realtime、Gen、Music は北京時間 12 月 31 日までにモデル ID から `-preview` を外してください。Music は `model_id`、他の 3 件は `model` を変更します。Google は Gemini 2.5 のプレビュー版 TTS 2 件の終了日を 2027 年 1 月 30 日に更新しました。[Step Plan](https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement) · [Step 5 プレビュー](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement) · [StepAudio](https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release) · [Google の終了日](https://aistudio.google.com/docs/deprecations)
+中国国内の Step Plan は北京時間 12 月 22 日 12:00 に `step-router-v1` を終了しました。利用権限とアダプターに応じて `step-5` または `step-3.7-flash` に移行してください。中国国内の Step Plan の `step-5-preview` は 12 月 18 日に終了しました。従量課金 API の提供期間は別に管理されます。StepAudio 3 の Chat、Realtime、Gen、Music は北京時間 12 月 31 日までにモデル ID から `-preview` を外してください。Music は `model_id`、他の 3 件は `model` を変更します。Google は Gemini 2.5 のプレビュー版 TTS 2 件の終了日を 2027 年 1 月 30 日に更新しました。[Step Plan](https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement) · [Step 5 プレビュー](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement) · [StepAudio](https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release) · [Google の終了日](https://aistudio.google.com/docs/deprecations)
 
 DeepSeek の直接接続では `deepseek-flash` が V4.1 Flash 1214 を使用します。Tencent 個人プランの直接提供エイリアスは資料によってバージョン表記が異なります。バージョン指定が必要な場合は 1214 の専用 ID を確認してください。Kimi Code は `k3` と `k3-256k` から `k3.1-pro` への移行を推奨しています。終了日は未確定です。TokenHub の `k3.1-pro`、`k3.1-pro-highspeed` と Step Plan の新しい `step-5` はカタログ掲載のみです。アダプターの検証が完了するまで、新規ルートを公開できません。上流での移行前にプランのコンテキスト上限を確認してください。掲載のみのメディア、判定、ホスト型モデルは公開前に呼び出しと課金単位を確認してください。[DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code/models.html)
 

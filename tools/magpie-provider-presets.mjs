@@ -127,6 +127,35 @@ export function magpieCatalogEntry(preset) {
         support_note: "Verify the endpoint, request contract, and account billing before enabling calls.",
       },
     });
+    // These IDs come from the personal plan release tables, independently of the pinned seeds.
+    const plan = preset.id === "volcengine-agent-plan" ? "agent" : "coding";
+    const docs = `https://docs.volcengine.com/docs/ark/${plan}-plan-personal-`;
+    const overview = docs + "plan-overview?lang=zh";
+    Object.assign(models.find(model => model.id === "doubao-seed-evolving").metadata, {
+      upstream_input_modalities: "text,image,video,audio", modality_source: overview, catalog_reviewed_at: "2026-12-25",
+    });
+    for (const [id, name] of [
+      ["doubao-seed-2.2-turbo", "Doubao Seed 2.2 Turbo"],
+      ["coze-2.2-turbo", "Coze 2.2 Turbo"],
+      ["kimi-k3.2-flash", "Kimi K3.2 Flash"],
+    ]) {
+      const kimi = id === "kimi-k3.2-flash";
+      models.push({
+        id, name, display_name: name, family: kimi ? "kimi" : "doubao", category: kimi ? "kimi" : "doubao",
+        type: "chat", billing_mode: preset.billing, release_date: "2026-12-23", last_updated: "2026-12-25",
+        modalities: { input: kimi ? ["text", "image", "video"] : ["text", "image", "video", "audio"], output: ["text"] },
+        supported_parameters: [],
+        metadata: {
+          verified_at: "2026-12-25", catalog_reviewed_at: "2026-12-25", upstream_source: overview,
+          listing_source: docs + "model-release?lang=zh", availability: "active", lifecycle_status: "active",
+          context_limit_label: kimi ? "1049K" : "1024K", output_limit_label: kimi ? "1024K" : "256K",
+          billing_mode: preset.billing, billing_unit: "plan_credits", pricing_status: "unverified",
+          access_requirement: "Check the personal plan and supported client.",
+          call_support: "unsupported", call_support_scope: "catalog-only",
+          support_note: "Verify the endpoint, request contract, and account billing before enabling calls.",
+        },
+      });
+    }
   }
   return {
     id: preset.id, type: "openai_compatible", api: preset.api, name: preset.name, display_name: preset.name, doc: preset.doc,

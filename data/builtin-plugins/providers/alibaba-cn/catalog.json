@@ -5803,6 +5803,215 @@
         "access_region": "China (Beijing), Vanchin direct supply",
         "listing_date": "2026-12-16"
       }
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "393216",
+        "release_date": "2026-12-15",
+        "access_region": "China (Beijing)",
+        "pricing_note": "Monday through Friday 09:00-12:00 and 14:00-18:00 UTC+8. Weekends and Chinese public holidays are off-peak. Verify the deployment scope.",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"peak\":{\"input\":2,\"output\":8},\"off_peak\":{\"input\":1,\"output\":4}}",
+        "pricing_source": "https://help.aliyun.com/zh/model-studio/model-pricing"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 393216
+      },
+      "release_date": "2026-12-15"
+    },
+    {
+      "id": "happyoyster-1.5-adventure",
+      "name": "HappyOyster 1.5 Adventure",
+      "display_name": "HappyOyster 1.5 Adventure",
+      "category": "custom",
+      "family": "custom",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-22",
+        "access_region": "China (Beijing)"
+      },
+      "release_date": "2026-12-22"
+    },
+    {
+      "id": "happyshrimp-2.0",
+      "name": "HappyShrimp 2.0",
+      "display_name": "HappyShrimp 2.0",
+      "category": "custom",
+      "family": "custom",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text",
+          "audio"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-25",
+        "access_region": "China (Beijing)"
+      },
+      "release_date": "2026-12-25"
+    },
+    {
+      "id": "kling/kling-v4.5-preview-video-generation",
+      "name": "Kling 4.5 Preview",
+      "display_name": "Kling 4.5 Preview",
+      "category": "custom",
+      "family": "kling",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "availability": "preview",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-25",
+        "access_region": "China (Beijing)"
+      },
+      "release_date": "2026-12-25"
+    },
+    {
+      "id": "kling/kling-v4-flash-video-generation",
+      "name": "Kling 4 Flash",
+      "display_name": "Kling 4 Flash",
+      "category": "custom",
+      "family": "kling",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-25",
+        "access_region": "China (Beijing)"
+      },
+      "release_date": "2026-12-25"
+    },
+    {
+      "id": "kling/kling-v4-flash-omni-reference-video-generation",
+      "name": "Kling 4 Flash Omni Reference",
+      "display_name": "Kling 4 Flash Omni Reference",
+      "category": "custom",
+      "family": "kling",
+      "type": "video",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "release_date": "2026-12-25",
+        "access_region": "China (Beijing)"
+      },
+      "release_date": "2026-12-25"
     }
   ]
 }

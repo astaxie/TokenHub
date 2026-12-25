@@ -804,7 +804,7 @@
       "structured_output": true,
       "temperature": true,
       "release_date": "2025-05-28",
-      "last_updated": "2025-11-25",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -824,7 +824,12 @@
       },
       "display_name": "Pro/deepseek-ai/DeepSeek-R1",
       "metadata": {
-        "source": "siliconflow-official-list"
+        "source": "siliconflow-official-list",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://docs.siliconflow.cn/docs/release-notes/overview",
+        "lifecycle_note": "Mainland China SiliconFlow only. Announced December 24, 2026.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "extra_capabilities": {
         "reasoning": {
@@ -853,7 +858,7 @@
       "structured_output": true,
       "temperature": true,
       "release_date": "2025-09-29",
-      "last_updated": "2025-11-25",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -873,7 +878,12 @@
       },
       "display_name": "Pro/deepseek-ai/DeepSeek-V3.1-Terminus",
       "metadata": {
-        "source": "siliconflow-official-list"
+        "source": "siliconflow-official-list",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://docs.siliconflow.cn/docs/release-notes/overview",
+        "lifecycle_note": "Mainland China SiliconFlow only. Announced December 24, 2026.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "type": "chat",
       "vision": false
@@ -929,7 +939,7 @@
       "structured_output": true,
       "temperature": true,
       "release_date": "2024-12-26",
-      "last_updated": "2025-11-25",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -949,7 +959,12 @@
       },
       "display_name": "Pro/deepseek-ai/DeepSeek-V3",
       "metadata": {
-        "source": "siliconflow-official-list"
+        "source": "siliconflow-official-list",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://docs.siliconflow.cn/docs/release-notes/overview",
+        "lifecycle_note": "Mainland China SiliconFlow only. Announced December 24, 2026.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "type": "chat",
       "vision": false
@@ -3063,7 +3078,7 @@
       "structured_output": true,
       "temperature": true,
       "release_date": "2024-12-26",
-      "last_updated": "2025-11-25",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -3083,7 +3098,12 @@
       },
       "display_name": "deepseek-ai/DeepSeek-V3",
       "metadata": {
-        "source": "siliconflow-official-list"
+        "source": "siliconflow-official-list",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://docs.siliconflow.cn/docs/release-notes/overview",
+        "lifecycle_note": "Mainland China SiliconFlow only. Announced December 24, 2026.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "type": "chat",
       "vision": false
@@ -3177,7 +3197,7 @@
       "structured_output": true,
       "temperature": true,
       "release_date": "2025-09-29",
-      "last_updated": "2025-11-25",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -3197,7 +3217,12 @@
       },
       "display_name": "deepseek-ai/DeepSeek-V3.1-Terminus",
       "metadata": {
-        "source": "siliconflow-official-list"
+        "source": "siliconflow-official-list",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://docs.siliconflow.cn/docs/release-notes/overview",
+        "lifecycle_note": "Mainland China SiliconFlow only. Announced December 24, 2026.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "type": "chat",
       "vision": false
@@ -3253,7 +3278,7 @@
       "structured_output": true,
       "temperature": true,
       "release_date": "2025-05-28",
-      "last_updated": "2025-11-25",
+      "last_updated": "2026-12-25",
       "modalities": {
         "input": [
           "text"
@@ -3273,7 +3298,12 @@
       },
       "display_name": "deepseek-ai/DeepSeek-R1",
       "metadata": {
-        "source": "siliconflow-official-list"
+        "source": "siliconflow-official-list",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://docs.siliconflow.cn/docs/release-notes/overview",
+        "lifecycle_note": "Mainland China SiliconFlow only. Announced December 24, 2026.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "extra_capabilities": {
         "reasoning": {

@@ -4262,6 +4262,215 @@
         "pricing_source": "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
       },
       "release_date": "2026-11-04"
+    },
+    {
+      "id": "tts-1",
+      "name": "tts-1",
+      "display_name": "tts-1",
+      "category": "openai",
+      "family": "openai",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://developers.openai.com/api/docs/deprecations/",
+        "availability": "deprecated",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "shutdown_date": "2027-01-06",
+        "lifecycle_source": "https://developers.openai.com/api/docs/deprecations/",
+        "replacement_model": "gpt-realtime-2.1-mini",
+        "lifecycle_note": "Check audio protocol compatibility before switching."
+      }
+    },
+    {
+      "id": "tts-1-hd",
+      "name": "tts-1-hd",
+      "display_name": "tts-1-hd",
+      "category": "openai",
+      "family": "openai",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://developers.openai.com/api/docs/deprecations/",
+        "availability": "deprecated",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "shutdown_date": "2027-01-06",
+        "lifecycle_source": "https://developers.openai.com/api/docs/deprecations/",
+        "replacement_model": "gpt-realtime-2.1-mini",
+        "lifecycle_note": "Check audio protocol compatibility before switching."
+      }
+    },
+    {
+      "id": "gpt-4o-mini-tts",
+      "name": "gpt-4o-mini-tts",
+      "display_name": "gpt-4o-mini-tts",
+      "category": "openai",
+      "family": "openai",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://developers.openai.com/api/docs/deprecations/",
+        "availability": "deprecated",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "shutdown_date": "2027-01-06",
+        "lifecycle_source": "https://developers.openai.com/api/docs/deprecations/",
+        "replacement_model": "gpt-realtime-2.1-mini",
+        "lifecycle_note": "Check audio protocol compatibility before switching."
+      }
+    },
+    {
+      "id": "gpt-4o-mini-tts-2025-03-20",
+      "name": "gpt-4o-mini-tts-2025-03-20",
+      "display_name": "gpt-4o-mini-tts-2025-03-20",
+      "category": "openai",
+      "family": "openai",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://developers.openai.com/api/docs/deprecations/",
+        "availability": "deprecated",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "shutdown_date": "2027-01-06",
+        "lifecycle_source": "https://developers.openai.com/api/docs/deprecations/",
+        "replacement_model": "gpt-realtime-2.1-mini",
+        "lifecycle_note": "Check audio protocol compatibility before switching."
+      }
+    },
+    {
+      "id": "gpt-4o-mini-tts-2025-12-15",
+      "name": "gpt-4o-mini-tts-2025-12-15",
+      "display_name": "gpt-4o-mini-tts-2025-12-15",
+      "category": "openai",
+      "family": "openai",
+      "type": "audio",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "audio"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://developers.openai.com/api/docs/deprecations/",
+        "availability": "deprecated",
+        "lifecycle_status": "deprecated",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "shutdown_date": "2027-01-06",
+        "lifecycle_source": "https://developers.openai.com/api/docs/deprecations/",
+        "replacement_model": "gpt-realtime-2.1-mini",
+        "lifecycle_note": "Check audio protocol compatibility before switching."
+      }
+    },
+    {
+      "id": "gpt-6.2-cyber",
+      "name": "GPT-6.2 Cyber",
+      "display_name": "GPT-6.2 Cyber",
+      "category": "openai",
+      "family": "openai",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://developers.openai.com/api/docs/models/gpt-6.2-cyber",
+        "availability": "restricted",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "release_date": "2026-12-21",
+        "native_endpoints": "responses",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "max_input_tokens": "922000",
+        "access_requirement": "Requires Daybreak Red and separate model approval. Verify the access program and account before use.",
+        "pricing_source": "https://developers.openai.com/api/docs/models/gpt-6.2-cyber",
+        "pricing_note": "Standard tier USD per million tokens. Threshold uses input tokens only.",
+        "pricing_tiers": "[{\"max_input_tokens\":272000,\"input\":40,\"output\":200,\"cache_read\":2,\"cache_write_30m\":50,\"cache_write_12h\":100},{\"min_input_tokens\":272001,\"input\":80,\"output\":300,\"cache_read\":4,\"cache_write_30m\":100,\"cache_write_12h\":200}]"
+      },
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      },
+      "release_date": "2026-12-21"
     }
   ]
 }
