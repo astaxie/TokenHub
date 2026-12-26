@@ -8,6 +8,31 @@ import (
 	"gorm.io/gorm"
 )
 
+type providerProbeFailure struct {
+	count int
+	last  time.Time
+}
+
+// Only the scheduler writes provider-level active probes. Individual resource
+// checks and gateway traffic must not affect the scheduled failure streak.
+func (s *GormStore) ProviderProbeFailures(ctx context.Context, since time.Time) (map[string]providerProbeFailure, error) {
+	var samples []ProviderObservation
+	if err := s.db.WithContext(ctx).Select("provider_id, success, observed_at").
+		Where("source = ? AND resource_id = ? AND observed_at >= ?", "active_probe", "", since.UTC()).
+		Order("observed_at, id").Find(&samples).Error; err != nil {
+		return nil, err
+	}
+	failures := make(map[string]providerProbeFailure)
+	for _, sample := range samples {
+		if !sample.Success {
+			failures[sample.ProviderID] = providerProbeFailure{failures[sample.ProviderID].count + 1, sample.ObservedAt}
+		} else {
+			delete(failures, sample.ProviderID)
+		}
+	}
+	return failures, nil
+}
+
 // ProviderObservationSummary contains bounded monitoring output, never raw history.
 type ProviderObservationSummary struct {
 	ActiveProbe ProviderMonitoringSignal

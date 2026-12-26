@@ -104,6 +104,11 @@ func (s *IntegrationService) TestProviderResource(ctx context.Context, resourceI
 }
 
 func (s *IntegrationService) TestProvider(ctx context.Context, providerID string) (any, error) {
+	return s.testProvider(ctx, providerID, true)
+}
+
+// Scheduled probes defer negative health updates until the failure threshold.
+func (s *IntegrationService) testProvider(ctx context.Context, providerID string, markUnhealthy bool) (any, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -119,15 +124,21 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 		return nil, err
 	}
 	descriptor, described := s.registry.Describe(provider.Type)
+	failed := func(err error) (any, error) {
+		if markUnhealthy {
+			_, _ = s.store.SetProviderHealth(providerID, false)
+		}
+		return nil, err
+	}
 	if healthProber, supported := resolveProviderHealthProber(s.registry, provider.Type, adapter); supported {
 		result, probeErr := healthProber.ProbeProvider(ctx, effectiveProviderResourceConfig(provider, nil))
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		_, _ = s.store.SetProviderHealth(providerID, probeErr == nil)
 		if probeErr != nil {
-			return nil, probeErr
+			return failed(probeErr)
 		}
+		_, _ = s.store.SetProviderHealth(providerID, true)
 		return result, nil
 	}
 	if _, supported := adapter.(ProviderResourceProber); !supported || !described || !adapterSupports(descriptor, AdapterCapabilityProbe) {
@@ -159,15 +170,13 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			_, _ = s.store.SetProviderHealth(providerID, false)
-			return nil, firstResourceErr
+			return failed(firstResourceErr)
 		}
 		if err := validateProviderHeaderSupportWithRegistry(s.registry, effectiveProvider.Type, effectiveProvider.Headers); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			_, _ = s.store.SetProviderHealth(providerID, false)
-			return nil, err
+			return failed(err)
 		}
 		descriptor, _ := s.registry.Describe(effectiveProvider.Type)
 		_, probeErr := CustomProviderCatalogFromUpstreamWithDescriptor(ctx, s.client, ProviderCreateRequest{
@@ -178,8 +187,7 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 			return nil, err
 		}
 		if probeErr != nil {
-			_, _ = s.store.SetProviderHealth(providerID, false)
-			return nil, probeErr
+			return failed(probeErr)
 		}
 		return s.store.SetProviderHealth(providerID, true)
 	}

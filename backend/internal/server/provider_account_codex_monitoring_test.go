@@ -118,10 +118,10 @@ func TestProviderMonitoringSchedulerRunsProbeOutOfBand(t *testing.T) {
 	adapter := &pluginHealthProbeAdapter{}
 	server.adapterRegistry.Register("scheduled_health", adapter, AdapterCapabilityProbe)
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
-	if err := server.providerMonitoring.RunDue(context.Background(), now); err != nil {
+	if _, err := server.providerMonitoring.runDue(context.Background(), now, false); err != nil {
 		t.Fatalf("run provider monitoring: %v", err)
 	}
-	if err := server.providerMonitoring.RunDue(context.Background(), now); err != nil {
+	if _, err := server.providerMonitoring.runDue(context.Background(), now, false); err != nil {
 		t.Fatalf("repeat provider monitoring: %v", err)
 	}
 	if adapter.calls != 1 {
@@ -151,7 +151,7 @@ func TestProviderMonitoringSchedulerSkipsPersistenceAfterCancellation(t *testing
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	server.checkProviderMonitoring(ctx, provider)
+	server.checkProviderMonitoring(ctx, provider, 0)
 
 	updated, ok := store.GetProvider(provider.ID)
 	if !ok || updated.Healthy {
@@ -186,7 +186,7 @@ func TestProviderMonitoringSchedulerDoesNotPersistInFlightCancellation(t *testin
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		server.checkProviderMonitoring(ctx, provider)
+		server.checkProviderMonitoring(ctx, provider, 0)
 		close(done)
 	}()
 	select {
@@ -235,7 +235,7 @@ func TestProviderMonitoringSchedulerDoesNotRecoverResourceAfterCancellation(t *t
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		server.checkProviderMonitoring(ctx, provider)
+		server.checkProviderMonitoring(ctx, provider, 0)
 		close(done)
 	}()
 	select {
@@ -275,11 +275,11 @@ func TestProviderMonitoringSchedulerRecordsUpstreamTimeout(t *testing.T) {
 	})
 	server := New(store)
 	server.adapterRegistry.Register(provider.Type, timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
-	server.checkProviderMonitoring(context.Background(), provider)
+	server.checkProviderMonitoring(context.Background(), provider, 0)
 
 	updated, ok := store.GetProvider(provider.ID)
-	if !ok || updated.Healthy {
-		t.Fatalf("upstream timeout did not mark provider unhealthy: %+v", updated)
+	if !ok || !updated.Healthy {
+		t.Fatalf("a single upstream timeout removed the provider: %+v", updated)
 	}
 	observations := store.ListProviderObservations(time.Time{})
 	if len(observations) != 1 || observations[0].Success || observations[0].ErrorCode == "" {
