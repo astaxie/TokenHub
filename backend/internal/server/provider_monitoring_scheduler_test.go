@@ -17,9 +17,13 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 		store.AddModel(Model{Name: "solo", Modality: "chat", Status: StatusActive})
 		store.AddRoute(ModelRoute{ModelName: "solo", ProviderID: provider.ID, ProviderModel: "solo"})
 		server := New(store)
-		stable := &pluginHealthProbeAdapter{}
-		server.adapterRegistry.Register("stable", stable, AdapterCapabilityProbe)
-		server.adapterRegistry.Register("flaky", timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
+		server.adapterRegistry.Register("stable", &pluginHealthProbeAdapter{}, AdapterCapabilityProbe)
+		setProbe := func(adapter ProviderHealthProber) {
+			server.pluginRuntimeMu.Lock()
+			defer server.pluginRuntimeMu.Unlock()
+			server.adapterRegistry.Register("flaky", adapter, AdapterCapabilityProbe)
+		}
+		setProbe(timeoutHealthProbeAdapter{})
 		server.providerMonitoring.StartScheduler(5 * time.Minute)
 		defer func() { _ = server.Shutdown(context.Background()) }()
 
@@ -28,8 +32,14 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 			time.Sleep(after)
 			synctest.Wait()
 			observations := store.ListProviderObservations(time.Time{})
-			if len(observations) != probes+regular || stable.calls != regular {
-				t.Fatalf("got %d observations (%d stable), want %d failed-provider probes and %d stable", len(observations), stable.calls, probes, regular)
+			var attempts int
+			for _, observation := range observations {
+				if observation.ProviderID == provider.ID {
+					attempts++
+				}
+			}
+			if attempts != probes || len(observations)-attempts != regular {
+				t.Fatalf("got %d probes and %d stable, want %d and %d", attempts, len(observations)-attempts, probes, regular)
 			}
 			routes, err := store.SelectRouteCandidates("solo")
 			if healthy && (err != nil || len(routes) != 1) || !healthy && !errors.Is(err, ErrProviderMissing) {
@@ -47,10 +57,10 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 		check(time.Second, 2, 1, true)
 		check(2*time.Minute, 3, 1, false)
 		check(time.Minute+time.Second, 3, 2, false) // The regular tick must not probe early.
-		server.adapterRegistry.Register("flaky", &pluginHealthProbeAdapter{}, AdapterCapabilityProbe)
+		setProbe(&pluginHealthProbeAdapter{})
 		check(time.Minute, 4, 2, true)
 		check(2*time.Minute, 4, 2, true)
-		server.adapterRegistry.Register("flaky", timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
+		setProbe(timeoutHealthProbeAdapter{})
 		check(2*time.Minute, 5, 3, true)
 	})
 }
