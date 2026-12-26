@@ -62,7 +62,7 @@ func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time,
 			return time.Time{}, err
 		}
 		for _, failure := range failures {
-			due := failure.last.Add(providerMonitoringRetryInterval)
+			due := failure.Add(providerMonitoringRetryInterval)
 			if next.IsZero() || due.Before(next) {
 				next = due
 			}
@@ -165,12 +165,12 @@ func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool) (tim
 		if provider.Status != StatusActive {
 			continue
 		}
-		failure := failures[provider.ID]
-		if retryOnly && failure.count == 0 {
+		failure, failed := failures[provider.ID]
+		if retryOnly && !failed {
 			continue
 		}
-		if failure.count > 0 {
-			retries[i] = failure.last.Add(providerMonitoringRetryInterval)
+		if failed {
+			retries[i] = failure.Add(providerMonitoringRetryInterval)
 			if retryOnly && now.Before(retries[i]) {
 				continue
 			}
@@ -186,7 +186,7 @@ func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool) (tim
 			defer func() { <-semaphore }()
 			deadline := time.Now().Add(providerMonitoringProbeTimeout)
 			if !now.Before(retries[i]) {
-				retries[i] = s.checkProviderMonitoring(ctx, provider, failure.count)
+				retries[i] = s.checkProviderMonitoring(ctx, provider)
 			}
 			if !retryOnly && ctx.Err() == nil {
 				quotaCtx, cancel := context.WithDeadline(ctx, deadline)
@@ -205,7 +205,7 @@ func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool) (tim
 	return next, nil
 }
 
-func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider, failures int) time.Time {
+func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider) time.Time {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -220,9 +220,6 @@ func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider,
 		return time.Time{}
 	}
 	finishedAt := time.Now().UTC()
-	if probeErr != nil && failures+1 >= providerMonitoringFailureThreshold {
-		_, _ = s.store.SetProviderHealth(provider.ID, false)
-	}
 	_, errorCode := statusAndCode(probeErr)
 	s.store.RecordProviderObservation(ProviderObservation{
 		ProviderID:  provider.ID,
@@ -235,6 +232,9 @@ func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider,
 		ErrorCode:   errorCode,
 	})
 	if probeErr != nil {
+		if err := s.store.MarkProviderUnhealthyAfterProbeFailures(ctx, provider.ID); err != nil && ctx.Err() == nil {
+			log.Printf("[tokenhub] provider health update failed for %s: %v", provider.ID, err)
+		}
 		if probeCtx.Err() == nil {
 			log.Printf("[tokenhub] provider monitoring probe failed for %s: %s", provider.ID, errorCode)
 		}

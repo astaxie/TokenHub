@@ -106,7 +106,7 @@ func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) 
 		t.Fatal(err)
 	}
 	failures, err := store.ProviderProbeFailures(context.Background())
-	if err != nil || failures[provider.ID].count != 0 {
+	if err != nil || !failures[provider.ID].IsZero() {
 		t.Fatalf("manual success did not reset scheduled failures: %v, %v", failures, err)
 	}
 }

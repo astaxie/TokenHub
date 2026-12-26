@@ -622,6 +622,7 @@ func TestAdminProviderTestProbesDifyWithoutResources(t *testing.T) {
 		APIKey:  "app-key",
 		Status:  StatusActive,
 	})
+	store.RecordProviderObservation(ProviderObservation{ProviderID: added.ID, Source: "active_probe"})
 	app := New(store).Handler()
 
 	response := doJSON(t, app, http.MethodPost, "/api/admin/providers/"+added.ID+"/test", nil, "")
@@ -633,6 +634,9 @@ func TestAdminProviderTestProbesDifyWithoutResources(t *testing.T) {
 	}
 	if provider, ok := store.GetProvider(added.ID); !ok || !provider.Healthy {
 		t.Error("successful probe did not mark the provider healthy")
+	}
+	if failures, err := store.ProviderProbeFailures(context.Background()); err != nil || !failures[added.ID].IsZero() {
+		t.Fatalf("manual Dify test did not clear the retry: %v, %v", failures, err)
 	}
 }
 

@@ -80,8 +80,21 @@ func assertMonitoringAggregationParity(t *testing.T, store *GormStore) {
 	// The previous failure is 48 hours old. A gap alone must not reset it.
 	store.RecordProviderObservation(ProviderObservation{ProviderID: "stale", Source: "active_probe", ObservedAt: now})
 	failures, err := store.ProviderProbeFailures(context.Background())
-	if err != nil || failures["stale"].count != 2 || !failures["stale"].last.Equal(now) {
+	if err != nil || !failures["stale"].Equal(now) {
 		t.Fatalf("spaced failures = %v, err = %v", failures["stale"], err)
+	}
+	provider := store.AddProvider(Provider{ID: "stale", Name: "Delayed probe", Type: "test"})
+	// A manual success between scheduling and recording the third failure
+	// restarts the count even when the scheduler saw two earlier failures.
+	store.RecordProviderObservation(ProviderObservation{ProviderID: provider.ID, Source: "manual_probe", Success: true, ObservedAt: now.Add(time.Second)})
+	for i := 1; i <= 3; i++ {
+		store.RecordProviderObservation(ProviderObservation{ProviderID: provider.ID, Source: "active_probe", ObservedAt: now.Add(time.Duration(i+1) * time.Second)})
+		if err := store.MarkProviderUnhealthyAfterProbeFailures(context.Background(), provider.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := store.GetProvider(provider.ID); !ok || got.Healthy != (i < 3) {
+			t.Fatalf("health after %d failures since manual success = %t, found = %t", i, got.Healthy, ok)
+		}
 	}
 }
 

@@ -151,7 +151,7 @@ func TestProviderMonitoringSchedulerSkipsPersistenceAfterCancellation(t *testing
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	server.checkProviderMonitoring(ctx, provider, 0)
+	server.checkProviderMonitoring(ctx, provider)
 
 	updated, ok := store.GetProvider(provider.ID)
 	if !ok || updated.Healthy {
@@ -186,7 +186,7 @@ func TestProviderMonitoringSchedulerDoesNotPersistInFlightCancellation(t *testin
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		server.checkProviderMonitoring(ctx, provider, 0)
+		server.checkProviderMonitoring(ctx, provider)
 		close(done)
 	}()
 	select {
@@ -235,7 +235,7 @@ func TestProviderMonitoringSchedulerDoesNotRecoverResourceAfterCancellation(t *t
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		server.checkProviderMonitoring(ctx, provider, 0)
+		server.checkProviderMonitoring(ctx, provider)
 		close(done)
 	}()
 	select {
@@ -275,7 +275,7 @@ func TestProviderMonitoringSchedulerRecordsUpstreamTimeout(t *testing.T) {
 	})
 	server := New(store)
 	server.adapterRegistry.Register(provider.Type, timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
-	server.checkProviderMonitoring(context.Background(), provider, 0)
+	server.checkProviderMonitoring(context.Background(), provider)
 
 	updated, ok := store.GetProvider(provider.ID)
 	if !ok || !updated.Healthy {

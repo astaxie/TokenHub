@@ -530,6 +530,7 @@ func registerBuiltinPluginActions(server *Server, actions builtinActionRegistrar
 		if _, err := server.store.SetProviderHealth(provider.ID, true); err != nil {
 			return pluginmeta.ActionResult{}, err
 		}
+		server.store.RecordProviderObservation(ProviderObservation{ProviderID: provider.ID, Source: "manual_probe", Success: true})
 		return pluginmeta.ActionResult{Data: probe}, nil
 	}))
 	mustRegisterPluginAction(actions, pluginmeta.ActionDescriptor{
