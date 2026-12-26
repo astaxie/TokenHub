@@ -118,10 +118,10 @@ func TestProviderMonitoringSchedulerRunsProbeOutOfBand(t *testing.T) {
 	adapter := &pluginHealthProbeAdapter{}
 	server.adapterRegistry.Register("scheduled_health", adapter, AdapterCapabilityProbe)
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
-	if err := server.providerMonitoring.RunDue(context.Background(), now); err != nil {
+	if _, err := server.providerMonitoring.runDue(context.Background(), now, false); err != nil {
 		t.Fatalf("run provider monitoring: %v", err)
 	}
-	if err := server.providerMonitoring.RunDue(context.Background(), now); err != nil {
+	if _, err := server.providerMonitoring.runDue(context.Background(), now, false); err != nil {
 		t.Fatalf("repeat provider monitoring: %v", err)
 	}
 	if adapter.calls != 1 {
@@ -278,8 +278,8 @@ func TestProviderMonitoringSchedulerRecordsUpstreamTimeout(t *testing.T) {
 	server.checkProviderMonitoring(context.Background(), provider)
 
 	updated, ok := store.GetProvider(provider.ID)
-	if !ok || updated.Healthy {
-		t.Fatalf("upstream timeout did not mark provider unhealthy: %+v", updated)
+	if !ok || !updated.Healthy {
+		t.Fatalf("a single upstream timeout removed the provider: %+v", updated)
 	}
 	observations := store.ListProviderObservations(time.Time{})
 	if len(observations) != 1 || observations[0].Success || observations[0].ErrorCode == "" {

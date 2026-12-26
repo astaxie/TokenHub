@@ -104,6 +104,20 @@ func (s *IntegrationService) TestProviderResource(ctx context.Context, resourceI
 }
 
 func (s *IntegrationService) TestProvider(ctx context.Context, providerID string) (any, error) {
+	return s.testProvider(ctx, providerID, true)
+}
+
+func (s *IntegrationService) providerProbeSucceeded(providerID string, manual bool) (Provider, error) {
+	if manual {
+		// Break the streak before restoring health so an in-flight scheduled
+		// failure cannot disable the provider using the previous streak.
+		s.store.RecordProviderObservation(ProviderObservation{ProviderID: providerID, Source: "manual_probe", Success: true})
+	}
+	return s.store.SetProviderHealth(providerID, true)
+}
+
+// Scheduled probes defer negative health updates until the failure threshold.
+func (s *IntegrationService) testProvider(ctx context.Context, providerID string, manual bool) (any, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -119,15 +133,21 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 		return nil, err
 	}
 	descriptor, described := s.registry.Describe(provider.Type)
+	failed := func(err error) (any, error) {
+		if manual {
+			_, _ = s.store.SetProviderHealth(providerID, false)
+		}
+		return nil, err
+	}
 	if healthProber, supported := resolveProviderHealthProber(s.registry, provider.Type, adapter); supported {
 		result, probeErr := healthProber.ProbeProvider(ctx, effectiveProviderResourceConfig(provider, nil))
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		_, _ = s.store.SetProviderHealth(providerID, probeErr == nil)
 		if probeErr != nil {
-			return nil, probeErr
+			return failed(probeErr)
 		}
+		_, _ = s.providerProbeSucceeded(providerID, manual)
 		return result, nil
 	}
 	if _, supported := adapter.(ProviderResourceProber); !supported || !described || !adapterSupports(descriptor, AdapterCapabilityProbe) {
@@ -151,7 +171,7 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 					}
 					continue
 				}
-				_, _ = s.store.SetProviderHealth(providerID, true)
+				_, _ = s.providerProbeSucceeded(providerID, manual)
 				return result, nil
 			}
 		}
@@ -159,15 +179,13 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			_, _ = s.store.SetProviderHealth(providerID, false)
-			return nil, firstResourceErr
+			return failed(firstResourceErr)
 		}
 		if err := validateProviderHeaderSupportWithRegistry(s.registry, effectiveProvider.Type, effectiveProvider.Headers); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			_, _ = s.store.SetProviderHealth(providerID, false)
-			return nil, err
+			return failed(err)
 		}
 		descriptor, _ := s.registry.Describe(effectiveProvider.Type)
 		_, probeErr := CustomProviderCatalogFromUpstreamWithDescriptor(ctx, s.client, ProviderCreateRequest{
@@ -178,10 +196,9 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 			return nil, err
 		}
 		if probeErr != nil {
-			_, _ = s.store.SetProviderHealth(providerID, false)
-			return nil, probeErr
+			return failed(probeErr)
 		}
-		return s.store.SetProviderHealth(providerID, true)
+		return s.providerProbeSucceeded(providerID, manual)
 	}
 	result := ProviderProbeBatchResult{ProviderID: providerID}
 	var firstErr error
@@ -219,7 +236,7 @@ func (s *IntegrationService) TestProvider(ctx context.Context, providerID string
 		}
 		return nil, NewHTTPError(http.StatusConflict, "provider_resource_required", "Provider has no active account resource to test")
 	}
-	_, _ = s.store.SetProviderHealth(providerID, true)
+	_, _ = s.providerProbeSucceeded(providerID, manual)
 	return result, nil
 }
 

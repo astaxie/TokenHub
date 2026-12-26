@@ -1469,7 +1469,6 @@
   color: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
-
 .boolean-toggle button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
@@ -1489,14 +1488,11 @@
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
-
 .provider-onboarding-sync {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-
-
 .provider-onboarding-sync-status {
   color: var(--muted, #6b7280);
   font-size: 12px;

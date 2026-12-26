@@ -8,6 +8,37 @@ import (
 	"gorm.io/gorm"
 )
 
+// Resource checks and gateway traffic do not affect provider probe streaks.
+func (s *GormStore) providerProbes(ctx context.Context) *gorm.DB {
+	return s.db.WithContext(ctx).Model(&ProviderObservation{}).
+		Where("source IN ? AND resource_id = ?", []string{"active_probe", "manual_probe"}, "")
+}
+
+func (s *GormStore) ProviderProbeFailures(ctx context.Context) (map[string]time.Time, error) {
+	ranked := s.providerProbes(ctx).
+		Select("provider_id, success, observed_at, ROW_NUMBER() OVER (PARTITION BY provider_id ORDER BY observed_at DESC, id DESC) AS probe_rank")
+	var samples []ProviderObservation
+	if err := s.db.WithContext(ctx).Table("(?) AS probes", ranked).
+		Where("probe_rank = 1 AND success = ?", false).Find(&samples).Error; err != nil {
+		return nil, err
+	}
+	failures := make(map[string]time.Time, len(samples))
+	for _, sample := range samples {
+		failures[sample.ProviderID] = sample.ObservedAt
+	}
+	return failures, nil
+}
+
+// Check the streak in the update itself. A manual test may have succeeded
+// while the scheduled probe was in flight.
+func (s *GormStore) MarkProviderUnhealthyAfterProbeFailures(ctx context.Context, providerID string) error {
+	recent := s.providerProbes(ctx).Select("success").Where("provider_id = ?", providerID).
+		Order("observed_at DESC, id DESC").Limit(providerMonitoringFailureThreshold)
+	return s.db.WithContext(ctx).Model(&Provider{}).Where("id = ? AND healthy = ?", providerID, true).
+		Where("(SELECT COUNT(*) FROM (?) AS recent WHERE success = ?) = ?", recent, false, providerMonitoringFailureThreshold).
+		Update("healthy", false).Error
+}
+
 // ProviderObservationSummary contains bounded monitoring output, never raw history.
 type ProviderObservationSummary struct {
 	ActiveProbe ProviderMonitoringSignal
