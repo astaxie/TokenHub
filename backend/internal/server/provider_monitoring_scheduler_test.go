@@ -11,7 +11,7 @@ import (
 func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := NewMemoryStore()
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 		provider := store.AddProvider(Provider{Name: "Single route", Type: "flaky"})
 		store.AddProvider(Provider{Name: "Other", Type: "stable"})
 		store.AddModel(Model{Name: "solo", Modality: "chat", Status: StatusActive})
@@ -21,7 +21,7 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 		server.adapterRegistry.Register("stable", stable, AdapterCapabilityProbe)
 		server.adapterRegistry.Register("flaky", timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
 		server.providerMonitoring.StartScheduler(5 * time.Minute)
-		defer server.Shutdown(context.Background())
+		defer func() { _ = server.Shutdown(context.Background()) }()
 
 		check := func(after time.Duration, probes, regular int, healthy bool) {
 			t.Helper()
@@ -37,10 +37,16 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 			}
 		}
 		check(time.Second, 1, 1, true)
+		// A replacement scheduler must pick up the retry in the same revision.
+		if err := server.providerMonitoring.Shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		server.providerMonitoring.StartScheduler(5 * time.Minute)
+		synctest.Wait()
 		check(119*time.Second, 1, 1, true) // The retry interval starts when the timeout finishes.
 		check(time.Second, 2, 1, true)
 		check(2*time.Minute, 3, 1, false)
-		check(time.Minute, 3, 2, false) // The regular tick must not probe early.
+		check(time.Minute+time.Second, 3, 2, false) // The regular tick must not probe early.
 		server.adapterRegistry.Register("flaky", &pluginHealthProbeAdapter{}, AdapterCapabilityProbe)
 		check(time.Minute, 4, 2, true)
 		check(2*time.Minute, 4, 2, true)
@@ -51,7 +57,7 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 
 func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) {
 	store := NewMemoryStore()
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	provider := store.AddProvider(Provider{Name: "Shared", Type: "timeout_health"})
 	now := time.Now().UTC()
 	for _, sample := range []ProviderObservation{
@@ -65,7 +71,7 @@ func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) 
 		store.RecordProviderObservation(sample)
 	}
 	server := New(store)
-	defer server.Shutdown(context.Background())
+	defer func() { _ = server.Shutdown(context.Background()) }()
 	server.adapterRegistry.Register(provider.Type, timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
 	for range 2 {
 		next, err := server.providerMonitoring.runDue(context.Background(), now, true)
@@ -74,7 +80,7 @@ func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) 
 		}
 	}
 	if got := len(store.ListProviderObservations(time.Time{})); got != 6 {
-		t.Fatalf("overlapping retry rounds recorded %d observations, want 6", got)
+		t.Fatalf("repeated retry rounds recorded %d observations, want 6", got)
 	}
 	if updated, _ := store.GetProvider(provider.ID); !updated.Healthy {
 		t.Fatal("resource or gateway failures counted against provider health")
@@ -84,6 +90,14 @@ func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) 
 	}
 	if updated, _ := store.GetProvider(provider.ID); updated.Healthy {
 		t.Fatal("manual probe should still apply the result immediately")
+	}
+	server.adapterRegistry.Register(provider.Type, &pluginHealthProbeAdapter{}, AdapterCapabilityProbe)
+	if _, err := server.integrations.TestProvider(context.Background(), provider.ID); err != nil {
+		t.Fatal(err)
+	}
+	failures, err := store.ProviderProbeFailures(context.Background())
+	if err != nil || failures[provider.ID].count != 0 {
+		t.Fatalf("manual success did not reset scheduled failures: %v, %v", failures, err)
 	}
 }
 

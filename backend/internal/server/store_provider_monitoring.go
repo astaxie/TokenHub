@@ -15,11 +15,16 @@ type providerProbeFailure struct {
 
 // Only the scheduler writes provider-level active probes. Individual resource
 // checks and gateway traffic must not affect the scheduled failure streak.
-func (s *GormStore) ProviderProbeFailures(ctx context.Context, since time.Time) (map[string]providerProbeFailure, error) {
+func (s *GormStore) ProviderProbeFailures(ctx context.Context) (map[string]providerProbeFailure, error) {
+	// Only the preceding two outcomes matter, even when a slow round or a
+	// change of scheduler replica leaves a long gap between probes.
+	ranked := s.db.WithContext(ctx).Model(&ProviderObservation{}).
+		Select("provider_id, success, observed_at, ROW_NUMBER() OVER (PARTITION BY provider_id ORDER BY observed_at DESC, id DESC) AS probe_rank").
+		Where("source IN ? AND resource_id = ?", []string{"active_probe", "manual_probe"}, "")
 	var samples []ProviderObservation
-	if err := s.db.WithContext(ctx).Select("provider_id, success, observed_at").
-		Where("source = ? AND resource_id = ? AND observed_at >= ?", "active_probe", "", since.UTC()).
-		Order("observed_at, id").Find(&samples).Error; err != nil {
+	if err := s.db.WithContext(ctx).Table("(?) AS probes", ranked).
+		Where("probe_rank < ?", providerMonitoringFailureThreshold).
+		Order("probe_rank DESC").Find(&samples).Error; err != nil {
 		return nil, err
 	}
 	failures := make(map[string]providerProbeFailure)

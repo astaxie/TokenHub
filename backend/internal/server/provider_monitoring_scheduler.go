@@ -39,7 +39,9 @@ func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time,
 	// A retry and a regular round may be due on different replicas. Serialize
 	// both before reading the last probe so only one can count a failure.
 	var next time.Time
+	ran := false
 	run := func(ctx context.Context) error {
+		ran = true
 		return s.store.RunClusterOperation(ctx, providerMonitoringTaskName, func(ctx context.Context) error {
 			var err error
 			next, err = s.run(ctx, retryOnly)
@@ -52,6 +54,20 @@ func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time,
 	}
 	revision := now.UTC().Truncate(providerMonitoringSchedulerInterval).Unix()
 	err := s.store.RunClusterTask(ctx, providerMonitoringTaskName, revision, run)
+	if err == nil && !ran {
+		// Another replica completed the regular round. Keep a local wake-up
+		// in case that replica stops before the next retry.
+		failures, err := s.store.ProviderProbeFailures(ctx)
+		if err != nil {
+			return time.Time{}, err
+		}
+		for _, failure := range failures {
+			due := failure.last.Add(providerMonitoringRetryInterval)
+			if next.IsZero() || due.Before(next) {
+				next = due
+			}
+		}
+	}
 	return next, err
 }
 
@@ -80,7 +96,9 @@ func (s *providerMonitoringScheduler) StartScheduler(interval time.Duration) {
 			next, err := s.runDue(ctx, now, retryOnly)
 			if err != nil && ctx.Err() == nil {
 				log.Printf("[tokenhub] provider monitoring scheduler failed: %v", err)
+				next = time.Now().Add(providerMonitoringRetryInterval)
 			}
+			retry = nil
 			if !next.IsZero() {
 				retry = time.After(time.Until(next))
 			}
@@ -90,7 +108,7 @@ func (s *providerMonitoringScheduler) StartScheduler(interval time.Duration) {
 			case now = <-ticker.C:
 				retryOnly = false
 			case now = <-retry:
-				retry, retryOnly = nil, true
+				retryOnly = true
 			}
 		}
 	}()
@@ -135,8 +153,7 @@ func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool) (tim
 		return time.Time{}, nil
 	}
 	now := time.Now()
-	// Bound the history read even if the scheduler was offline for a long time.
-	failures, err := s.store.ProviderProbeFailures(ctx, now.Add(-providerMonitoringFailureThreshold*providerMonitoringSchedulerInterval))
+	failures, err := s.store.ProviderProbeFailures(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}

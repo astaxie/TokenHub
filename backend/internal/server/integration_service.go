@@ -104,7 +104,14 @@ func (s *IntegrationService) TestProviderResource(ctx context.Context, resourceI
 }
 
 func (s *IntegrationService) TestProvider(ctx context.Context, providerID string) (any, error) {
-	return s.testProvider(ctx, providerID, true)
+	result, err := s.testProvider(ctx, providerID, true)
+	if err == nil {
+		// A successful manual test also breaks a scheduled failure streak.
+		s.store.RecordProviderObservation(ProviderObservation{
+			ProviderID: providerID, Source: "manual_probe", Success: true,
+		})
+	}
+	return result, err
 }
 
 // Scheduled probes defer negative health updates until the failure threshold.

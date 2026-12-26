@@ -77,6 +77,12 @@ func assertMonitoringAggregationParity(t *testing.T, store *GormStore) {
 	if got["median"].Gateway.LatencyMS != 20 {
 		t.Fatalf("lower median changed: %+v", got["median"].Gateway)
 	}
+	// The previous failure is 48 hours old. A gap alone must not reset it.
+	store.RecordProviderObservation(ProviderObservation{ProviderID: "stale", Source: "active_probe", ObservedAt: now})
+	failures, err := store.ProviderProbeFailures(context.Background())
+	if err != nil || failures["stale"].count != 2 || !failures["stale"].last.Equal(now) {
+		t.Fatalf("spaced failures = %v, err = %v", failures["stale"], err)
+	}
 }
 
 func TestProviderMonitoringAggregationParity(t *testing.T) {
