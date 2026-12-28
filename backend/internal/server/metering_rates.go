@@ -15,15 +15,16 @@ type meteringPeriod struct {
 }
 
 type meteringRateCard struct {
-	Revision      int64            `json:"revision"`
-	ID            string           `json:"id"`
-	Kind          string           `json:"kind"`
-	Target        string           `json:"target"`
-	Currency      string           `json:"currency"`
-	Source        string           `json:"source"`
-	EffectiveFrom time.Time        `json:"effective_from"`
-	Rates         metering.Rates   `json:"rates"`
-	Periods       []meteringPeriod `json:"periods,omitempty"`
+	Revision      int64              `json:"revision"`
+	ID            string             `json:"id"`
+	Kind          string             `json:"kind"`
+	Target        string             `json:"target"`
+	Currency      string             `json:"currency"`
+	Source        string             `json:"source"`
+	EffectiveFrom time.Time          `json:"effective_from"`
+	Rates         metering.Rates     `json:"rates"`
+	ContextTiers  *contextTierConfig `json:"context_tiers,omitempty"`
+	Periods       []meteringPeriod   `json:"periods,omitempty"`
 }
 
 type meteringPriceSnapshot struct {
@@ -41,6 +42,8 @@ type meteringPriceSnapshot struct {
 	At                  time.Time              `json:"at"`
 	Period              string                 `json:"period,omitempty"`
 	Rates               metering.Rates         `json:"rates"`
+	ContextTiers        *contextTierConfig     `json:"context_tiers,omitempty"`
+	ContextTier         string                 `json:"context_tier,omitempty"`
 }
 
 func (card meteringRateCard) validate() error {
@@ -59,6 +62,11 @@ func (card meteringRateCard) validate() error {
 	if err := card.Rates.Validate(card.Kind == "tenant"); err != nil {
 		return err
 	}
+	if card.ContextTiers != nil {
+		if err := validateContextTierConfig(card.ContextTiers); err != nil {
+			return err
+		}
+	}
 	periods := make([]ModelPricingPeriod, len(card.Periods))
 	for i, p := range card.Periods {
 		periods[i] = p.ModelPricingPeriod
@@ -75,7 +83,7 @@ func (card meteringRateCard) validate() error {
 }
 
 func (card meteringRateCard) at(at time.Time) meteringPriceSnapshot {
-	snapshot := meteringPriceSnapshot{Version: card.ID, Currency: card.Currency, Source: card.Source, At: at, Rates: card.Rates}
+	snapshot := meteringPriceSnapshot{Version: card.ID, Currency: card.Currency, Source: card.Source, At: at, Rates: card.Rates, ContextTiers: card.ContextTiers}
 	for _, period := range card.Periods {
 		if !pricingPeriodMatches(period.ModelPricingPeriod, at) {
 			continue

@@ -117,6 +117,7 @@ func (s *GormStore) providerCostUSDAt(route RouteSelection, usage Usage, request
 	}
 	usage = clampBillableInputTokens(usage)
 	providerModel = modelPriceAt(providerModelCostModel(providerModel), requestStartedAt).providerModelCost(providerModel)
+	providerModel, _ = applyProviderContextTiers(providerModel, usage)
 	if providerModel.Modality == "embedding" {
 		return float64(usage.TotalTokens) * providerModel.InputPriceUSDPer1M / 1_000_000
 	}

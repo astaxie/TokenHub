@@ -69,6 +69,8 @@ test("a reference template pre-fills the external model contract", () => {
     text_price_usd: "",
     text_price_quantum: "",
     text_price_metric: "codepoint",
+    context_tier_pricing_enabled: "false",
+    context_tier_prices_usd: "",
     retrieval_pricing_confirmed: "false",
     pricing_periods: "",
     capabilities: "chat, tools",

@@ -1,0 +1,208 @@
+package server
+
+import (
+	"math"
+	"strconv"
+	"testing"
+	"time"
+)
+
+const testContextTierPrices = `{"tiers":[
+	{"name":"standard","up_to_tokens":32000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1.25","cache_write_5m":"1.5","cache_write_1h":"2","output":"4"}},
+	{"name":"long","up_to_tokens":128000,"rates":{"input":"2","cache_read":"0.2","cache_write":"2.5","cache_write_5m":"3","cache_write_1h":"4","output":"8"}},
+	{"name":"ultra","up_to_tokens":0,"rates":{"input":"4","cache_read":"0.4","cache_write":"5","cache_write_5m":"6","cache_write_1h":"8","output":"16"}}
+]}`
+
+func testTieredModel() Model {
+	return Model{
+		Name:                   "tiered-chat",
+		Modality:               "chat",
+		InputPriceUSDPer1M:     1,
+		CacheReadPriceUSDPer1M: 0.1,
+		OutputPriceUSDPer1M:    4,
+		Metadata: map[string]string{
+			contextTierEnabledKey: "true",
+			contextTierPricesKey:  testContextTierPrices,
+		},
+	}
+}
+
+func TestPriceUsageAppliesContextTiers(t *testing.T) {
+	model := testTieredModel()
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		prompt   int64
+		output   int64
+		wantTier string
+		wantCost float64
+	}{
+		{"standard boundary", 32000, 1000, "standard", (32000*1 + 1000*4) / 1_000_000},
+		{"long lower edge", 32001, 1000, "long", (32001*2 + 1000*8) / 1_000_000},
+		{"long upper edge", 128000, 1000, "long", (128000*2 + 1000*8) / 1_000_000},
+		{"ultra", 200000, 1000, "ultra", (200000*4 + 1000*16) / 1_000_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			usage := priceUsageAt(model, Usage{PromptTokens: tc.prompt, CompletionTokens: tc.output}, at)
+			if usage.PricingTier != tc.wantTier {
+				t.Fatalf("tier = %q, want %q", usage.PricingTier, tc.wantTier)
+			}
+			if math.Abs(usage.CostUSD-tc.wantCost) > 1e-12 {
+				t.Fatalf("cost = %.12f, want %.12f", usage.CostUSD, tc.wantCost)
+			}
+		})
+	}
+}
+
+func TestPriceUsageContextTierIsIdempotent(t *testing.T) {
+	model := testTieredModel()
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	once := priceUsageAt(model, Usage{PromptTokens: 200000, CompletionTokens: 1000}, at)
+	twice := priceUsageAt(model, once, at)
+	if once.CostUSD != twice.CostUSD || once.PricingTier != twice.PricingTier || once.InputCostUSD != twice.InputCostUSD {
+		t.Fatalf("repeated pricing changed charge: once=%+v twice=%+v", once, twice)
+	}
+	baseline := Model{Name: "plain", Modality: "chat", InputPriceUSDPer1M: 1, OutputPriceUSDPer1M: 4}
+	legacy := priceUsageAt(baseline, Usage{PromptTokens: 200000, CompletionTokens: 1000}, at)
+	if legacy.PricingTier != "" {
+		t.Fatalf("untiered model reported a tier: %q", legacy.PricingTier)
+	}
+}
+
+func TestPriceUsageContextTierComposesWithPricingPeriods(t *testing.T) {
+	model := testTieredModel()
+	peakInput, peakOutput := 10.0, 20.0
+	model.PricingPeriods = []ModelPricingPeriod{{
+		Name:                "peak",
+		Timezone:            "UTC",
+		StartTime:           "01:00",
+		EndTime:             "04:00",
+		InputPriceUSDPer1M:  &peakInput,
+		OutputPriceUSDPer1M: &peakOutput,
+	}}
+	at := time.Date(2026, 12, 28, 2, 30, 0, 0, time.UTC)
+	usage := priceUsageAt(model, Usage{PromptTokens: 200000, CompletionTokens: 1000}, at)
+	if usage.PricingTier != "ultra" {
+		t.Fatalf("tier = %q, want ultra", usage.PricingTier)
+	}
+	// The tier overrides the period prices, not the other way around.
+	want := (200000*4 + 1000*16) / 1_000_000
+	if math.Abs(usage.CostUSD-want) > 1e-12 {
+		t.Fatalf("cost = %.12f, want %.12f", usage.CostUSD, want)
+	}
+}
+
+func TestPriceUsageContextTierFailsClosedOnMissingPromptTokens(t *testing.T) {
+	model := testTieredModel()
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	usage := priceUsageAt(model, Usage{
+		PromptTokens:         0,
+		CompletionTokens:     1000,
+		EstimatedInputTokens: 50000,
+	}, at)
+	if usage.PricingTier != "ultra" {
+		t.Fatalf("missing prompt tokens should fall back to highest tier, got %q", usage.PricingTier)
+	}
+	want := 1000 * 16 / 1_000_000
+	if math.Abs(usage.CostUSD-want) > 1e-12 {
+		t.Fatalf("cost = %.12f, want %.12f", usage.CostUSD, want)
+	}
+	unverified := contextTierUsageUnverified(Usage{PromptTokens: 1000, MeteringInvalid: true}, 1000)
+	if !unverified {
+		t.Fatalf("MeteringInvalid usage must be treated as unverified")
+	}
+}
+
+func TestShadowPriceMatchesTieredLiveCharge(t *testing.T) {
+	model := testTieredModel()
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	admission := legacyMeteringPrice(model, at, false)
+	if admission.ContextTiers == nil {
+		t.Fatalf("admission snapshot did not freeze context tiers")
+	}
+	for _, usage := range []Usage{
+		{PromptTokens: 16000, CompletionTokens: 500},
+		{PromptTokens: 64000, CompletionTokens: 500},
+		{PromptTokens: 240000, CompletionTokens: 500},
+		{PromptTokens: 0, CompletionTokens: 500, EstimatedInputTokens: 50000},
+	} {
+		live := priceUsageAt(model, usage, at)
+		shadow := shadowPrice(&admission, usage, live.CostUSD)
+		if shadow.Status != "estimated" || shadow.Charge == nil {
+			t.Fatalf("shadow price not estimated for %+v: %+v", usage, shadow)
+		}
+		if shadow.Tier != live.PricingTier {
+			t.Fatalf("tier mismatch for %+v: shadow=%q live=%q", usage, shadow.Tier, live.PricingTier)
+		}
+		liveDecimal := strconv.FormatFloat(live.CostUSD, 'f', 12, 64)
+		if !equalStatementMoney(shadow.Charge.Amount, liveDecimal) {
+			t.Fatalf("amount mismatch for %+v: shadow=%s live=%s", usage, shadow.Charge.Amount, liveDecimal)
+		}
+	}
+}
+
+func TestValidateContextTierPricingMetadata(t *testing.T) {
+	if err := validateContextTierPricingMetadata(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateContextTierPricingMetadata(testTieredModel().Metadata); err != nil {
+		t.Fatal(err)
+	}
+	invalid := map[string]string{
+		contextTierEnabledKey: "true",
+		contextTierPricesKey:  `{"tiers":[{"up_to_tokens":0,"rates":{"input":"1"}}]}`,
+	}
+	if err := validateContextTierPricingMetadata(invalid); err == nil {
+		t.Fatal("incomplete tier rates accepted")
+	}
+	invalid[contextTierPricesKey] = testContextTierPrices
+	invalid[modelPricingModeKey] = "provider"
+	if err := validateContextTierPricingMetadata(invalid); err == nil {
+		t.Fatal("provider pricing mode combined with context tiers accepted")
+	}
+}
+
+func TestApplyProviderContextTiersPrefersSupplierCatalog(t *testing.T) {
+	provider := ProviderModel{
+		Modality:            "chat",
+		InputPriceUSDPer1M:  0.1,
+		OutputPriceUSDPer1M: 0.5,
+		Metadata: map[string]string{
+			supplierReferencePricesKey: `{"input":0.1,"output":0.5,"cache_read":0.01,"cache_write":0.125}`,
+			supplierPricingTiersKey:    `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5,"cache_read":0.05,"cache_write":0.625,"cache_write_1h":1}]`,
+			contextTierEnabledKey:      "true",
+			contextTierPricesKey:       testContextTierPrices,
+		},
+	}
+	short, shortTier := applyProviderContextTiers(provider, Usage{PromptTokens: 10000})
+	if shortTier != "standard" || short.InputPriceUSDPer1M != 0.1 || short.OutputPriceUSDPer1M != 0.5 {
+		t.Fatalf("unexpected short supplier tier: %q %+v", shortTier, short)
+	}
+	long, longTier := applyProviderContextTiers(provider, Usage{PromptTokens: 150000})
+	if longTier != "tier_1" || long.InputPriceUSDPer1M != 0.5 || long.OutputPriceUSDPer1M != 2.5 {
+		t.Fatalf("supplier long-context tier did not take precedence: %q %+v", longTier, long)
+	}
+	unverified, fallbackTier := applyProviderContextTiers(provider, Usage{PromptTokens: 0, CompletionTokens: 100, EstimatedInputTokens: 50000})
+	if fallbackTier != "tier_1" || unverified.InputPriceUSDPer1M != 0.5 {
+		t.Fatalf("unverified usage must fail closed on supplier highest tier: %q %+v", fallbackTier, unverified)
+	}
+	delete(provider.Metadata, supplierPricingTiersKey)
+	delete(provider.Metadata, supplierReferencePricesKey)
+	local, localTier := applyProviderContextTiers(provider, Usage{PromptTokens: 200000})
+	if localTier != "ultra" || local.InputPriceUSDPer1M != 4 {
+		t.Fatalf("expected TokenHub local provider tier fallback: %q %+v", localTier, local)
+	}
+}
+
+func TestUsageFromMapCapturesSupplierTierFeedback(t *testing.T) {
+	usage := usageFromMap(map[string]any{
+		"usage": map[string]any{
+			"prompt_tokens": 600000,
+			"output_tokens": 200,
+			"service_tier":  "priority",
+		},
+	})
+	if usage.SupplierTier != "priority" || usage.PromptTokens != 600000 {
+		t.Fatalf("supplier tier feedback not captured: %+v", usage)
+	}
+}

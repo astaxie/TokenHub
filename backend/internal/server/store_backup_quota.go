@@ -565,7 +565,7 @@ func priceUsageAt(model Model, usage Usage, requestStartedAt time.Time) Usage {
 		return restoreIndependentCacheEvidence(usage, cacheEvidence, hasCacheEvidence)
 	}
 	if usage.CostUSD == 0 {
-		model = modelPriceAt(model, requestStartedAt)
+		model, usage.PricingTier = resolvePricedModel(model, usage, requestStartedAt)
 		if model.Modality == "embedding" && model.EmbeddingPriceUSDPer1M > 0 {
 			usage.InputCostUSD = float64(usage.TotalTokens) * model.EmbeddingPriceUSDPer1M / 1_000_000
 			usage.CostUSD = usage.InputCostUSD

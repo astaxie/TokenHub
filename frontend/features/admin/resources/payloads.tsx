@@ -344,6 +344,32 @@ export function modelPayload(values: Record<string, string>, existingMetadata?: 
     delete pricingMetadata.reasoning_effort_default;
   }
   applyTextPriceFields(pricingMetadata, values.modality, values);
+  const contextTiersActive = (values.modality === undefined || values.modality === "chat")
+    && pricingMetadata.pricing_mode !== "provider";
+  if (contextTiersActive && values.context_tier_pricing_enabled !== undefined) {
+    const enabled = values.context_tier_pricing_enabled === "true";
+    pricingMetadata.context_tier_pricing_enabled = enabled ? "true" : "false";
+    const raw = (values.context_tier_prices_usd ?? "").trim();
+    if (enabled) {
+      if (!raw) throw new Error(tx("开启上下文阶梯计费后必须填写上下文档位单价"));
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Array.isArray((parsed as { tiers?: unknown }).tiers)) {
+          throw new Error("invalid context tiers");
+        }
+      } catch {
+        throw new Error(tx("上下文档位单价必须是包含 tiers 数组的 JSON 对象"));
+      }
+      pricingMetadata.context_tier_prices_usd = raw;
+    } else if (raw) {
+      pricingMetadata.context_tier_prices_usd = raw;
+    } else {
+      delete pricingMetadata.context_tier_prices_usd;
+    }
+  } else if (!contextTiersActive) {
+    delete pricingMetadata.context_tier_pricing_enabled;
+    delete pricingMetadata.context_tier_prices_usd;
+  }
   payload.metadata = pricingMetadata;
   const routes = initialModelRoutes(values.initial_provider_models);
   if (routes.length > 0) payload.routes = routes;

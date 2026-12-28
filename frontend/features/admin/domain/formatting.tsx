@@ -448,6 +448,8 @@ export function modelToForm(item: Model) {
     text_price_usd: item.metadata?.text_price_usd ?? "",
     text_price_quantum: item.metadata?.text_price_quantum ?? "",
     text_price_metric: item.metadata?.text_price_metric || "codepoint",
+    context_tier_pricing_enabled: item.metadata?.context_tier_pricing_enabled ?? "false",
+    context_tier_prices_usd: item.metadata?.context_tier_prices_usd ?? "",
     ...stringifyForm(item),
     pricing_mode: item.metadata?.pricing_mode || "custom",
     pricing_provider_model_id: item.metadata?.pricing_provider_model_id || "",

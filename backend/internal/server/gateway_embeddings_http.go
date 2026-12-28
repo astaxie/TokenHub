@@ -26,7 +26,7 @@ func (s *Server) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 	}
 	clientRequest := req
 	admittedAt := time.Now().UTC()
-	call, err := s.admitRoutedCall(w, r, project, key, req.Model, false, requestTokenReservation(req))
+	call, err := s.admitRoutedCall(w, r, project, key, req.Model, false, requestTokenReservation(req), estimateRequestInputTokens(req))
 	if err != nil {
 		requestID := s.finishRejectedCall(r, admittedAt, project, key, req.Model, false, err, guardrailAuditSummary{Model: req.Model})
 		w.Header().Set("x-request-id", requestID)

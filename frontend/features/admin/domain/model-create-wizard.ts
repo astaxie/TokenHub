@@ -74,6 +74,8 @@ export function externalModelTemplateValues(model: ReferenceModelTemplate): Reco
     text_price_usd: model.metadata?.text_price_usd ?? "",
     text_price_quantum: model.metadata?.text_price_quantum ?? "",
     text_price_metric: model.metadata?.text_price_metric || "codepoint",
+    context_tier_pricing_enabled: model.metadata?.context_tier_pricing_enabled ?? "false",
+    context_tier_prices_usd: model.metadata?.context_tier_prices_usd ?? "",
     retrieval_pricing_confirmed: model.metadata?.retrieval_pricing_confirmed ?? "false",
     pricing_periods: model.pricing_periods?.length ? JSON.stringify(model.pricing_periods, null, 2) : "",
     capabilities: (model.capabilities ?? []).join(", "),

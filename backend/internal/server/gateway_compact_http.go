@@ -28,7 +28,7 @@ func (s *Server) handleResponsesCompact(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	admittedAt := time.Now().UTC()
-	call, err := s.admitRoutedCall(w, r, project, key, model, false, requestTokenReservation(request))
+	call, err := s.admitRoutedCall(w, r, project, key, model, false, requestTokenReservation(request), estimateRequestInputTokens(request))
 	if err != nil {
 		requestID := s.finishRejectedCall(r, admittedAt, project, key, model, false, err, guardrailAuditSummary{Model: model})
 		w.Header().Set("x-request-id", requestID)

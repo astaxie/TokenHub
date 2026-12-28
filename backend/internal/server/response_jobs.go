@@ -802,7 +802,7 @@ func (s *Server) finalizeResponseJob(job ResponseJob, owner string, call CallCon
 	completion := GatewayCallCompletion{
 		Call:         call,
 		Route:        route,
-		Usage:        priceUsageAt(call.Model, usage, call.StartedAt),
+		Usage:        priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt),
 		Attempts:     safeAttempts,
 		StatusCode:   statusCode,
 		ErrorCode:    errorCode,

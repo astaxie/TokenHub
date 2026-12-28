@@ -764,7 +764,7 @@ func (s *GormStore) FinalizeResponseJob(call CallContext, id string, owner strin
 	}
 	elapsed := call.elapsed()
 	_ = s.stopRequestConcurrencyHeartbeats(call.RequestID)
-	usage = priceUsageAt(call.Model, usage, call.StartedAt)
+	usage = priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt)
 	usage.ProviderCostUSD = s.providerCostUSDAt(route, usage, call.StartedAt)
 
 	var job ResponseJob

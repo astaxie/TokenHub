@@ -431,7 +431,7 @@ type imageStartRejectStore struct {
 	*GormStore
 }
 
-func (s imageStartRejectStore) StartCall(context.Context, Project, APIKey, string, int64) (CallContext, error) {
+func (s imageStartRejectStore) StartCall(context.Context, Project, APIKey, string, int64, ...int64) (CallContext, error) {
 	return CallContext{}, ErrModelNotAllowed
 }
 

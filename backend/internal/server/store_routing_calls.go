@@ -86,6 +86,9 @@ func (s *GormStore) UpdateModel(name string, patch Model) (Model, error) {
 	if err := validateAudioPriceMetadata(patch.Metadata); err != nil {
 		return Model{}, err
 	}
+	if err := validateContextTierPricingMetadata(modelPricingMetadata(nil, patch)); err != nil {
+		return Model{}, err
+	}
 	if err := validateRetrievalPriceMetadata(patch.Metadata); err != nil {
 		return Model{}, err
 	}
@@ -395,7 +398,7 @@ func (s *GormStore) MarkProviderResourceUsed(resourceID string) {
 	}
 }
 
-func (s *GormStore) StartCall(ctx context.Context, project Project, key APIKey, modelName string, tokenReservation int64) (CallContext, error) {
+func (s *GormStore) StartCall(ctx context.Context, project Project, key APIKey, modelName string, tokenReservation int64, estimatedInputTokens ...int64) (CallContext, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -403,7 +406,7 @@ func (s *GormStore) StartCall(ctx context.Context, project Project, key APIKey, 
 	var admission callAdmissionResult
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
-		admission, err = s.admitCallTransaction(ctx, tx, key, modelName, tokenReservation, NewID("req"))
+		admission, err = s.admitCallTransaction(ctx, tx, key, modelName, tokenReservation, NewID("req"), estimatedInputTokens...)
 		return err
 	})
 	if err != nil {
@@ -552,7 +555,7 @@ func (s *GormStore) FinishCall(call CallContext, route RouteSelection, usage Usa
 	elapsed := call.elapsed()
 	_ = s.stopRequestConcurrencyHeartbeats(call.RequestID)
 	// priceUsage is pure, so it runs before the transaction and its result is final here.
-	usage = priceUsageAt(call.Model, usage, call.StartedAt)
+	usage = priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt)
 	usage.ProviderCostUSD = s.providerCostUSDAt(route, usage, call.StartedAt)
 	// Registered before persistence starts so reporting runs after the transaction
 	// and its fallback cleanup. Deferring also means the request is still counted
@@ -1260,7 +1263,7 @@ func (s *GormStore) UpdateImageJob(job ImageJob, revisedPrompt string) error {
 func (s *GormStore) CompleteImageJob(call CallContext, job ImageJob, revisedPrompt string, asset ImageAsset, route RouteSelection, usage Usage, clientIP string, userAgent string) error {
 	elapsed := call.elapsed()
 	_ = s.stopRequestConcurrencyHeartbeats(call.RequestID)
-	usage = priceUsageAt(call.Model, usage, call.StartedAt)
+	usage = priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt)
 	usage.ProviderCostUSD = s.providerCostUSDAt(route, usage, call.StartedAt)
 
 	now := time.Now().UTC()

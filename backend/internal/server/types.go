@@ -455,6 +455,13 @@ type Usage struct {
 	RetrievalEvidence    *RetrievalUsageEvidence `json:"retrieval_evidence,omitempty"`
 	MeteringRaw          *metering.Units         `json:"-"`
 	MeteringInvalid      bool                    `json:"-"`
+	// PricingTier records the context tier applied to this usage, if any.
+	PricingTier string `json:"pricing_tier,omitempty"`
+	// EstimatedInputTokens is the admission-side heuristic input lower bound.
+	// It is internal evidence used only to detect missing upstream prompt_tokens.
+	EstimatedInputTokens int64 `json:"-"`
+	// SupplierTier is an optional tier/service-tier label reported by the upstream.
+	SupplierTier string `json:"-"`
 
 	PromptTokens             int64       `json:"prompt_tokens"`
 	CachedInputTokens        int64       `json:"cached_input_tokens,omitempty"`
@@ -1349,6 +1356,9 @@ type CallContext struct {
 	TokenLimitBucket  string
 	MinuteRequestHeld bool
 	ReservedTokens    int64
+	// EstimatedInputTokens is the admission-side heuristic input lower bound
+	// carried into settlement to detect missing upstream prompt_tokens.
+	EstimatedInputTokens int64
 	// UserQuotaID identifies the durable aggregate bucket when a user-scoped
 	// quota policy applies. It is intentionally internal and never exposed to
 	// gateway clients.

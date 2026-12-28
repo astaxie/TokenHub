@@ -59,6 +59,9 @@ func createModelRecord(db *gorm.DB, model Model, options ...ModelCreateOptions) 
 	if err := validateAudioPriceMetadata(model.Metadata); err != nil {
 		return Model{}, err
 	}
+	if err := validateContextTierPricingMetadata(model.Metadata); err != nil {
+		return Model{}, err
+	}
 	if err := validateRetrievalPriceMetadata(model.Metadata); err != nil {
 		return Model{}, err
 	}

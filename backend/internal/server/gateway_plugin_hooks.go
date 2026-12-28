@@ -412,7 +412,7 @@ func attemptsWithAttributedUsage(call CallContext, attempts []RouteAttempt, rout
 		if attempt.Selection.Route.ID != route.Route.ID || attempt.Selection.Provider.ID != route.Provider.ID {
 			continue
 		}
-		attempt.Usage = priceUsageAt(call.Model, usage, call.StartedAt)
+		attempt.Usage = priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt)
 		patched[index] = attempt
 		return patched
 	}

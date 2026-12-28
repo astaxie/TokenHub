@@ -72,3 +72,21 @@ DB 拡張 4 は `metering_entries` と索引を追加し、過去の usage と�
 任意の JSON 項目 `display_currency` と `display_exchange_rate` でレポート換算を指定します。レートは十進文字列で、上記の USD からレポート通貨への方向を使い、整数部最大 18 桁、小数部最大 12 桁で、指数表記は使用できません。両方を省略すると従来のレスポンスを保持します。換算を選択した場合、レスポンスには `conversion`（`currency`、`usd_exchange_rate`）、金額が既知の行の `display_amount`、出所をキーとする `display_totals`、既存の粗利益が既知の場合の `display_estimated_margin` が追加されます。元の金額、集計、`estimated_margin_usd` は保持します。
 
 外部請求レコードは取り込み時に Provider とリソースの帰属を保存します。旧レコードはコネクターの変更・削除前、および Provider 明細の初回生成前に、更新時に利用可能な帰属で一度だけ補完します。再取り込みでも元の帰属を保持し、更新前の設定変更は復元できません。開始境界ちょうどで終了する非瞬間レコードは行数上限の適用前に除外します。旧データのゼロにコスト証拠がない場合、照合は `reconciliation_provider_cost_unknown` で失敗します。明示的なゼロには既知コストの情報、または一致する保存済みバージョン付き価格とゼロ請求の証拠が必要です。不明コストを仕入先のゼロ請求と一致させません。
+
+## コンテキスト段階課金
+
+カスタム公開価格の chat モデルでは、入力コンテキスト長に応じて 1 つの段階を選び、その段階の 6 種類の絶対単価（USD/1M）でリクエスト全体を請求できます。モデルの価格フォームで**コンテキスト段階課金**を有効にし、`metadata.context_tier_prices_usd` を入力します。
+
+```json
+{"tiers":[{"name":"standard","up_to_tokens":32000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1.25","cache_write_5m":"1.5","cache_write_1h":"2","output":"4"}},{"name":"long","up_to_tokens":0,"rates":{"input":"4","cache_read":"0.4","cache_write":"5","cache_write_5m":"6","cache_write_1h":"8","output":"16"}}]}
+```
+
+`metadata.context_tier_pricing_enabled` を `"true"` に設定した場合のみ有効です。段階の範囲は `(前段階の上限, up_to_tokens]` で厳密増加、最大 32 段階、最終段階は `up_to_tokens: 0` による上限なしのフォールバックが必要です。各段階には 6 種類すべての非負 10 進単価を指定します。時間帯別価格を先に適用し、その後で選ばれた段階が 6 種類の単価を上書きします。`pricing_mode=provider`（上流価格に追従）とは併用できません。判档には正規化済みの `prompt_tokens`（キャッシュヒットを含む）を使い、`total_tokens` は使いません。これにより出力が長くなってもより高い段階に押し上げられません。上流 usage が無効、または `prompt_tokens` が欠落している一方で出力トークンと受付時の入力推定が正の場合は、最上位段階で fail-closed に課金し `usage_unverified_tier_fallback` を記録します。
+
+受付スナップショット、シャドー精通、請求プレビュー、明細再計算は同じ段階選択を共有し、受付時に段階設定を固定します。命中段階は usage の `pricing_tier`、明細証拠の `price.context_tier`、シャドー精算の `tier` に記録されます。
+
+## サプライヤー調達段階
+
+調達コストは、Provider モデルカタログのメタデータに段階がある場合（`pricing_tiers` または `reference_token_prices.tiers`、`prompt_tokens_gt`、`input_tokens_lte`/`input_tokens_gt`、`input_length_label`、`service_tier` など）はサプライヤーの段階を優先します。USD 以外のカタログ項目は無視します。上流レスポンスの usage に `service_tier`/`pricing_tier` のフィードバックがある場合は、そのサービス段階を選び、その中で入力コンテキスト長により段階を決定します。フィードバックがない場合は `standard` を優先します。未指定の単価区分は `reference_token_prices` またはキャッシュ書き込みの基底単価から継承します。
+
+サプライヤーが段階を提供しない場合、調達コストは TokenHub が Provider モデルに設定した `context_tier_pricing_enabled` / `context_tier_prices_usd` にフォールバックし、さらに通常の基本価格・時間帯別価格へ戻ります。公開モデルの段階設定は顧客請求のみに作用し、サプライヤー調達段階を上書きしません。

@@ -72,3 +72,21 @@
 可选 JSON 字段 `display_currency` 和 `display_exchange_rate` 用于请求报表换算；汇率为十进制字符串，采用上述 USD 兑报表币种方向，最多 18 位整数、12 位小数，不支持科学计数法。两者均省略时保持原有响应。选择换算后，响应新增 `conversion`（`currency`、`usd_exchange_rate`）、已知行的 `display_amount`、按来源索引的 `display_totals`，以及原毛利已知时的 `display_estimated_margin`。原金额、汇总及 `estimated_margin_usd` 保持不变。
 
 外部账单在写入时固化 Provider 和资源归属。历史记录会在修改或删除连接器之前，以及首次生成供应商对账单之前，使用升级时可用的归属信息回填一次。重复导入保留原始快照；升级前已经发生的配置变更无法还原。期间筛选会在应用行数上限之前排除恰好结束于开始边界的非瞬时记录。历史零金额缺少成本证据时，对账以 `reconciliation_provider_cost_unknown` 失败；明确零成本必须有已知成本标记，或匹配的持久化版本化价格及零费用证据。未知成本不能与供应商零金额账单匹配。
+
+## 上下文阶梯计费
+
+自定义对外价格的 chat 模型可以开启上下文阶梯计费：按请求输入上下文长度命中唯一档位，整次请求按该档位的六类绝对单价（USD/1M）结算。在模型定价表单中打开**上下文阶梯计费**开关，并填写 `metadata.context_tier_prices_usd`：
+
+```json
+{"tiers":[{"name":"standard","up_to_tokens":32000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1.25","cache_write_5m":"1.5","cache_write_1h":"2","output":"4"}},{"name":"long","up_to_tokens":0,"rates":{"input":"4","cache_read":"0.4","cache_write":"5","cache_write_5m":"6","cache_write_1h":"8","output":"16"}}]}
+```
+
+同时将 `metadata.context_tier_pricing_enabled` 设为 `"true"` 才会生效。档位区间为 `(上一档上界, up_to_tokens]`，严格递增，最多 32 档，末档必须以 `up_to_tokens: 0` 表示无上限兜底；每档必须给出六类非负十进制单价。分时价格先生效，再由命中档位覆盖六类单价；`pricing_mode=provider`（跟随上游价）不能与阶梯同时启用。判档基准是归一化后的 `prompt_tokens`（含缓存命中 token），不使用 `total_tokens`，避免输出变长把请求推入更贵档位。当上游 usage 无效，或 `prompt_tokens` 缺失而输出 token 与准入时的输入估算均大于零时，按最高档 fail-closed 计费，并记录 `usage_unverified_tier_fallback`。
+
+准入快照、影子计价、账单预览和报表重算共用同一套判档逻辑，并在准入时冻结档位配置。命中档位会写入 usage 的 `pricing_tier`、账单证据的 `price.context_tier` 与影子结算的 `tier`。
+
+## 供应商采购阶梯
+
+采购成本优先采用供应商目录提供的上下文阶梯：Provider 模型元数据中的 `pricing_tiers` 或 `reference_token_prices.tiers`（支持 `prompt_tokens_gt`、`input_tokens_lte`/`input_tokens_gt`、`input_length_label`、`service_tier` 等形态）。非 USD 币种的目录条目会被忽略。若上游响应中的 usage 返回 `service_tier`/`pricing_tier` 反馈，则按反馈选择供应商服务档，再按输入上下文长度在该档内判档；未反馈时优先 `standard`。缺失的单价分类从 `reference_token_prices` 或缓存写基础价继承。
+
+供应商未提供阶梯时，采购成本回退到 TokenHub 在 Provider 模型上配置的 `context_tier_pricing_enabled` / `context_tier_prices_usd`，再回退到普通基础价与分时价。对外模型上配置的阶梯价格只影响客户扣费，不会覆盖供应商采购阶梯。

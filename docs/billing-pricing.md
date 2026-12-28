@@ -72,3 +72,21 @@ The read-only POST /api/admin/billing/statements endpoint is platform-admin-only
 Optional JSON fields `display_currency` and `display_exchange_rate` request reporting conversion; the rate is a decimal string using the USD-to-reporting-currency direction above, with at most 18 integer digits and 12 fractional digits and no exponent notation. Omitting both preserves the existing response. With conversion selected, the response adds `conversion` (`currency`, `usd_exchange_rate`), per-row `display_amount` when known, `display_totals` keyed by source, and `display_estimated_margin` when the existing margin is known. The original amounts, totals, and `estimated_margin_usd` are preserved.
 
 External billing records snapshot Provider and resource attribution at ingestion. Legacy rows are backfilled once, before a connector is changed or deleted and before a provider statement is generated, using the attribution available at upgrade time. Reimport preserves the original snapshot; changes made before upgrade cannot be reconstructed. Period filtering excludes non-instantaneous records ending exactly at the start boundary before applying the row limit. Reconciliation fails with `reconciliation_provider_cost_unknown` when a legacy zero has no cost evidence; explicit zero requires a known-cost projection or matching persisted versioned price and zero-charge evidence. Unknown cost cannot match a zero supplier bill.
+
+## Context tier pricing
+
+For chat models using custom client prices, context tier pricing charges the full request at one of six absolute USD/1M rates selected by the request's input context length. Enable it in the model pricing form with **Context tier pricing** and provide `metadata.context_tier_prices_usd`:
+
+```json
+{"tiers":[{"name":"standard","up_to_tokens":32000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1.25","cache_write_5m":"1.5","cache_write_1h":"2","output":"4"}},{"name":"long","up_to_tokens":0,"rates":{"input":"4","cache_read":"0.4","cache_write":"5","cache_write_5m":"6","cache_write_1h":"8","output":"16"}}]}
+```
+
+Set `metadata.context_tier_pricing_enabled` to `"true"` to activate the tiers. Tier bounds are strictly increasing `(previous, up_to_tokens]`, at most 32 tiers, and the final tier must use `up_to_tokens: 0` as the unbounded fallback. Every tier must declare all six non-negative decimal rates. Time-window prices are applied first, then the selected tier overrides all six rates; pricing mode `provider` cannot combine with context tiers. Tier selection uses normalized `prompt_tokens` (including cached input), never `total_tokens`, so a longer output cannot push a request into a more expensive tier. When upstream usage is invalid or `prompt_tokens` is missing while output tokens and the admission-side input estimate are present, the request fails closed on the highest tier and records `usage_unverified_tier_fallback`.
+
+Admission snapshots, shadow settlement, billing preview, and statement recomputation share the same tier selection and freeze the tier configuration at admission time. The matched tier is recorded as `pricing_tier` on usage, `price.context_tier` in statement evidence, and `tier` in shadow settlement.
+
+## Supplier procurement context tiers
+
+Procurement cost uses supplier-provided context tiers first when the Provider model catalog metadata declares them (`pricing_tiers` or embedded `reference_token_prices.tiers`, including `prompt_tokens_gt`, `input_tokens_lte`/`input_tokens_gt`, `input_length_label`, and `service_tier` variants). Catalog entries in a currency other than USD are ignored. If the upstream reports `service_tier`/`pricing_tier` in its usage response, that feedback selects the matching supplier service tier and context length chooses the tier inside that group; otherwise `standard` is used when present. Missing categories inherit from `reference_token_prices` or the tier's cache-write base.
+
+When a supplier provides no tiers, procurement cost falls back to TokenHub's own context tier configuration on the Provider model (`context_tier_pricing_enabled` and `context_tier_prices_usd`), and then to the ordinary base/time-window rates. Client-facing tier rates on public models never override supplier procurement tiers.

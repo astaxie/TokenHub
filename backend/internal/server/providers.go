@@ -1029,11 +1029,24 @@ func usageFromMap(body map[string]any) Usage {
 			usageMap["output_rejected_prediction_tokens"],
 		)),
 		TotalTokens: int64FromAny(usageMap["total_tokens"]),
+		SupplierTier: firstNonEmptyString(
+			stringFromAny(firstNonNil(usageMap["service_tier"], usageMap["pricing_tier"], usageMap["context_tier"])),
+			stringFromAny(body["service_tier"]),
+		),
 	}
 	if usage.TotalTokens == 0 {
 		usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 	}
 	return usage
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }
 
 func includeOpenAIStreamUsage(req ChatCompletionRequest) ChatCompletionRequest {

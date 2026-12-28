@@ -31,7 +31,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admittedAt := time.Now().UTC()
-	call, err := s.admitRoutedCall(w, r, project, key, req.Model, req.Stream, requestTokenReservation(req))
+	call, err := s.admitRoutedCall(w, r, project, key, req.Model, req.Stream, requestTokenReservation(req), estimateRequestInputTokens(req))
 	if err != nil {
 		requestID := s.finishRejectedCall(r, admittedAt, project, key, req.Model, req.Stream, err, guardrailAuditSummary{Model: req.Model})
 		w.Header().Set("x-request-id", requestID)
@@ -265,7 +265,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admittedAt := time.Now().UTC()
-	call, err := s.admitRoutedCall(w, r, project, key, req.Model, req.Stream, requestTokenReservation(req))
+	call, err := s.admitRoutedCall(w, r, project, key, req.Model, req.Stream, requestTokenReservation(req), estimateRequestInputTokens(req))
 	if err != nil {
 		requestID := s.finishRejectedCall(r, admittedAt, project, key, req.Model, req.Stream, err, guardrailAuditSummary{Model: req.Model})
 		w.Header().Set("x-request-id", requestID)
@@ -459,8 +459,8 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) admitRoutedCall(w http.ResponseWriter, r *http.Request, project Project, key APIKey, model string, stream bool, tokenReservation int64) (CallContext, error) {
-	call, err := s.store.StartCall(r.Context(), project, key, model, tokenReservation)
+func (s *Server) admitRoutedCall(w http.ResponseWriter, r *http.Request, project Project, key APIKey, model string, stream bool, tokenReservation int64, estimatedInputTokens ...int64) (CallContext, error) {
+	call, err := s.store.StartCall(r.Context(), project, key, model, tokenReservation, estimatedInputTokens...)
 	call.Stream = stream
 	call.RouteProtocol = gatewayRequestProtocol(r.URL.Path)
 	if err != nil {
@@ -682,7 +682,7 @@ func (s *Server) handleAdminPlaygroundChat(w http.ResponseWriter, r *http.Reques
 	}
 	s.store.MarkRouteUsed(route.Route.ID)
 	s.store.MarkProviderResourceUsed(routeResourceID(route))
-	usage = priceUsageAt(routed.Call.Model, usage, routed.Call.StartedAt)
+	usage = priceUsageAt(routed.Call.Model, withInputEstimate(usage, routed.Call), routed.Call.StartedAt)
 	s.finishRoutedCall(r, GatewayCallCompletion{
 		Kind:            CompletionKindPlayground,
 		Call:            routed.Call,
@@ -814,7 +814,7 @@ func executeRoutedWithStore[T any](
 				// Priced per attempt so a failover reports what each candidate cost
 				// rather than attributing the whole request to the winner. Tokens
 				// burned by an attempt that later failed were still billed.
-				Usage:     priceUsageAt(routed.Call.Model, usage, routed.Call.StartedAt),
+				Usage:     priceUsageAt(routed.Call.Model, withInputEstimate(usage, routed.Call), routed.Call.StartedAt),
 				StartedAt: attemptStartedAt.UTC(),
 				EndedAt:   attemptEndedAt.UTC(),
 			})

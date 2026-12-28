@@ -204,7 +204,14 @@ func appendTenantStatement(out *statementResult, item *statementEvidence, model 
 			price = &a.Price
 		}
 		if price != nil {
-			charge, err := metering.Price(price.Rates, t.Units, "USD", "")
+			rates := price.Rates
+			tier := t.Tier
+			if price.ContextTiers != nil {
+				contextTokens := t.Units.Input + t.Units.CacheRead + t.Units.CacheWrite + t.Units.CacheWrite5m + t.Units.CacheWrite1h
+				unverified := contextTokens == 0 && t.Units.Output > 0 && a.EstimatedInputTokens > 0
+				rates, tier, _ = resolvedContextTierRates(price.Rates, price.ContextTiers, contextTokens, unverified)
+			}
+			charge, err := metering.Price(rates, t.Units, "USD", "")
 			if evidence := retrievalPricingEvidence(price.Modality, Usage{RetrievalEvidence: t.Evidence}); validNativeRetrievalEvidence(evidence) {
 				charge, err = metering.PriceNative(evidence.Unit, *evidence.Quantity, price.SearchUnitPrice, "USD", "")
 			}
@@ -218,6 +225,8 @@ func appendTenantStatement(out *statementResult, item *statementEvidence, model 
 				row.Status = "estimated"
 				row.Reason = "recorded_tenant_charge"
 				publicPrice := *price
+				publicPrice.Rates = rates
+				publicPrice.ContextTier = tier
 				publicPrice.ProviderReference = nil
 				row.Price = &publicPrice
 				row.Lines = charge.Lines

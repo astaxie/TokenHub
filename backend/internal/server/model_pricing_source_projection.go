@@ -21,6 +21,7 @@ func (view modelPricingView) MarshalJSON() ([]byte, error) {
 	if !view.pricingUnavailable {
 		return json.Marshal(view.Model)
 	}
+	view.Model.Metadata = stripContextTierMetadata(view.Model.Metadata)
 	return unknownPricingJSON(view.Model, []string{
 		"input_price_usd_per_1m", "output_price_usd_per_1m", "embedding_price_usd_per_1m",
 		"cache_read_price_usd_per_1m", "cache_write_price_usd_per_1m", "cache_write_5m_price_usd_per_1m", "cache_write_1h_price_usd_per_1m",
