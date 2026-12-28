@@ -460,7 +460,9 @@ Token 用量与成本只挂在 generation span 上，绝不挂在根 span 上。
 
 ## 目录元数据恢复
 
-删除对外模型会移除其数据库记录及路由，但不会修改 `data/model-catalog.yaml` 或 `TOKENHUB_MODEL_CATALOG_FILE` 指向的文件。后端启动时会再次同步其中的跟踪目录元数据；管理员也可以在「系统设置 → 基础设置 → 同步模型参考目录」中免重启触发同一操作。该同步不会把模型引入 Provider、创建路由或将其发布到 `GET /v1/models`；这些操作仍需在各自的管理区域中显式完成。
+删除对外模型时，系统会删除其关联路由。如果 `data/model-catalog.yaml` 或 `TOKENHUB_MODEL_CATALOG_FILE` 指定的文件中有完全同名的条目，原始参考模板会立即重新出现在模型选择列表中。目录中没有对应条目的纯自定义模型会直接删除。其他模型的价格和配置保持不变。
+
+要在不重启服务的情况下恢复以前删除的模板，请以管理员身份调用 `POST /api/admin/models/restore-defaults/missing`。该接口仅补齐缺失的目录条目，`restored` 返回本次补齐的数量。它不会恢复路由，也不会将模型发布到 `GET /v1/models`。「系统设置 → 基础设置 → 同步模型参考目录」仍是全量同步，可能覆盖现有价格和配置。
 
 ## 外部账单连接器
 
