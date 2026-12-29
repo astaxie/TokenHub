@@ -21,6 +21,9 @@ func testUserQuotaIsAtomicAcrossPostgresInstances(t *testing.T, useDefault bool)
 	storeA, storeB, _ := openSharedPostgresStores(t)
 	suffix := NewID("user_quota")
 	userID := "usr_" + suffix
+	if _, err := storeA.CreateAdminUser(AdminUser{ID: userID, Username: userID, Email: userID + "@example.test", Role: "user", Status: StatusActive}, "UserQuotaPass123!"); err != nil {
+		t.Fatal(err)
+	}
 	project := storeA.CreateProject(Project{ID: "prj_" + suffix, Name: "PostgreSQL user quota", OwnerUserID: userID, Status: StatusActive})
 	modelName := "model-" + suffix
 	storeA.AddModel(Model{ID: modelName, Name: modelName, Modality: "chat", Status: StatusActive})
@@ -46,6 +49,7 @@ func testUserQuotaIsAtomicAcrossPostgresInstances(t *testing.T, useDefault bool)
 		_ = storeA.DeleteAPIKey(keyB.ID)
 		_ = storeA.DeleteModel(modelName)
 		_ = storeA.DeleteProject(project.ID)
+		_ = storeA.DeleteAdminUser(userID)
 		_ = storeA.db.Where("key_id = ?", userQuotaBucketKey(userID)).Delete(&QuotaBucket{}).Error
 	})
 

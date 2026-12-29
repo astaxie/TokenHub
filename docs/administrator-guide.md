@@ -116,6 +116,8 @@ When a policy blocks a request, compatible APIs return HTTP 403 with `guardrail_
 
 When issuing an API Key, select the actual user in **Owner User**. The issuer remains in audit metadata, but the Key's usage is attributed to its owner. Platform administrators may select any active user; team leaders may select an active user in their own team; ordinary users can only assign Keys to themselves.
 
+A Key with an owner works only while that owner exists and is active. After the owner is disabled, the Key is refused with HTTP 403 `api_key_disabled`, and enabling the owner again restores it; the Key's own status does not change. A Key whose owner no longer exists is refused; assigning it to another active owner restores it. Keys without an owner depend only on the Key and project status.
+
 Each new usage record snapshots the attributed user, so later ownership changes or Key deletion do not rewrite that recorded history. Records created before this field existed use only attribution that can be proven from their immutable usage record or request history; otherwise they remain `unknown`. Legacy quota buckets are retained as unattributed canonical history and are never silently assigned to the current owner during upgrade. The individual ranking shows distinct used Keys and currently owned non-revoked Keys separately.
 
 The per-Key **Usage** page uses the saved Key ID as an exact boundary for trends, model and error breakdowns, and request details. Rotation links are informational and do not combine predecessor and successor usage. Its current day and month Key quota cards use the configured quota timezone and resolve the same global, project, team, and Key limits used for the gateway's per-Key admission checks. Aggregate user quotas are enforced separately and are not included in this per-Key view. Platform administrators additionally receive Provider and Resource performance breakdowns; other roles retain the existing scoped request-detail visibility, and Provider cost remains restricted to platform administrators.
@@ -462,7 +464,9 @@ Model records and Provider model inventory also accept `pricing_periods`: a JSON
 
 ## Catalog Metadata Recovery
 
-Deleting an external model removes its database record and routes, but it does not edit `data/model-catalog.yaml` or the file configured by `TOKENHUB_MODEL_CATALOG_FILE`. Backend startup synchronizes tracked catalog metadata from that file again; administrators can trigger the same synchronization without a restart from **Settings → Base Settings → Sync Model Reference Catalog**. This synchronization does not import a model for a Provider, create a route, or publish it in `GET /v1/models`; those remain explicit administrative actions in their respective control areas.
+Deleting an external model removes its routes. If its exact name appears in `data/model-catalog.yaml` or the file set by `TOKENHUB_MODEL_CATALOG_FILE`, its original reference template is immediately available in the model picker again. A custom model without a catalog entry is deleted. Other models keep their prices and settings.
+
+To recover previously deleted templates without restarting, send an authenticated admin request to `POST /api/admin/models/restore-defaults/missing`. It inserts only missing catalog entries and returns their count in `restored`. It does not restore routes or publish models to `GET /v1/models`. **Settings → Base Settings → Sync Model Reference Catalog** still performs a full sync and can overwrite existing prices and settings.
 
 ## External Billing Connectors
 

@@ -181,10 +181,12 @@ test("models create-template-save-failure", async ({ page, api }, info) => {
   const pricedTemplate: Model = { ...template, cache_write_price_usd_per_1m: 0, cache_write_5m_price_usd_per_1m: 0, cache_write_1h_price_usd_per_1m: 0, pricing_periods: [{ timezone: "UTC", start_time: "00:00", end_time: "08:00", input_price_usd_per_1m: 0.5 }] };
   const overview = shellResponses().get("GET /api/admin/overview") as Record<string, unknown>;
   api.replaceResponse("GET", "/api/admin/overview", { ...overview, models: [pricedTemplate], providers: [provider] });
+  api.replaceResponse("GET", "/api/admin/models", { data: [pricedTemplate] });
   api.replaceResponse("GET", "/api/admin/provider-models", { data: [inventory] });
   api.respond("GET", "/api/admin/routing-rules", { data: [] });
   api.respond("GET", "/api/admin/provider-catalog", { data: [] });
   api.define("POST", "/api/admin/models", input => {
+    expect(input.body).toMatchObject({ metadata: { description: "UI chat model", reasoning_effort_options: "low,high", reasoning_effort_default: "high" } });
     expect(input.body).toMatchObject({ name: "ui-reviewed-alias", family: template.family, modality: template.modality, context_window: template.context_window, capabilities: template.capabilities, routes: [{ provider_id: provider.id, provider_model: inventory.upstream_model, status: "active" }] });
     expect(input.body).toMatchObject({ cache_write_price_usd_per_1m: 0, cache_write_price_configured: true, cache_write_5m_price_usd_per_1m: 0, cache_write_5m_price_configured: true, cache_write_1h_price_usd_per_1m: 0, cache_write_1h_price_configured: true, pricing_periods: pricedTemplate.pricing_periods });
     return { status: 422, json: { error: { message: "Synthetic model validation failure" } } };
@@ -199,6 +201,15 @@ test("models create-template-save-failure", async ({ page, api }, info) => {
   await editor.getByLabel("对外模型 ID", { exact: true }).fill("ui-reviewed-alias");
   await editor.getByRole("checkbox", { name: `${provider.name} / ${inventory.upstream_model}` }).check();
   await capture(page, info, editor, "models-create-template", "从模板创建模型：必填字段与定价", "viewport");
+  await editor.getByRole("button", { name: "高级模型设置" }).click();
+  await editor.getByLabel("模型描述").fill("UI chat model");
+  await editor.getByLabel(/^思考强度档位/).fill("low,high");
+  const defaultEffort = editor.getByLabel(/^默认思考强度/);
+  await defaultEffort.fill("medium");
+  await editor.getByRole("button", { name: "创建对外模型", exact: true }).click();
+  await expect(editor.getByRole("alert")).toHaveText("默认思考强度必须是档位列表中的一项");
+  expect(api.calls.filter(call => call.method === "POST" && call.path === "/api/admin/models")).toHaveLength(0);
+  await defaultEffort.fill("high");
   await editor.getByRole("button", { name: "创建对外模型", exact: true }).click();
   await expect(editor.getByRole("alert")).toHaveText("Synthetic model validation failure");
   await expect(editor.getByRole("alert")).toBeFocused();

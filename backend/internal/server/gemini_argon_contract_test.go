@@ -35,6 +35,7 @@ func TestGemini4NewModelsRejectInvalidAdapterRequests(t *testing.T) {
 		{"gemini-4-carbon", "xhigh", 32769},
 		{"gemini-4-hydrogen", "none", 65537},
 		{"gemini-4-neon", "minimal", 65537},
+		{"gemini-helium", "none", 65537},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			req := ChatCompletionRequest{Messages: []ChatMessage{{Role: "user", Content: "hello"}}, ReasoningEffort: &tc.effort}

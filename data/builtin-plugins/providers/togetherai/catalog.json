@@ -1284,6 +1284,119 @@
       },
       "display_name": "Rnj-1 Instruct",
       "type": "chat"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.together.ai/docs/serverless/models",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "access_note": "Together Serverless",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.24,\"cache_read\":0.0048,\"output\":0.96}",
+        "pricing_source": "https://docs.together.ai/docs/serverless/models",
+        "listing_date": "2026-12-15"
+      },
+      "limit": {
+        "context": 1000000
+      }
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
+      "name": "DeepSeek V4.1 Flash 1214 Fast",
+      "display_name": "DeepSeek V4.1 Flash 1214 Fast",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.together.ai/docs/serverless/models",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "access_note": "Together Serverless",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.48,\"cache_read\":0.0096,\"output\":1.92}",
+        "pricing_source": "https://docs.together.ai/docs/serverless/models",
+        "listing_date": "2026-12-17"
+      },
+      "limit": {
+        "context": 1000000
+      }
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-spot",
+      "name": "DeepSeek V4.1 Flash 1214 Spot",
+      "display_name": "DeepSeek V4.1 Flash 1214 Spot",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://docs.together.ai/docs/serverless/models",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "access_note": "Together Serverless",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.06,\"output\":0.24}",
+        "pricing_source": "https://docs.together.ai/docs/serverless/models"
+      },
+      "limit": {
+        "context": 1048576
+      }
     }
   ]
 }

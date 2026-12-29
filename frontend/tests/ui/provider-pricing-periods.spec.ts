@@ -55,12 +55,12 @@ async function open(page: Page) {
   return dialog.getByRole("region", { name: "分时成本设置", exact: true });
 }
 
-test("provider inventory saves audio text cost", async ({ page, api }, testInfo) => {
+test("provider inventory changes chat to audio and saves text cost", async ({ page, api }, testInfo) => {
   install(api);
-  const audio = { ...inventoryModel, id: "pm_ui_speech", upstream_model: "ui-vendor-speech", display_name: "UI Speech", modality: "audio" };
+  const audio = { ...inventoryModel, id: "pm_ui_speech", upstream_model: "ui-vendor-speech", display_name: "UI Speech" };
   api.replaceResponse("GET", "/api/admin/provider-models", { data: [audio] });
   api.define("PATCH", `/api/admin/provider-models/${audio.id}`, request => {
-    expect(request.body).toMatchObject({ metadata: {
+    expect(request.body).toMatchObject({ modality: "audio", metadata: {
       fixture: "synthetic", text_price_unit: "character", text_price_usd: "4.2", text_price_quantum: "5000", text_price_metric: "utf8_bytes",
     } });
     Object.assign(audio, request.body);
@@ -72,12 +72,23 @@ test("provider inventory saves audio text cost", async ({ page, api }, testInfo)
   const dialog = page.locator(".provider-modal");
   await dialog.getByRole("tab", { name: "模型", exact: true }).click();
   const row = dialog.getByRole("row").filter({ hasText: audio.upstream_model });
-  await row.getByLabel("文本价格（按计价单位）", { exact: true }).fill("4.2");
+  const capability = row.getByRole("combobox", { name: `能力: ${audio.upstream_model}`, exact: true });
+  const price = row.getByLabel("文本价格（按计价单位）", { exact: true });
+  await expect(capability).toHaveValue("chat");
+  await expect(price).toBeHidden();
+  await capability.selectOption("audio");
+  await price.fill("4.2");
   await row.getByLabel("文本计价单位（字符数）", { exact: true }).fill("5000");
   const metric = row.getByRole("combobox", { name: "文本计数规则", exact: true });
   await metric.selectOption("utf8_bytes");
   await row.getByRole("button", { name: "保存成本", exact: true }).click();
   await expect(dialog.getByText(/渠道成本价已保存/)).toBeVisible();
+  await page.reload();
+  await page.getByRole("row").filter({ hasText: provider.name }).getByRole("button", { name: "编辑", exact: true }).click();
+  await dialog.getByRole("tab", { name: "模型", exact: true }).click();
+  await expect(capability).toHaveValue("audio");
+  await expect(price).toHaveValue("4.2");
+  await expect(metric).toHaveValue("utf8_bytes");
   await metric.scrollIntoViewIfNeeded();
   await capture(page, testInfo, dialog, "provider-audio-text-cost", "供应商音频模型文本成本", "viewport");
 });

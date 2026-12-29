@@ -51,11 +51,7 @@ func (s *GormStore) CreateModelWithRoutes(model Model, routes []ModelRoute, opti
 	return created, err
 }
 
-func createModelRecord(db *gorm.DB, model Model, options ...ModelCreateOptions) (Model, error) {
-	createOnly := len(options) > 0 && options[0].CreateOnly
-	if createOnly {
-		model = withExternalModelRole(model)
-	}
+func prepareModelRecord(model Model) (Model, error) {
 	if err := validateAudioPriceMetadata(model.Metadata); err != nil {
 		return Model{}, err
 	}
@@ -84,7 +80,70 @@ func createModelRecord(db *gorm.DB, model Model, options ...ModelCreateOptions) 
 	if model.CreatedAt.IsZero() {
 		model.CreatedAt = time.Now().UTC()
 	}
-	err := db.Transaction(func(tx *gorm.DB) error {
+	return model, nil
+}
+
+func insertModelTemplate(tx *gorm.DB, template Model, skipExisting bool) (int, error) {
+	model, err := prepareModelRecord(template)
+	if err != nil {
+		return 0, err
+	}
+	if err := validateModelPricingSource(tx, &model); err != nil {
+		return 0, err
+	}
+	if skipExisting {
+		// A concurrent publication must never be overwritten by a backfill.
+		tx = tx.Clauses(clause.OnConflict{DoNothing: true})
+	}
+	result := tx.Create(&model)
+	return int(result.RowsAffected), result.Error
+}
+
+func (s *GormStore) RestoreMissingModelTemplates(models []Model) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	restored := 0
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var names []string
+		if err := tx.Model(&Model{}).Pluck("name", &names).Error; err != nil {
+			return err
+		}
+		existing := make(map[string]bool, len(names))
+		for _, name := range names {
+			existing[name] = true
+		}
+		for _, template := range models {
+			if existing[template.Name] {
+				continue
+			}
+			inserted, err := insertModelTemplate(tx, template, true)
+			if err != nil {
+				return err
+			}
+			restored += inserted
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if restored > 0 {
+		s.modelLabels.invalidate()
+	}
+	return restored, nil
+}
+
+func createModelRecord(db *gorm.DB, model Model, options ...ModelCreateOptions) (Model, error) {
+	createOnly := len(options) > 0 && options[0].CreateOnly
+	if createOnly {
+		model = withExternalModelRole(model)
+	}
+	model, err := prepareModelRecord(model)
+	if err != nil {
+		return Model{}, err
+	}
+	err = db.Transaction(func(tx *gorm.DB) error {
 		var existing Model
 		result := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&existing, "name = ?", model.Name)
 		if errors.Is(result.Error, gorm.ErrRecordNotFound) {

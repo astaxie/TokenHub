@@ -26,6 +26,32 @@ async function selectAndPrice(user: ReturnType<typeof userEvent.setup>, input = 
 }
 
 describe("Provider model import dialog", () => {
+  it("preserves spaced reasoning levels across import and a price-only edit", async () => {
+    const data = fixture();
+    const metadata = { description: "Imported model", reasoning_effort_options: "none, low, medium", reasoning_effort_default: "low" };
+    data.providerModels = [{ ...data.providerModels[0], metadata }];
+    const fetch = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    render(modal(data));
+    const user = userEvent.setup();
+    await selectAndPrice(user);
+    await user.click(screen.getByRole("button", { name: "引入所选模型" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const request = fetch.mock.calls[0][1];
+    expect(request.method).toBe("POST");
+    const imported = JSON.parse(request.body);
+    expect(imported.metadata).toMatchObject(metadata);
+
+    const config = modelConfig();
+    const values = config.toForm!(imported);
+    fetch.mockResolvedValueOnce(new Response("{}"));
+    await config.update!(api, imported, { ...values, input_price_usd_per_1m: "7" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const patch = fetch.mock.calls[1][1];
+    expect(patch.method).toBe("PATCH");
+    expect(JSON.parse(patch.body)).toMatchObject({ input_price_usd_per_1m: 7, metadata });
+  });
+
   it("closes after every selected model is imported and the directory refresh finishes", async () => {
     let finishReload: () => void = () => undefined;
     const reload = vi.fn(() => new Promise<void>((resolve) => { finishReload = resolve; }));

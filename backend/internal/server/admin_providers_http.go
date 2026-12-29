@@ -962,29 +962,51 @@ func (s *Server) serveAdminModelsGet(w http.ResponseWriter, user AdminUser) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": modelPricingViews(s.accessibleModelsForAdminUser(user))})
 }
 
+func (s *Server) modelCatalogPath() string {
+	if file := strings.TrimSpace(s.config.ModelCatalogFile); file != "" {
+		return file
+	}
+	return defaultModelCatalogFile()
+}
+
 func (s *Server) handleAdminModelsRestoreDefaults(w http.ResponseWriter, r *http.Request) {
+	s.restoreAdminModelCatalog(w, r, false)
+}
+
+func (s *Server) handleAdminModelsRestoreMissing(w http.ResponseWriter, r *http.Request) {
+	s.restoreAdminModelCatalog(w, r, true)
+}
+
+func (s *Server) restoreAdminModelCatalog(w http.ResponseWriter, r *http.Request, missingOnly bool) {
 	user, ok := s.requireAdmin(w, r, "model", r.Method)
 	if !ok {
 		return
 	}
-	catalogFile := strings.TrimSpace(s.config.ModelCatalogFile)
-	if catalogFile == "" {
-		catalogFile = defaultModelCatalogFile()
-	}
+	catalogFile := s.modelCatalogPath()
 	models, err := defaultModelCatalog(catalogFile)
 	if err != nil {
 		writeError(w, r, NewHTTPError(500, "model_catalog_restore_failed", err.Error()))
 		return
 	}
-	for _, model := range models {
-		s.store.AddModel(model)
+	restored := len(models)
+	if missingOnly {
+		restored, err = s.store.RestoreMissingModelTemplates(models)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+	} else {
+		for _, model := range models {
+			s.store.AddModel(model)
+		}
 	}
 	s.recordAdminAudit(r, user, "restore_defaults", "model", "model_catalog", "", map[string]any{
 		"catalog_file": catalogFile,
-		"models":       len(models),
+		"models":       restored,
+		"missing_only": missingOnly,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"restored": len(models),
+		"restored": restored,
 		"data":     modelPricingViews(s.accessibleModelsForAdminUser(user)),
 	})
 }
@@ -1029,7 +1051,19 @@ func (s *Server) serveAdminModelPatch(w http.ResponseWriter, r *http.Request, us
 }
 
 func (s *Server) serveAdminModelDelete(w http.ResponseWriter, r *http.Request, user AdminUser, modelName string) {
-	if err := s.store.DeleteModel(modelName); err != nil {
+	models, err := defaultModelCatalog(s.modelCatalogPath())
+	if err != nil {
+		writeError(w, r, NewHTTPError(500, "model_catalog_restore_failed", "Could not load the model reference catalog"))
+		return
+	}
+	var template *Model
+	for i := range models {
+		if models[i].Name == modelName {
+			template = &models[i]
+			break
+		}
+	}
+	if err := s.store.DeleteModelWithTemplate(modelName, template); err != nil {
 		writeError(w, r, err)
 		return
 	}
