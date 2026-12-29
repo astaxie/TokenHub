@@ -106,15 +106,16 @@ func resolveUsageRollupReadWindow(ctx context.Context, db *gorm.DB, scope UsageS
 		return usageRollupReadWindow{}, false, fmt.Errorf("load dashboard timezone %q: %w", timezone, err)
 	}
 	// Only days that have finished in the dashboard timezone can have a closed
-	// rollup; today is always served from detail rows.
-	local := now.In(loc)
-	cutoff := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
-	end := cutoff
-	if !scope.CreatedAtBefore.IsZero() && scope.CreatedAtBefore.Before(cutoff) {
-		end = scope.CreatedAtBefore.In(loc)
-		end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, loc)
+	// rollup; today is always served from detail rows. Calendar dates are kept
+	// at local noon so a skipped or repeated midnight cannot revisit one date
+	// and skip its neighbor.
+	todayNoon := localCalendarNoon(now, loc)
+	todayStart := usageReportDayStart(todayNoon, loc)
+	endNoon := todayNoon
+	if !scope.CreatedAtBefore.IsZero() && scope.CreatedAtBefore.Before(todayStart) {
+		endNoon = localCalendarNoon(scope.CreatedAtBefore, loc)
 	}
-	var first time.Time
+	var firstNoon time.Time
 	if scope.CreatedAtFrom.IsZero() {
 		// An all-time scope starts at whichever is older: the earliest detail row
 		// or the earliest published bucket. Pruning detail rows must not push the
@@ -138,34 +139,34 @@ func resolveUsageRollupReadWindow(ctx context.Context, db *gorm.DB, scope UsageS
 		case errors.Is(err, gorm.ErrRecordNotFound) && bucket == "":
 			return usageRollupReadWindow{}, false, nil
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			parsed, parseErr := time.ParseInLocation(bucketDayLayout, bucket, loc)
+			parsed, parseErr := parseLocalCalendarNoon(bucket, loc)
 			if parseErr != nil {
 				return usageRollupReadWindow{}, false, nil
 			}
-			first = parsed
+			firstNoon = parsed
 		default:
-			earliest := oldest.CreatedAt.In(loc)
-			first = time.Date(earliest.Year(), earliest.Month(), earliest.Day(), 0, 0, 0, 0, loc)
+			firstNoon = localCalendarNoon(oldest.CreatedAt, loc)
 			if bucket != "" {
-				parsed, parseErr := time.ParseInLocation(bucketDayLayout, bucket, loc)
-				if parseErr == nil && parsed.Before(first) {
-					first = parsed
+				parsed, parseErr := parseLocalCalendarNoon(bucket, loc)
+				if parseErr == nil && parsed.Before(firstNoon) {
+					firstNoon = parsed
 				}
 			}
 		}
 	} else {
-		first = scope.CreatedAtFrom.In(loc)
-		first = time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, loc)
-		if first.Before(scope.CreatedAtFrom.In(loc)) {
-			first = first.AddDate(0, 0, 1)
+		fromNoon := localCalendarNoon(scope.CreatedAtFrom, loc)
+		if usageReportDayStart(fromNoon, loc).Before(scope.CreatedAtFrom) {
+			firstNoon = fromNoon.AddDate(0, 0, 1)
+		} else {
+			firstNoon = fromNoon
 		}
 	}
-	if !first.Before(end) {
+	if !firstNoon.Before(endNoon) {
 		return usageRollupReadWindow{}, false, nil
 	}
 	var published []string
 	if err := db.WithContext(ctx).Model(&usageRollupDay{}).
-		Where("timezone = ? AND status = ? AND bucket_day >= ? AND bucket_day < ?", timezone, "ready", first.Format("2006-01-02"), end.Format("2006-01-02")).
+		Where("timezone = ? AND status = ? AND bucket_day >= ? AND bucket_day < ?", timezone, "ready", firstNoon.Format(bucketDayLayout), endNoon.Format(bucketDayLayout)).
 		Pluck("bucket_day", &published).Error; err != nil {
 		return usageRollupReadWindow{}, false, err
 	}
@@ -190,25 +191,28 @@ func resolveUsageRollupReadWindow(ctx context.Context, db *gorm.DB, scope UsageS
 		window.segments = append(window.segments, usageDetailSegment{from: gapStart.UTC(), before: before.UTC()})
 		gapStart = time.Time{}
 	}
-	for day := first; day.Before(end); day = day.AddDate(0, 0, 1) {
-		label := day.Format("2006-01-02")
+	for dayNoon := firstNoon; dayNoon.Before(endNoon); dayNoon = dayNoon.AddDate(0, 0, 1) {
+		label := dayNoon.Format(bucketDayLayout)
+		dayStart := usageReportDayStart(dayNoon, loc)
 		if ready[label] {
-			flush(day)
+			flush(dayStart)
 			window.rollupDays = append(window.rollupDays, label)
 			continue
 		}
 		if gapStart.IsZero() {
-			gapStart = day
+			gapStart = dayStart
 		}
 	}
-	flush(end)
-	if !scope.CreatedAtFrom.IsZero() && scope.CreatedAtFrom.Before(first.UTC()) {
-		window.segments = append(window.segments, usageDetailSegment{from: scope.CreatedAtFrom, before: first.UTC()})
+	endStart := usageReportDayStart(endNoon, loc)
+	flush(endStart)
+	firstStart := usageReportDayStart(firstNoon, loc)
+	if !scope.CreatedAtFrom.IsZero() && scope.CreatedAtFrom.Before(firstStart) {
+		window.segments = append(window.segments, usageDetailSegment{from: scope.CreatedAtFrom, before: firstStart.UTC()})
 	}
-	if scope.CreatedAtBefore.IsZero() || scope.CreatedAtBefore.After(end.UTC()) {
+	if scope.CreatedAtBefore.IsZero() || scope.CreatedAtBefore.After(endStart) {
 		// Preserve unbounded all-history semantics, including rows whose
 		// timestamps are ahead of the current clock.
-		window.segments = append(window.segments, usageDetailSegment{from: end.UTC(), before: scope.CreatedAtBefore})
+		window.segments = append(window.segments, usageDetailSegment{from: endStart.UTC(), before: scope.CreatedAtBefore})
 	}
 	window.segments = mergeAdjacentSegments(window.segments)
 	return window, true, nil
@@ -407,11 +411,11 @@ func (s *GormStore) QueryUsageTimeseriesWithRollup(ctx context.Context, scope Us
 	return days, err
 }
 
-// nextLocalMidnight returns the following local midnight, which is where a
-// dashboard-local day ends.
+// nextLocalMidnight returns the first instant of the next dashboard-local
+// calendar date, advancing from local noon so a skipped midnight cannot make
+// the boundary land inside the same date again.
 func nextLocalMidnight(t time.Time, loc *time.Location) time.Time {
-	local := t.In(loc)
-	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, 1)
+	return usageReportDayStart(localCalendarNoon(t, loc).AddDate(0, 0, 1), loc)
 }
 
 func usageGroupFromRollup(row usageDailyRollup) UsageGroup {

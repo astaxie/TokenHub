@@ -100,7 +100,7 @@ func (a *usageReportAggregate) addUsage(record UsageRecord) {
 // addRollup folds one published rollup row: a closed day's totals for a single
 // dimension, which the detail path would otherwise rebuild row by row.
 func (a *usageReportAggregate) addRollup(row usageDailyRollup) {
-	day, err := time.ParseInLocation("2006-01-02", row.BucketDay, a.location)
+	day, err := parseLocalCalendarNoon(row.BucketDay, a.location)
 	if err != nil {
 		return
 	}
@@ -155,7 +155,7 @@ func (a *usageReportAggregate) addRequestRollup(row requestDailyRollup) {
 	if row.RequestCount == 0 {
 		return
 	}
-	day, err := time.ParseInLocation("2006-01-02", row.BucketDay, a.location)
+	day, err := parseLocalCalendarNoon(row.BucketDay, a.location)
 	if err != nil {
 		return
 	}

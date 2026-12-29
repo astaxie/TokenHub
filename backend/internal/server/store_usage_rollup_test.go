@@ -55,25 +55,36 @@ func TestUsageRollupMigrationUpgradesVersion21(t *testing.T) {
 }
 
 func TestRollupDayBoundsUsesCalendarDayAcrossDST(t *testing.T) {
-	loc, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		t.Skipf("timezone data unavailable: %v", err)
-	}
 	for _, tc := range []struct {
 		name  string
-		day   time.Time
+		zone  string
+		year  int
+		month time.Month
+		day   int
 		hours int
 	}{
-		{name: "spring forward", day: time.Date(2026, 3, 8, 12, 0, 0, 0, loc), hours: 23},
-		{name: "fall back", day: time.Date(2026, 11, 1, 12, 0, 0, 0, loc), hours: 25},
+		{name: "spring forward", zone: "America/New_York", year: 2026, month: 3, day: 8, hours: 23},
+		{name: "fall back", zone: "America/New_York", year: 2026, month: 11, day: 1, hours: 25},
+		{name: "midnight spring forward", zone: "America/Santiago", year: 2026, month: 9, day: 6, hours: 23},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			from, before, err := rollupDayBounds(tc.day, loc.String())
+			loc, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Skipf("timezone data unavailable: %v", err)
+			}
+			day := time.Date(tc.year, tc.month, tc.day, 12, 0, 0, 0, loc)
+			from, before, err := rollupDayBounds(day, tc.zone)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := before.Sub(from); got != time.Duration(tc.hours)*time.Hour {
 				t.Fatalf("day duration = %s, want %dh", got, tc.hours)
+			}
+			if start := from.In(loc); start.Format("2006-01-02") != day.Format("2006-01-02") {
+				t.Fatalf("day start = %s, want local date %s", start, day.Format("2006-01-02"))
+			}
+			if end := before.In(loc); end.Format("2006-01-02") != day.AddDate(0, 0, 1).Format("2006-01-02") {
+				t.Fatalf("day end = %s, want start of next local date", end)
 			}
 		})
 	}

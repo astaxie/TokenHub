@@ -123,8 +123,7 @@ func usageRollupTarget(now time.Time, timezone string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("load dashboard timezone %q: %w", timezone, err)
 	}
-	localNow := now.In(loc)
-	return time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -1), nil
+	return localCalendarNoon(now, loc).AddDate(0, 0, -1), nil
 }
 
 // usageRollupBackfillBatchPerTick bounds how many historical days one tick

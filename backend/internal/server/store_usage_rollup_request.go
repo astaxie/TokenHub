@@ -17,25 +17,19 @@ func (s *GormStore) streamUsageReportRequestsWithRollup(ctx context.Context, db 
 	if err != nil {
 		return err
 	}
-	closedBefore, _, err := rollupDayBounds(time.Now(), timezone)
-	if err != nil {
-		return err
-	}
+	closedBefore := localCalendarNoon(time.Now(), loc).Format(bucketDayLayout)
 	query := db.WithContext(ctx).Table("request_daily_rollups AS requests").Select("requests.*").
 		Joins("JOIN usage_rollup_days AS days ON days.bucket_day = requests.bucket_day AND days.timezone = requests.timezone").
-		Where("requests.timezone = ? AND days.status = ? AND requests.bucket_day < ?", timezone, "ready", closedBefore.In(loc).Format(bucketDayLayout))
+		Where("requests.timezone = ? AND days.status = ? AND requests.bucket_day < ?", timezone, "ready", closedBefore)
 	if !scope.CreatedAtFrom.IsZero() {
-		first, _, err := rollupDayBounds(scope.CreatedAtFrom, timezone)
-		if err != nil {
-			return err
+		fromNoon := localCalendarNoon(scope.CreatedAtFrom, loc)
+		if usageReportDayStart(fromNoon, loc).Before(scope.CreatedAtFrom) {
+			fromNoon = fromNoon.AddDate(0, 0, 1)
 		}
-		if first.Before(scope.CreatedAtFrom) {
-			first = first.In(loc).AddDate(0, 0, 1)
-		}
-		query = query.Where("requests.bucket_day >= ?", first.In(loc).Format(bucketDayLayout))
+		query = query.Where("requests.bucket_day >= ?", fromNoon.Format(bucketDayLayout))
 	}
 	if !scope.CreatedAtBefore.IsZero() {
-		query = query.Where("requests.bucket_day < ?", scope.CreatedAtBefore.In(loc).Format(bucketDayLayout))
+		query = query.Where("requests.bucket_day < ?", localCalendarNoon(scope.CreatedAtBefore, loc).Format(bucketDayLayout))
 	}
 	var rows []requestDailyRollup
 	if err := query.Order("requests.bucket_day").Scan(&rows).Error; err != nil {
@@ -43,8 +37,7 @@ func (s *GormStore) streamUsageReportRequestsWithRollup(ctx context.Context, db 
 	}
 	cursor := scope.CreatedAtFrom
 	for _, row := range rows {
-		row.BucketDay = normalizeBucketDay(row.BucketDay)
-		day, err := time.ParseInLocation(bucketDayLayout, row.BucketDay, loc)
+		day, err := parseLocalCalendarNoon(row.BucketDay, loc)
 		if err != nil {
 			return err
 		}

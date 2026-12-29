@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -73,6 +74,92 @@ func TestUsageReportRollupMatchesDetail(t *testing.T) {
 	assertUsageReportRollupMatchesDetail(t, detailAll, rollupAll)
 	if rollupAll["window_start"] != detailAll["window_start"] || rollupAll["granularity"] != detailAll["granularity"] {
 		t.Fatalf("all-time rollup window/granularity = %v/%v, want %v/%v", rollupAll["window_start"], rollupAll["granularity"], detailAll["window_start"], detailAll["granularity"])
+	}
+}
+
+func TestUsageReportRollupBackfillMatchesDetailAcrossSkippedMidnight(t *testing.T) {
+	store := NewMemoryStore()
+	t.Cleanup(func() { _ = store.Close() })
+	timezone := "America/Santiago"
+	store.CreateResource("settings", AdminResource{ID: gatewaySettingsID, Status: StatusActive, Fields: map[string]any{dashboardTimezoneField: timezone}})
+	now := mustParseUsageReportTime(t, "2026-09-10T12:00:00Z")
+	for _, record := range []struct {
+		id     string
+		tokens int64
+		at     string
+	}{
+		{id: "before-transition", tokens: 1, at: "2026-09-05T04:30:00Z"},
+		{id: "folded-midnight", tokens: 2, at: "2026-09-06T03:30:00Z"},
+		{id: "transition-day", tokens: 4, at: "2026-09-06T04:30:00Z"},
+		{id: "after-transition", tokens: 8, at: "2026-09-07T02:30:00Z"},
+		{id: "next-morning", tokens: 16, at: "2026-09-07T03:30:00Z"},
+	} {
+		usage := UsageRecord{
+			ID: record.id, ProjectID: "project-a", ModelName: "model-a",
+			InputTokens: record.tokens, TotalTokens: record.tokens,
+			CreatedAt: mustParseUsageReportTime(t, record.at),
+		}
+		if err := store.db.Create(&usage).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := New(store)
+	user := AdminUser{Role: "admin"}
+	ctx := context.Background()
+	detail, err := server.usageReportForUser(ctx, user, "7d", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSantiagoReportSummary(t, detail, 31, 5)
+	partialScope := UsageSummaryScope{
+		Global:          true,
+		CreatedAtFrom:   mustParseUsageReportTime(t, "2026-09-05T04:30:00Z"),
+		CreatedAtBefore: mustParseUsageReportTime(t, "2026-09-09T03:00:00Z"),
+	}
+	partialDetail, err := store.QueryUsageTimeseriesWithRollup(ctx, partialScope, timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.usageRollupEnabled = true
+	target, err := usageRollupTarget(now, timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Run the real scheduler cutoff through history: skipped midnights used to
+	// duplicate one date and skip its neighbor during backfill.
+	if _, err := store.runUsageRollupBacklog(ctx, timezone, target.AddDate(0, 0, 1), 90); err != nil {
+		t.Fatal(err)
+	}
+	rolled, err := server.usageReportForUser(ctx, user, "7d", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSantiagoReportSummary(t, rolled, 31, 5)
+	assertUsageReportRollupMatchesDetail(t, detail, rolled)
+	partialRolled, err := store.QueryUsageTimeseriesWithRollup(ctx, partialScope, timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonEmpty := func(days []UsageDay) []UsageDay {
+		result := make([]UsageDay, 0, len(days))
+		for _, day := range days {
+			if day.UsageRecordCount > 0 || day.TotalTokens > 0 {
+				result = append(result, day)
+			}
+		}
+		return result
+	}
+	if !reflect.DeepEqual(nonEmpty(partialRolled), nonEmpty(partialDetail)) {
+		t.Fatalf("partial-window timeseries across skipped midnight = %+v, want detail %+v", nonEmpty(partialRolled), nonEmpty(partialDetail))
+	}
+}
+
+func assertSantiagoReportSummary(t *testing.T, report map[string]any, tokens, records int64) {
+	t.Helper()
+	summary := report["summary"].(map[string]any)
+	if summary["total_tokens"] != tokens || summary["usage_record_count"] != records {
+		t.Fatalf("summary total tokens/records = %v/%v, want %d/%d",
+			summary["total_tokens"], summary["usage_record_count"], tokens, records)
 	}
 }
 

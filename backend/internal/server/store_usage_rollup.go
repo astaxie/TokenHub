@@ -51,6 +51,25 @@ type requestDailyRollup struct {
 
 func (usageDailyRollup) TableName() string { return "usage_daily_rollups" }
 
+// localCalendarNoon returns local noon of the calendar date shown by t. Noon
+// stays inside the date when a DST transition skips or repeats midnight, and
+// AddDate on a noon value advances the calendar date reliably.
+func localCalendarNoon(t time.Time, loc *time.Location) time.Time {
+	local := t.In(loc)
+	return time.Date(local.Year(), local.Month(), local.Day(), 12, 0, 0, 0, loc)
+}
+
+// parseLocalCalendarNoon parses a stored YYYY-MM-DD bucket label as local noon
+// of that date. Parsing at midnight can normalize to the previous date where a
+// DST transition skips midnight.
+func parseLocalCalendarNoon(value string, loc *time.Location) (time.Time, error) {
+	parsed, err := time.Parse(bucketDayLayout, normalizeBucketDay(value))
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Date(parsed.Year(), parsed.Month(), parsed.Day(), 12, 0, 0, 0, loc), nil
+}
+
 func rollupDayBounds(day time.Time, timezone string) (time.Time, time.Time, error) {
 	timezone = strings.TrimSpace(timezone)
 	if timezone == "" {
@@ -60,9 +79,12 @@ func rollupDayBounds(day time.Time, timezone string) (time.Time, time.Time, erro
 	if err != nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("load dashboard timezone %q: %w", timezone, err)
 	}
-	local := day.In(loc)
-	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
-	return start.UTC(), start.AddDate(0, 0, 1).UTC(), nil
+	noon := localCalendarNoon(day, loc)
+	// Resolve each boundary from its own calendar date so a skipped midnight
+	// cannot make the end boundary fall before the start boundary.
+	start := usageReportDayStart(noon, loc)
+	before := usageReportDayStart(noon.AddDate(0, 0, 1), loc)
+	return start.UTC(), before.UTC(), nil
 }
 
 var usageRollupDimensions = []string{"projects", "models", "members", "providers", "provider_resources", "api_keys"}

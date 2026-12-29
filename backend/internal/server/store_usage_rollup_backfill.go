@@ -199,15 +199,18 @@ func (s *GormStore) missingUsageRollupDays(ctx context.Context, timezone string,
 	if err != nil {
 		return nil, err
 	}
-	var earliest time.Time
+	var oldestDay time.Time
 	for _, model := range []any{&UsageRecord{}, &RequestLog{}} {
 		var oldest struct{ CreatedAt time.Time }
 		err := s.db.WithContext(ctx).Model(model).Select("created_at").Order("created_at").Limit(1).Take(&oldest).Error
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
-		if !oldest.CreatedAt.IsZero() && (earliest.IsZero() || oldest.CreatedAt.Before(earliest)) {
-			earliest = oldest.CreatedAt
+		if !oldest.CreatedAt.IsZero() {
+			day := localCalendarNoon(oldest.CreatedAt, loc)
+			if oldestDay.IsZero() || day.Before(oldestDay) {
+				oldestDay = day
+			}
 		}
 	}
 	// A deletion can leave a pending day older than all remaining detail rows.
@@ -216,15 +219,15 @@ func (s *GormStore) missingUsageRollupDays(ctx context.Context, timezone string,
 		return nil, err
 	}
 	if len(pending) > 0 {
-		day, err := time.ParseInLocation(bucketDayLayout, normalizeBucketDay(pending[0]), loc)
+		day, err := parseLocalCalendarNoon(pending[0], loc)
 		if err != nil {
 			return nil, err
 		}
-		if earliest.IsZero() || day.Before(earliest) {
-			earliest = day
+		if oldestDay.IsZero() || day.Before(oldestDay) {
+			oldestDay = day
 		}
 	}
-	if earliest.IsZero() {
+	if oldestDay.IsZero() {
 		return nil, nil
 	}
 	var published []string
@@ -236,14 +239,11 @@ func (s *GormStore) missingUsageRollupDays(ctx context.Context, timezone string,
 	for _, day := range published {
 		ready[normalizeBucketDay(day)] = true
 	}
-	oldest := earliest.In(loc)
-	oldestDay := time.Date(oldest.Year(), oldest.Month(), oldest.Day(), 0, 0, 0, 0, loc)
-	last := endDay.In(loc)
-	last = time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, loc)
+	last := localCalendarNoon(endDay, loc)
 	missing := make([]time.Time, 0, limit)
 	for day := last.AddDate(0, 0, -1); !day.Before(oldestDay) && len(missing) < limit; day = day.AddDate(0, 0, -1) {
-		if !ready[day.Format("2006-01-02")] {
-			missing = append(missing, day)
+		if !ready[day.Format(bucketDayLayout)] {
+			missing = append(missing, usageReportDayStart(day, loc))
 		}
 	}
 	return missing, nil
