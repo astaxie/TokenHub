@@ -273,6 +273,56 @@ func TestStaleKeyTrialKeepsNewerCooldown(t *testing.T) {
 	}
 }
 
+func TestInFlightSuccessKeepsExpiredKeyCooldown(t *testing.T) {
+	store, _, id := newResourceRoutedStore(t, "flaky_resource")
+	breakerKeys(t, store, "first")
+	store.cooldownDuration, store.cooldownMax = time.Minute, time.Hour
+	ctx := withAttemptAPIKey(t.Context(), "first")
+	admit := func() (string, context.Context) {
+		t.Helper()
+		lease, attempt, err := store.CheckProviderResourceCapacity(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lease, attempt
+	}
+
+	// Below the threshold there is no cooldown, so any success ends the streak.
+	store.keyFailureThreshold = 2
+	store.FinishProviderResourceAttempt(ctx, id, "", AttemptFailed, Usage{})
+	assertKeyFailureRows(t, store, id, 1)
+	store.FinishProviderResourceAttempt(ctx, id, "", AttemptSucceeded, Usage{})
+	assertKeyFailureRows(t, store, id, 0)
+
+	store.keyFailureThreshold = 1
+	slowLease, slow := admit()
+	lease, failing := admit()
+	store.FinishProviderResourceAttempt(failing, id, lease, AttemptFailed, Usage{})
+	if err := keyFailures(store.db, id, "first").Model(&providerResourceKeyFailure{}).
+		Update("cooldown_until", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+		t.Fatal(err)
+	}
+	store.FinishProviderResourceAttempt(slow, id, slowLease, AttemptSucceeded, Usage{})
+	assertKeyFailureRows(t, store, id, 1)
+
+	lease, trial := admit()
+	deadline, claimed := keyHalfOpenDeadline(trial)
+	if !claimed || !deadline.Equal(deadline.Truncate(time.Microsecond)) {
+		t.Fatalf("expected a trial claim at database precision, got %v (claimed %v)", deadline, claimed)
+	}
+	if _, _, err := store.CheckProviderResourceCapacity(ctx, id); err == nil || AsHTTPError(err).Code != "api_key_resource_cooling_down" {
+		t.Fatalf("second request was admitted during the trial: %v", err)
+	}
+	store.FinishProviderResourceAttempt(trial, id, lease, AttemptFailed, Usage{})
+	var row providerResourceKeyFailure
+	if err := keyFailures(store.db, id, "first").First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.FailureCount != 2 || row.CooldownUntil == nil || row.CooldownUntil.Sub(row.UpdatedAt) != 2*time.Minute {
+		t.Fatalf("expected doubled cooldown, got %+v", row)
+	}
+}
+
 func TestResourceMonitorResetClearsDistinctKeyStreak(t *testing.T) {
 	store, _, id := newResourceRoutedStore(t, "flaky_resource")
 	breakerKeys(t, store, "key-a", "key-b")

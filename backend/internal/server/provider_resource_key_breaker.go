@@ -85,7 +85,9 @@ func (s *GormStore) claimKeyTrial(tx *gorm.DB, resourceID, keyID string, now tim
 	// row before the WHERE clause is built, so a pointer would compare against it.
 	expired := *row.CooldownUntil
 	if !now.Before(expired) {
-		next := now.Add(s.keyCooldownWindow(row.FailureCount))
+		// Completion matches this deadline exactly, and PostgreSQL stores
+		// microseconds, so drop the precision the column would lose.
+		next := now.Add(s.keyCooldownWindow(row.FailureCount)).Truncate(time.Microsecond)
 		claim := tx.Model(&providerResourceKeyFailure{}).Where("id = ? AND cooldown_until = ?", row.ID, expired).
 			Updates(map[string]any{"cooldown_until": next, "updated_at": now})
 		if claim.Error != nil {
@@ -179,13 +181,15 @@ func (s *GormStore) upsertKeyFailure(tx *gorm.DB, resourceID, keyID string, now 
 
 func recordKeySuccess(ctx context.Context, tx *gorm.DB, resource ProviderResource, now time.Time) error {
 	if keyID := attemptAPIKeyFromContext(ctx); keyID != "" {
-		// A trial clears only the cooldown it claimed. A later claim or failure
-		// moves the deadline past it, and that newer cooldown is kept.
-		bound := now
-		if deadline, ok := keyHalfOpenDeadline(ctx); ok && deadline.After(now) {
-			bound = deadline
+		// A parked key still owes one half-open trial after its cooldown expires,
+		// so only the trial that claimed the current deadline may clear it. Any
+		// other success resets a streak that has not reached a cooldown.
+		query := keyFailures(tx, resource.ID, keyID)
+		if deadline, ok := keyHalfOpenDeadline(ctx); ok {
+			query = query.Where("cooldown_until IS NULL OR cooldown_until = ?", deadline)
+		} else {
+			query = query.Where("cooldown_until IS NULL")
 		}
-		query := keyFailures(tx, resource.ID, keyID).Where("cooldown_until IS NULL OR cooldown_until <= ?", bound)
 		if err := query.Delete(&providerResourceKeyFailure{}).Error; err != nil {
 			return err
 		}
