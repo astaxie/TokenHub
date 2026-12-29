@@ -80,6 +80,9 @@ func TestEstimateRequestInputTokens(t *testing.T) {
 	}{
 		{`{"messages":[{"role":"user","content":` + chatParts + `}],"max_completion_tokens":999999}`, 1},
 		{`{"messages":[{"role":"tool","content":"result"}],"max_tokens":999999}`, 2},
+		{`{"messages":[{"role":"assistant","content":null,"refusal":"` + strings.Repeat("中", 256) + `"}]}`, 256},
+		{`{"messages":[{"role":"assistant","content":null,"refusal":"` + strings.Repeat(`\u4e2d`, 256) + `"}]}`, 256},
+		{`{"messages":[{"role":"assistant","content":"four","refusal":null}]}`, 1},
 		{`{"messages":[{"role":"assistant","tool_calls":[{"function":{"arguments":"12345"}}]}]}`, 9},
 		{`{"tools":[{"type":"function","name":"test"}]}`, 9},
 		{`{"functions":[{"name":"test"}]}`, 5},
@@ -318,5 +321,44 @@ func TestRequestInputLimitCountsPadding(t *testing.T) {
 		if got, _ := received.Load().(string); got != content {
 			t.Fatalf("upstream received %d bytes, want %d unchanged", len(got), len(content))
 		}
+	}
+}
+
+func TestRequestInputLimitCountsAssistantRefusal(t *testing.T) {
+	var calls atomic.Int32
+	var received atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var req struct {
+			Messages []struct{ Refusal string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 3 {
+			t.Errorf("unexpected upstream request: messages=%d err=%v", len(req.Messages), err)
+		} else {
+			received.Store(req.Messages[1].Refusal)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-ok","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer upstream.Close()
+	server, secret := newMetricsFailoverGateway(t, upstream.URL, upstream.URL)
+	handler := server.Handler()
+	refusal := strings.Repeat("中", 256)
+	body := json.RawMessage(`{"model":"metrics-failover-model","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"refusal":"` + refusal + `"},{"role":"user","content":"why"}]}`)
+	// The two short user turns add one token each.
+	for _, limit := range []int{32, 257} {
+		server.config.MaxRequestInputTokens = limit
+		resp := doJSON(t, handler, http.MethodPost, "/v1/chat/completions", body, secret)
+		if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body, `"input_tokens_exceeded"`) || calls.Load() != 0 {
+			t.Fatalf("limit %d: got %d calls=%d %s", limit, resp.Code, calls.Load(), resp.Body)
+		}
+	}
+	server.config.MaxRequestInputTokens = 258
+	resp := doJSON(t, handler, http.MethodPost, "/v1/chat/completions", body, secret)
+	if resp.Code != http.StatusOK || calls.Load() != 1 {
+		t.Fatalf("limit 258: got %d calls=%d %s", resp.Code, calls.Load(), resp.Body)
+	}
+	if got, _ := received.Load().(string); got != refusal {
+		t.Fatalf("upstream received a %d byte refusal, want %d", len(got), len(refusal))
 	}
 }

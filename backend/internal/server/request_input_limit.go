@@ -36,6 +36,11 @@ func estimateRequestInputTokens(request any) int64 {
 			add(estimateInputText(message.ReasoningContent))
 			add(estimateInputJSON(message.ToolCalls))
 			add(estimateInputJSON(message.raw["function_call"]))
+			// Assistant refusals have no typed field but are forwarded from raw.
+			var refusal any
+			if decodeResponsesJSON(message.raw["refusal"], &refusal) == nil {
+				add(estimateInputContent(refusal))
+			}
 		}
 		add(estimateInputJSON(req.Tools))
 		add(estimateInputJSON(req.ToolChoice))
