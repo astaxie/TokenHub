@@ -68,7 +68,10 @@ func isOperationalError(status int, code string) bool {
 
 // columnPrefix is an internal SQL table alias, never user input. COALESCE keeps
 // legacy NULL codes actionable, including otherwise unclassified 499 rows.
+func callerCancellationSQL(columnPrefix string) string {
+	return columnPrefix + "status_code = 499 AND COALESCE(" + columnPrefix + "error_code, '') = 'request_cancelled'"
+}
+
 func operationalErrorSQL(columnPrefix string) string {
-	return columnPrefix + "status_code >= 400 AND NOT (" + columnPrefix +
-		"status_code = 499 AND COALESCE(" + columnPrefix + "error_code, '') = 'request_cancelled')"
+	return columnPrefix + "status_code >= 400 AND NOT (" + callerCancellationSQL(columnPrefix) + ")"
 }

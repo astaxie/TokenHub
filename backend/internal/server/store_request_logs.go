@@ -159,6 +159,8 @@ func applyRequestLogStatus(db *gorm.DB, status string) *gorm.DB {
 		return db.Where("status_code < 400")
 	case "error":
 		return db.Where(operationalErrorSQL(""))
+	case "cancelled":
+		return db.Where(callerCancellationSQL(""))
 	default:
 		return db
 	}

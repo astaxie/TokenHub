@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -52,6 +54,17 @@ func TestCancellationAggregation(t *testing.T) {
 	}
 	if page.Summary.All != 10 || page.Summary.OK != 1 || page.Summary.Error != 8 || page.Pagination.Total != 10 {
 		t.Fatalf("all summary=%+v pagination=%+v", page.Summary, page.Pagination)
+	}
+	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests?status=cancelled&page_size=1&api_key_id="+key.ID, nil, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("cancelled filter returned %d: %s", response.Code, response.Body)
+	}
+	var cancelled RequestLogPage
+	if err := json.Unmarshal([]byte(response.Body), &cancelled); err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.Summary != page.Summary || cancelled.Pagination.Total != 1 || len(cancelled.Data) != 1 || cancelled.Data[0].RequestID != "cancellation_01" {
+		t.Fatalf("unexpected cancellation page: %+v", cancelled)
 	}
 	query.Status = "error"
 	for number := 1; number <= 3; number++ {

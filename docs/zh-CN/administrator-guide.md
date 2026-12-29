@@ -369,7 +369,7 @@ GPT-6 Sol／Luna 系列目录条目已携带这些配置，已导入的库存不
 
 确认的调用方断开会在请求及其已调用的路由尝试中记录为 `499/request_cancelled`。分类要求原始调用方上下文已取消，并且错误来自取消或可识别的连接断开。内部取消、协调租约丢失、带类型的供应商或护栏失败以及超时仍属于需要处理的错误。成功完成后发生的调用方取消不会改变成功结果。取消不会触发供应商故障转移或推理强度重试，也不会惩罚或恢复供应商熔断器。已提交的 SSE 响应保留原有 HTTP 状态；记录的 499 不会替换该响应，也不会追加成功结束标记。
 
-只有精确的 `499/request_cancelled` 组合会从请求日志的错误视图以及运营用量、API Key 和用量报表的错误总数中排除。这些请求仍计入总流量、延迟、Token 和费用统计，但不计为成功。在 **请求日志 > 全部** 中搜索 `request_cancelled` 可查看这些请求；搜索 `499` 还会包含其他仍计为错误的 499 结果。历史记录不会被改写。仅保留适配器已报告的用量，不会估算上游用量帧到达之前消耗的 Token。
+只有精确的 `499/request_cancelled` 组合会从请求日志的错误视图以及运营用量、API Key 和用量报表的错误总数中排除。**请求日志** 的 **客户端取消** 计数和筛选项会显示这些请求；成功率按成功 /（成功 + 失败）计算，分母为零时显示长破折号（—）。这些请求仍计入总流量、延迟、Token 和费用统计，但不计为成功。搜索 `499` 还会包含其他仍计为错误的 499 结果。历史记录不会被改写。仅保留适配器已报告的用量，不会估算上游用量帧到达之前消耗的 Token。
 
 使用 `sum(tokenhub_gateway_requests_total{status_code="499",error_code="request_cancelled"})` 统计取消数量，或使用 `sum(rate(tokenhub_gateway_requests_total{status_code="499",error_code="request_cancelled"}[5m]))` 查看取消速率。请求和尝试指标保留这些结果，已输出字节的取消流会增加 `tokenhub_gateway_stream_interruptions_total{error_code="request_cancelled"}`。根追踪和尝试追踪保留状态与错误码，但观察级别和 OpenTelemetry 状态不标记为错误。
 
