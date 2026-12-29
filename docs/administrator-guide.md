@@ -461,7 +461,9 @@ Model records and Provider model inventory also accept `pricing_periods`: a JSON
 
 ## Catalog Metadata Recovery
 
-Deleting an external model removes its database record and routes, but it does not edit `data/model-catalog.yaml` or the file configured by `TOKENHUB_MODEL_CATALOG_FILE`. Backend startup synchronizes tracked catalog metadata from that file again; administrators can trigger the same synchronization without a restart from **Settings → Base Settings → Sync Model Reference Catalog**. This synchronization does not import a model for a Provider, create a route, or publish it in `GET /v1/models`; those remain explicit administrative actions in their respective control areas.
+Deleting an external model removes its routes. If its exact name appears in `data/model-catalog.yaml` or the file set by `TOKENHUB_MODEL_CATALOG_FILE`, its original reference template is immediately available in the model picker again. A custom model without a catalog entry is deleted. Other models keep their prices and settings.
+
+To recover previously deleted templates without restarting, send an authenticated admin request to `POST /api/admin/models/restore-defaults/missing`. It inserts only missing catalog entries and returns their count in `restored`. It does not restore routes or publish models to `GET /v1/models`. **Settings → Base Settings → Sync Model Reference Catalog** still performs a full sync and can overwrite existing prices and settings.
 
 ## External Billing Connectors
 
