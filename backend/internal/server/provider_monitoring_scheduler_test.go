@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -65,6 +66,63 @@ func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 	})
 }
 
+type overlappingProbe struct {
+	calls atomic.Int32
+	slow  bool
+}
+
+func (p *overlappingProbe) ProbeProvider(ctx context.Context, _ Provider) (any, error) {
+	attempt := p.calls.Add(1)
+	if p.slow && attempt == 2 {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if !p.slow && attempt <= 3 {
+		return nil, errors.New("temporary failure")
+	}
+	return map[string]any{"ok": true}, nil
+}
+
+func TestProviderMonitoringRetryDuringSlowSweep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := NewMemoryStore()
+		defer func() { _ = store.Close() }()
+		provider := store.AddProvider(Provider{Name: "Recovering", Type: "recovering"})
+		store.AddProvider(Provider{Name: "Slow", Type: "slow"})
+		store.AddModel(Model{Name: "solo", Modality: "chat", Status: StatusActive})
+		store.AddRoute(ModelRoute{ModelName: "solo", ProviderID: provider.ID, ProviderModel: "solo"})
+		server := New(store)
+		defer func() { _ = server.Shutdown(context.Background()) }()
+		recovering, slow := &overlappingProbe{}, &overlappingProbe{slow: true}
+		server.adapterRegistry.Register("recovering", recovering, AdapterCapabilityProbe)
+		server.adapterRegistry.Register("slow", slow, AdapterCapabilityProbe)
+		server.providerMonitoring.StartScheduler(5 * time.Minute)
+		replica := newProviderMonitoringScheduler(store, server.runProviderMonitoring)
+		replica.StartScheduler(5 * time.Minute)
+		defer func() { _ = replica.Shutdown(context.Background()) }()
+
+		time.Sleep(5*time.Minute + time.Second)
+		synctest.Wait()
+		if recovering.calls.Load() != 3 || slow.calls.Load() != 2 {
+			t.Fatalf("minute 5: recovering=%d, slow=%d", recovering.calls.Load(), slow.calls.Load())
+		}
+		if _, err := store.SelectRouteCandidates("solo"); !errors.Is(err, ErrProviderMissing) {
+			t.Fatalf("expected unavailable route after three failures, got %v", err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		routes, err := store.SelectRouteCandidates("solo")
+		if recovering.calls.Load() != 4 || err != nil || len(routes) != 1 {
+			t.Fatalf("minute 6: attempts=%d, routes=%d, err=%v", recovering.calls.Load(), len(routes), err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if recovering.calls.Load() != 4 || slow.calls.Load() != 2 {
+			t.Fatalf("duplicate probe after sweep: recovering=%d, slow=%d", recovering.calls.Load(), slow.calls.Load())
+		}
+	})
+}
+
 func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) {
 	store := NewMemoryStore()
 	defer func() { _ = store.Close() }()
@@ -84,7 +142,7 @@ func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) 
 	defer func() { _ = server.Shutdown(context.Background()) }()
 	server.adapterRegistry.Register(provider.Type, timeoutHealthProbeAdapter{}, AdapterCapabilityProbe)
 	for range 2 {
-		next, err := server.providerMonitoring.runDue(context.Background(), now, true)
+		next, err := server.providerMonitoring.runDue(context.Background(), now, true, time.Time{})
 		if err != nil || next.Before(now.Add(2*time.Minute)) {
 			t.Fatalf("retry deadline = %v, err = %v", next, err)
 		}
@@ -114,22 +172,22 @@ func TestProviderMonitoringRetryUsesOnlyScheduledProviderFailures(t *testing.T) 
 func TestProviderMonitoringSchedulerRunsOncePerRevision(t *testing.T) {
 	store := NewMemoryStore()
 	runs := 0
-	scheduler := newProviderMonitoringScheduler(store, func(context.Context, bool) (time.Time, error) {
+	scheduler := newProviderMonitoringScheduler(store, func(context.Context, bool, time.Time) (time.Time, error) {
 		runs++
 		return time.Time{}, nil
 	})
 	base := time.Date(2026, time.October, 3, 12, 0, 0, 0, time.UTC)
 
-	if _, err := scheduler.runDue(context.Background(), base, false); err != nil {
+	if _, err := scheduler.runDue(context.Background(), base, false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := scheduler.runDue(context.Background(), base.Add(4*time.Minute), false); err != nil {
+	if _, err := scheduler.runDue(context.Background(), base.Add(4*time.Minute), false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if runs != 1 {
 		t.Fatalf("same scheduler revision ran %d times, want 1", runs)
 	}
-	if _, err := scheduler.runDue(context.Background(), base.Add(5*time.Minute), false); err != nil {
+	if _, err := scheduler.runDue(context.Background(), base.Add(5*time.Minute), false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if runs != 2 {
@@ -140,7 +198,7 @@ func TestProviderMonitoringSchedulerRunsOncePerRevision(t *testing.T) {
 func TestProviderMonitoringSchedulerRetriesFailedRevision(t *testing.T) {
 	store := NewMemoryStore()
 	runs := 0
-	scheduler := newProviderMonitoringScheduler(store, func(context.Context, bool) (time.Time, error) {
+	scheduler := newProviderMonitoringScheduler(store, func(context.Context, bool, time.Time) (time.Time, error) {
 		runs++
 		if runs == 1 {
 			return time.Time{}, errors.New("transient probe failure")
@@ -149,10 +207,10 @@ func TestProviderMonitoringSchedulerRetriesFailedRevision(t *testing.T) {
 	})
 	now := time.Date(2026, time.October, 3, 12, 0, 0, 0, time.UTC)
 
-	if _, err := scheduler.runDue(context.Background(), now, false); err == nil {
+	if _, err := scheduler.runDue(context.Background(), now, false, time.Time{}); err == nil {
 		t.Fatal("first scheduler run unexpectedly succeeded")
 	}
-	if _, err := scheduler.runDue(context.Background(), now.Add(time.Minute), false); err != nil {
+	if _, err := scheduler.runDue(context.Background(), now.Add(time.Minute), false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if runs != 2 {

@@ -118,10 +118,10 @@ func TestProviderMonitoringSchedulerRunsProbeOutOfBand(t *testing.T) {
 	adapter := &pluginHealthProbeAdapter{}
 	server.adapterRegistry.Register("scheduled_health", adapter, AdapterCapabilityProbe)
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
-	if _, err := server.providerMonitoring.runDue(context.Background(), now, false); err != nil {
+	if _, err := server.providerMonitoring.runDue(context.Background(), now, false, time.Time{}); err != nil {
 		t.Fatalf("run provider monitoring: %v", err)
 	}
-	if _, err := server.providerMonitoring.runDue(context.Background(), now, false); err != nil {
+	if _, err := server.providerMonitoring.runDue(context.Background(), now, false, time.Time{}); err != nil {
 		t.Fatalf("repeat provider monitoring: %v", err)
 	}
 	if adapter.calls != 1 {

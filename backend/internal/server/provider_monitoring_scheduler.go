@@ -18,18 +18,18 @@ const (
 
 type providerMonitoringScheduler struct {
 	store Store
-	run   func(context.Context, bool) (time.Time, error)
+	run   func(context.Context, bool, time.Time) (time.Time, error)
 
 	schedulerMu   sync.Mutex
 	schedulerStop context.CancelFunc
 	schedulerDone chan struct{}
 }
 
-func newProviderMonitoringScheduler(store Store, run func(context.Context, bool) (time.Time, error)) *providerMonitoringScheduler {
+func newProviderMonitoringScheduler(store Store, run func(context.Context, bool, time.Time) (time.Time, error)) *providerMonitoringScheduler {
 	return &providerMonitoringScheduler{store: store, run: run}
 }
 
-func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time, retryOnly bool) (time.Time, error) {
+func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time, retryOnly bool, nextSweep time.Time) (time.Time, error) {
 	if s == nil || s.store == nil || s.run == nil {
 		return time.Time{}, nil
 	}
@@ -44,7 +44,7 @@ func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time,
 		ran = true
 		return s.store.RunClusterOperation(ctx, providerMonitoringTaskName, func(ctx context.Context) error {
 			var err error
-			next, err = s.run(ctx, retryOnly)
+			next, err = s.run(ctx, retryOnly, nextSweep)
 			return err
 		})
 	}
@@ -71,6 +71,14 @@ func (s *providerMonitoringScheduler) runDue(ctx context.Context, now time.Time,
 	return next, err
 }
 
+// A retry must not start a new chain once the regular sweep is due.
+func providerRetryTimer(next, nextSweep time.Time) <-chan time.Time {
+	if next.IsZero() || !next.Before(nextSweep) || !time.Now().Before(nextSweep) {
+		return nil
+	}
+	return time.After(time.Until(next))
+}
+
 func (s *providerMonitoringScheduler) StartScheduler(interval time.Duration) {
 	if s == nil {
 		return
@@ -90,24 +98,20 @@ func (s *providerMonitoringScheduler) StartScheduler(interval time.Duration) {
 		defer close(s.schedulerDone)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-		var retry <-chan time.Time
-		now, retryOnly := time.Now(), false
+		sweep, retryOnly := time.Now(), false
 		for {
-			next, err := s.runDue(ctx, now, retryOnly)
+			nextSweep := sweep.Add(interval)
+			next, err := s.runDue(ctx, sweep, retryOnly, nextSweep)
 			if err != nil && ctx.Err() == nil {
 				log.Printf("[tokenhub] provider monitoring scheduler failed: %v", err)
 				next = time.Now().Add(providerMonitoringRetryInterval)
 			}
-			retry = nil
-			if !next.IsZero() {
-				retry = time.After(time.Until(next))
-			}
 			select {
 			case <-ctx.Done():
 				return
-			case now = <-ticker.C:
+			case sweep = <-ticker.C:
 				retryOnly = false
-			case now = <-retry:
+			case <-providerRetryTimer(next, nextSweep):
 				retryOnly = true
 			}
 		}
@@ -140,7 +144,7 @@ func (s *providerMonitoringScheduler) Shutdown(ctx context.Context) error {
 	}
 }
 
-func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool) (time.Time, error) {
+func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool, nextSweep time.Time) (time.Time, error) {
 	if s == nil {
 		return time.Time{}, nil
 	}
@@ -152,57 +156,85 @@ func (s *Server) runProviderMonitoring(ctx context.Context, retryOnly bool) (tim
 	if s.integrations == nil {
 		return time.Time{}, nil
 	}
-	now := time.Now()
 	failures, err := s.store.ProviderProbeFailures(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}
-	providers := s.store.ListProviders()
-	retries := make([]time.Time, len(providers))
+	// Keep retry deadlines live while unrelated probes are still running.
+	// All dispatches share the same cluster lease and concurrency limit.
+	type result struct {
+		id    string
+		retry time.Time
+	}
+	done := make(chan result)
+	pending := make(map[string]bool)
 	semaphore := make(chan struct{}, providerMonitoringCheckConcurrency)
-	var wait sync.WaitGroup
-	for i, provider := range providers {
-		if provider.Status != StatusActive {
-			continue
+	var next time.Time
+	schedule := func(due time.Time) {
+		if !due.IsZero() && (next.IsZero() || due.Before(next)) {
+			next = due
 		}
-		failure, failed := failures[provider.ID]
-		if retryOnly && !failed {
-			continue
-		}
-		if failed {
-			retries[i] = failure.Add(providerMonitoringRetryInterval)
-			if retryOnly && now.Before(retries[i]) {
+	}
+	dispatch := func(failures map[string]time.Time, retriesOnly bool) {
+		now := time.Now()
+		for _, provider := range s.store.ListProviders() {
+			if provider.Status != StatusActive || pending[provider.ID] {
 				continue
 			}
+			failure, failed := failures[provider.ID]
+			if retriesOnly && !failed {
+				continue
+			}
+			var due time.Time
+			if failed {
+				due = failure.Add(providerMonitoringRetryInterval)
+				if retriesOnly && now.Before(due) {
+					schedule(due)
+					continue
+				}
+			}
+			pending[provider.ID] = true
+			go func() {
+				defer func() { done <- result{provider.ID, due} }()
+				select {
+				case semaphore <- struct{}{}:
+				case <-ctx.Done():
+					return
+				}
+				defer func() { <-semaphore }()
+				deadline := time.Now().Add(providerMonitoringProbeTimeout)
+				if !time.Now().Before(due) {
+					due = s.checkProviderMonitoring(ctx, provider)
+				}
+				if !retriesOnly && ctx.Err() == nil {
+					quotaCtx, cancel := context.WithDeadline(ctx, deadline)
+					defer cancel()
+					s.refreshProviderMonitoringQuota(quotaCtx, provider)
+				}
+			}()
 		}
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			select {
-			case semaphore <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-semaphore }()
-			deadline := time.Now().Add(providerMonitoringProbeTimeout)
-			if !now.Before(retries[i]) {
-				retries[i] = s.checkProviderMonitoring(ctx, provider)
-			}
-			if !retryOnly && ctx.Err() == nil {
-				quotaCtx, cancel := context.WithDeadline(ctx, deadline)
-				defer cancel()
-				s.refreshProviderMonitoringQuota(quotaCtx, provider)
-			}
-		}()
 	}
-	wait.Wait()
-	var next time.Time
-	for _, retry := range retries {
-		if !retry.IsZero() && (next.IsZero() || retry.Before(next)) {
-			next = retry
+
+	dispatch(failures, retryOnly)
+	for len(pending) > 0 {
+		var retry <-chan time.Time
+		if err == nil && ctx.Err() == nil {
+			retry = providerRetryTimer(next, nextSweep)
+		}
+		select {
+		case completed := <-done:
+			delete(pending, completed.id)
+			schedule(completed.retry)
+		case <-retry:
+			// A manual success may have reset a streak since the last dispatch.
+			next = time.Time{}
+			failures, err = s.store.ProviderProbeFailures(ctx)
+			if err == nil {
+				dispatch(failures, true)
+			}
 		}
 	}
-	return next, nil
+	return next, err
 }
 
 func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider) time.Time {
