@@ -375,6 +375,12 @@ func appendStreamIdentity(current string, incoming string) string {
 	return current + incoming
 }
 
+// appendToolName folds a streamed function-name fragment into the declared
+// tools. Providers may stream deltas ("get_" + "weather"), send cumulative
+// snapshots ("get_" + "get_weather"), or repeat the complete name on later
+// chunks. Declared names disambiguate those forms; a genuine fragment can
+// repeat the character the current value ends with ("get_al" + "l") or start
+// with the current value ("l" + "lm_call" for "llm_call").
 func (d *chatSSEStreamDecoder) appendToolName(current string, incoming string) string {
 	if incoming == "" {
 		return current
@@ -382,17 +388,26 @@ func (d *chatSSEStreamDecoder) appendToolName(current string, incoming string) s
 	if current == "" {
 		return incoming
 	}
-	if incoming == current || strings.HasPrefix(incoming, current) {
-		return incoming
+	if len(d.declaredToolNames) == 0 {
+		return appendStreamIdentity(current, incoming)
 	}
 	combined := current + incoming
-	if d.isDeclaredToolName(combined) {
+	// Completing a declared name by concatenation is stronger evidence than a
+	// prefix match: "l"+"lm_call" is llm_call and "ha"+"ha" is haha even though
+	// the incoming fragment alone is not a declared name.
+	if d.isDeclaredToolName(combined) && !d.isDeclaredToolName(incoming) {
 		return combined
 	}
-	if d.isDeclaredToolName(current) && (strings.HasPrefix(current, incoming) || strings.HasSuffix(current, incoming)) {
+	if d.isDeclaredToolName(incoming) {
+		return incoming
+	}
+	if d.isDeclaredToolName(current) && !d.hasDeclaredToolPrefix(combined) {
 		return current
 	}
-	if d.isDeclaredToolName(incoming) {
+	if d.hasDeclaredToolPrefix(combined) {
+		return combined
+	}
+	if strings.HasPrefix(incoming, current) {
 		return incoming
 	}
 	return combined
@@ -404,6 +419,18 @@ func (d *chatSSEStreamDecoder) isDeclaredToolName(name string) bool {
 	}
 	_, ok := d.declaredToolNames[name]
 	return ok
+}
+
+func (d *chatSSEStreamDecoder) hasDeclaredToolPrefix(value string) bool {
+	if d == nil || value == "" || len(d.declaredToolNames) == 0 {
+		return false
+	}
+	for name := range d.declaredToolNames {
+		if strings.HasPrefix(name, value) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *chatSSEStreamDecoder) maybeStartTool(state *chatSSEToolState) error {

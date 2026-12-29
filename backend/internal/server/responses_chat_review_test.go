@@ -91,14 +91,17 @@ func TestChatSSEStreamBridgeAcceptsDoneWithoutFinishReason(t *testing.T) {
 
 func TestChatSSEStreamBridgeAssemblesFragmentedToolName(t *testing.T) {
 	cases := []struct {
-		name     string
-		toolName string
-		first    string
-		second   string
+		name      string
+		toolName  string
+		fragments []string
 	}{
-		{"prefix and suffix fragments", "get_weather", "get_", "weather"},
-		{"repeated character at fragment boundary", "get_all", "get_al", "l"},
-		{"provider repeats complete name", "get_weather", "get_weather", "get_weather"},
+		{"prefix and suffix fragments", "get_weather", []string{"get_", "weather"}},
+		{"repeated character at fragment boundary", "get_all", []string{"get_al", "l"}},
+		{"fragment starts with its own prefix", "llm_call", []string{"l", "lm_call"}},
+		{"repeated fragment composes declared name", "haha", []string{"ha", "ha"}},
+		{"repeated prefix character across fragments", "llm_call", []string{"l", "l", "m_call"}},
+		{"provider repeats complete name", "get_weather", []string{"get_weather", "get_weather"}},
+		{"cumulative snapshots", "get_weather", []string{"get_", "get_w", "get_weather"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -114,27 +117,30 @@ func TestChatSSEStreamBridgeAssemblesFragmentedToolName(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wire := reviewChatSSEFrame(t, map[string]any{
-				"choices": []any{map[string]any{
-					"index": 0,
-					"delta": map[string]any{"tool_calls": []any{map[string]any{
-						"index": 0, "id": "call_1", "type": "function",
-						"function": map[string]any{"name": testCase.first, "arguments": ""},
-					}}},
-				}},
-			}) + reviewChatSSEFrame(t, map[string]any{
-				"choices": []any{map[string]any{
-					"index": 0,
-					"delta": map[string]any{"tool_calls": []any{map[string]any{
-						"index":    0,
-						"function": map[string]any{"name": testCase.second, "arguments": "{}"},
-					}}},
-				}},
-			}) + reviewChatSSEFrame(t, map[string]any{
+			var wire strings.Builder
+			for index, fragment := range testCase.fragments {
+				function := map[string]any{"name": fragment, "arguments": ""}
+				if index == len(testCase.fragments)-1 {
+					function["arguments"] = "{}"
+				}
+				call := map[string]any{"index": 0, "function": function}
+				if index == 0 {
+					call["id"] = "call_1"
+					call["type"] = "function"
+				}
+				wire.WriteString(reviewChatSSEFrame(t, map[string]any{
+					"choices": []any{map[string]any{
+						"index": 0,
+						"delta": map[string]any{"tool_calls": []any{call}},
+					}},
+				}))
+			}
+			wire.WriteString(reviewChatSSEFrame(t, map[string]any{
 				"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "tool_calls"}},
-			}) + "data: [DONE]\n\n"
+			}))
+			wire.WriteString("data: [DONE]\n\n")
 
-			output, _, err := runReviewChatSSEStream(t, request, wire)
+			output, _, err := runReviewChatSSEStream(t, request, wire.String())
 			if err != nil {
 				t.Fatalf("fragmented tool stream failed: %v", err)
 			}
