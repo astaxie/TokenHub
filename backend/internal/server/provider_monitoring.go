@@ -140,7 +140,7 @@ func buildProviderMonitoringSnapshot(provider Provider, descriptor AdapterDescri
 		Resources:            resourceSignal,
 		ActiveProbe:          activeProbe,
 		Gateway:              gateway,
-		Quota:                ProviderQuotaSummary{Supported: adapterSupports(descriptor, AdapterCapabilityQuota)},
+		Quota:                ProviderQuotaSummary{Supported: providerQuotaSupported(provider, descriptor)},
 		QualityScore:         quality,
 		Trend:                observations.Trend,
 	}
@@ -237,27 +237,32 @@ func startOfUTCDay(value time.Time) time.Time {
 
 func (s *Server) populateProviderQuotaSummaries(snapshots []ProviderMonitoringSnapshot, resources []ProviderResource) {
 	for providerIndex := range snapshots {
-		if !snapshots[providerIndex].Quota.Supported {
+		snapshot := &snapshots[providerIndex]
+		if !snapshot.Quota.Supported {
 			continue
 		}
+		activeResources := 0
 		for _, resource := range resources {
-			if resource.ProviderID != snapshots[providerIndex].Provider.ID || resource.Status != StatusActive {
+			if resource.ProviderID != snapshot.Provider.ID || resource.Status != StatusActive {
 				continue
 			}
+			activeResources++
 			account := ProviderQuotaAccountSummary{ResourceID: resource.ID, ResourceName: resource.Name}
 			if quota, ok := s.cachedProviderMonitoringQuota(resource.ID, 0); ok {
 				account.Quota = quota
 			} else {
 				account.ErrorCode = "quota_not_cached"
 			}
-			summary := &snapshots[providerIndex].Quota
-			summary.Accounts = append(summary.Accounts, account)
-			if len(account.Quota) == 0 {
-				summary.FailedAccounts++
-				continue
+			appendProviderQuotaAccount(&snapshot.Quota, account)
+		}
+		if activeResources == 0 && isOpenCodeGoProvider(snapshot.Provider) {
+			account := ProviderQuotaAccountSummary{ResourceID: snapshot.Provider.ID, ResourceName: snapshot.Provider.Name}
+			if quota, ok := s.cachedProviderMonitoringQuota(snapshot.Provider.ID, 0); ok {
+				account.Quota = quota
+			} else {
+				account.ErrorCode = "quota_not_cached"
 			}
-			summary.SuccessfulAccounts++
-			mergeProviderQuotaSummary(summary, account.Quota)
+			appendProviderQuotaAccount(&snapshot.Quota, account)
 		}
 	}
 	for index := range snapshots {
@@ -267,9 +272,23 @@ func (s *Server) populateProviderQuotaSummaries(snapshots []ProviderMonitoringSn
 	}
 }
 
+func appendProviderQuotaAccount(summary *ProviderQuotaSummary, account ProviderQuotaAccountSummary) {
+	summary.Accounts = append(summary.Accounts, account)
+	if len(account.Quota) == 0 {
+		summary.FailedAccounts++
+		return
+	}
+	summary.SuccessfulAccounts++
+	mergeProviderQuotaSummary(summary, account.Quota)
+}
+
 type ProviderAccountQuotaSnapshot map[string]any
 
 func (s *Server) queryProviderMonitoringQuota(ctx context.Context, provider Provider, resource ProviderResource) (ProviderAccountQuotaSnapshot, error) {
+	descriptor, supported := s.adapterRegistry.Describe(provider.Type)
+	if !supported || !providerQuotaSupported(provider, descriptor) {
+		return nil, NewHTTPError(http.StatusBadRequest, "provider_resource_quota_unsupported", "Quota is not available for this provider resource")
+	}
 	if quota, ok := s.cachedProviderMonitoringQuota(resource.ID, providerMonitoringQuotaTTL); ok {
 		return quota, nil
 	}

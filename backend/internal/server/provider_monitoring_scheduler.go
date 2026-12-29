@@ -167,9 +167,10 @@ func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider)
 	}
 
 	descriptor, described := s.adapterRegistry.Describe(provider.Type)
-	if !described || !adapterSupports(descriptor, AdapterCapabilityQuota) {
+	if !described || !providerQuotaSupported(provider, descriptor) {
 		return
 	}
+	activeResources := 0
 	for _, resource := range s.store.ListProviderResources() {
 		if probeCtx.Err() != nil {
 			return
@@ -177,9 +178,16 @@ func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider)
 		if resource.ProviderID != provider.ID || resource.Status != StatusActive {
 			continue
 		}
+		activeResources++
 		if _, err := s.queryProviderMonitoringQuota(probeCtx, provider, resource); err != nil && probeCtx.Err() == nil {
 			_, code := statusAndCode(err)
 			log.Printf("[tokenhub] provider monitoring quota refresh failed for %s: %s", resource.ID, code)
+		}
+	}
+	if activeResources == 0 && isOpenCodeGoProvider(provider) {
+		if _, err := s.queryProviderMonitoringQuota(probeCtx, provider, ProviderResource{ID: provider.ID, ProviderID: provider.ID, Name: provider.Name}); err != nil && probeCtx.Err() == nil {
+			_, code := statusAndCode(err)
+			log.Printf("[tokenhub] provider monitoring quota refresh failed for %s: %s", provider.ID, code)
 		}
 	}
 }

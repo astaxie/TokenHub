@@ -423,7 +423,7 @@ export function ProviderChannelTable({
                     <small className="provider-monitor-subtle">{tx(providerPerformanceExplanation)}</small>
                   </div>
                 </td>
-                <td><ProviderAccountQuota quota={row.quota} refreshing={quotaRefreshing} resources={row.resources} onRefresh={refreshQuota} /></td>
+                <td><ProviderAccountQuota quota={row.quota} providerID={row.provider.id} refreshing={quotaRefreshing} resources={row.resources} onRefresh={refreshQuota} /></td>
                 <td>
                   <div className="row-actions provider-channel-actions">
                     {(config.actions ?? [])
@@ -473,11 +473,13 @@ export function providerQuotaReadAction(data: AppData, resource: ProviderResourc
 
 export function ProviderAccountQuota({
   quota,
+  providerID,
   refreshing,
   resources,
   onRefresh,
 }: {
   quota: ProviderQuotaSummary;
+  providerID?: string;
   refreshing: Record<string, boolean>;
   resources: ProviderResource[];
   onRefresh: (resource: ProviderResource) => void;
@@ -537,6 +539,16 @@ export function ProviderAccountQuota({
         >
           {accounts.map((account) => {
             const resource = resources.find((item) => item.id === account.resource_id);
+            const refreshTarget = resource ?? (providerID ? {
+              id: account.resource_id,
+              provider_id: providerID,
+              name: account.resource_name,
+              resource_type: "",
+              status: "active",
+              healthy: true,
+              priority: 0,
+              weight: 0,
+            } : undefined);
             const accountQuota = account.quota;
             const accountLabel = resource?.credential_summary?.account_email || resource?.credential_summary?.account_id || account.resource_name;
             const accountPlan = accountQuota?.plan_type || resource?.credential_summary?.plan_type || "-";
@@ -557,8 +569,8 @@ export function ProviderAccountQuota({
                 </div>
                 <button
                   aria-label={`${tx("刷新额度")} ${accountLabel}`}
-                  disabled={!resource || refreshing[account.resource_id]}
-                  onClick={() => resource && onRefresh(resource)}
+                  disabled={!refreshTarget || refreshing[account.resource_id]}
+                  onClick={() => refreshTarget && onRefresh(refreshTarget)}
                   type="button"
                 >
                   <RefreshCw size={13} />

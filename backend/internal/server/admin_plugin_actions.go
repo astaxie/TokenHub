@@ -260,19 +260,25 @@ func (s *Server) applyQuotaReadActionSideEffects(ctx context.Context, descriptor
 	if resourceID == "" {
 		return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_missing_resource", "Quota read action returned quota without a resource_id target")
 	}
-	resource, ok := s.store.GetProviderResource(resourceID)
-	if !ok {
-		return result, NewHTTPError(http.StatusNotFound, "provider_resource_not_found", "Provider resource not found")
+	resource, hasResource := s.store.GetProviderResource(resourceID)
+	var provider Provider
+	var providerOK bool
+	if hasResource {
+		provider, providerOK = s.providerByID(resource.ProviderID)
+	} else {
+		provider, providerOK = s.providerByID(resourceID)
+		if !providerOK || !isOpenCodeGoProvider(provider) {
+			return result, NewHTTPError(http.StatusNotFound, "provider_resource_not_found", "Provider resource not found")
+		}
 	}
-	provider, ok := s.providerByID(resource.ProviderID)
-	if !ok {
+	if !providerOK {
 		return result, NewHTTPError(http.StatusNotFound, "provider_not_found", "Provider not found")
 	}
 	if descriptor.Subject != "" && descriptor.Subject != provider.Type {
 		return result, NewHTTPError(http.StatusForbidden, "plugin_action_subject_mismatch", "Plugin action subject does not match the Provider type")
 	}
 	expectedResourceType := strings.TrimSpace(firstNonEmpty(descriptor.Metadata["provider_resource_type"], descriptor.Metadata["resource_type"]))
-	if expectedResourceType != "" && resource.ResourceType != expectedResourceType {
+	if expectedResourceType != "" && (!hasResource || resource.ResourceType != expectedResourceType) {
 		return result, NewHTTPError(http.StatusForbidden, "plugin_action_resource_type_mismatch", "Plugin action resource type does not match the Provider resource")
 	}
 	normalized, snapshot, fetchedAt, ok := pluginActionResultQuotaSnapshot(result.Data, time.Now().UTC())
@@ -280,10 +286,14 @@ func (s *Server) applyQuotaReadActionSideEffects(ctx context.Context, descriptor
 		return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_invalid_result", "Quota read action returned an invalid quota snapshot")
 	}
 	var saveErr error
-	if expected, ok := pluginActionResourceRevision(ctx); ok {
-		saveErr = s.store.SaveProviderResourceQuotaIfCurrent(ctx, resourceID, provider.Type, snapshot, fetchedAt, expected)
+	if hasResource {
+		if expected, ok := pluginActionResourceRevision(ctx); ok {
+			saveErr = s.store.SaveProviderResourceQuotaIfCurrent(ctx, resourceID, provider.Type, snapshot, fetchedAt, expected)
+		} else {
+			saveErr = s.store.SaveProviderResourceQuota(resourceID, provider.Type, snapshot, fetchedAt)
+		}
 	} else {
-		saveErr = s.store.SaveProviderResourceQuota(resourceID, provider.Type, snapshot, fetchedAt)
+		saveErr = s.store.SaveProviderResourceQuota(provider.ID, provider.Type, snapshot, fetchedAt)
 	}
 	if err := saveErr; err != nil {
 		return result, err

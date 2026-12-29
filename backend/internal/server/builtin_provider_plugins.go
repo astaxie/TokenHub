@@ -106,6 +106,9 @@ func registerBuiltinProviderAdapters(registry *AdapterRegistry, adapters map[str
 		defaultCatalogProviderType: true,
 		reasoningConfigurable:      boolPointer(true),
 		managedHeaders:             []string{"api-key", "x-api-key", "openai-organization", "openai-project"},
+		managementActions: []builtinProviderPluginCapability{
+			{id: "openai_compatible.quota.read", capability: "quota.read", subject: ProviderOpenAICompatible},
+		},
 		capabilities: []AdapterCapability{
 			AdapterCapabilityMedia,
 			AdapterCapabilityTranscription,
@@ -115,6 +118,7 @@ func registerBuiltinProviderAdapters(registry *AdapterRegistry, adapters map[str
 			AdapterCapabilityResponseStream,
 			AdapterCapabilityEmbeddings,
 			AdapterCapabilityRerank,
+			AdapterCapabilityQuota,
 			AdapterCapabilityProbe,
 		},
 	}); err != nil {

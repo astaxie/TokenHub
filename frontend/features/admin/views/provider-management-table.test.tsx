@@ -36,6 +36,34 @@ describe("Provider management view", () => {
     expect(screen.queryByText("查询失败")).not.toBeInTheDocument();
   });
 
+  it("allows refreshing a provider-level quota account", async () => {
+    const quota: ProviderQuotaSummary = {
+      supported: true,
+      remaining_percent: 30,
+      limit_reached: false,
+      successful_accounts: 1,
+      failed_accounts: 0,
+      accounts: [{
+        resource_id: "prv_go",
+        resource_name: "OpenCode Go",
+        quota: { remaining_percent: 30, used_percent: 70, limit_reached: false, fetched_at: 1 },
+      }],
+    };
+    const onRefresh = vi.fn();
+    render(<ProviderAccountQuota quota={quota} providerID="prv_go" refreshing={{}} resources={[]} onRefresh={onRefresh} />);
+    const user = userEvent.setup();
+    await user.tab();
+    const refresh = screen.getByRole("button", { name: "刷新额度 OpenCode Go" });
+    expect(refresh).toBeEnabled();
+    await user.click(refresh);
+    expect(onRefresh).toHaveBeenCalledWith(expect.objectContaining({
+      id: "prv_go",
+      provider_id: "prv_go",
+      name: "OpenCode Go",
+      resource_type: "",
+    }));
+  });
+
   it("shows inventory counts separately from health and does not claim unobserved health", () => {
     setup();
     const row = screen.getByRole("row", { name: /Example Provider/ });
