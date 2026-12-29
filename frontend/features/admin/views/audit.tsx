@@ -23,7 +23,9 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
   const [requestPage, setRequestPage] = useState(1);
   const [requestPageSize, setRequestPageSize] = useState(20);
   const [requestPagination, setRequestPagination] = useState<RequestLogPagination>(() => emptyRequestLogPagination(1, 20));
-  const [requestSummary, setRequestSummary] = useState<RequestLogSummary>(() => emptyRequestLogSummary());
+  const [requestSummary, setRequestSummary] = useState<RequestLogSummary | null>(null);
+  const [requestSummaryError, setRequestSummaryError] = useState("");
+  const [requestSummaryRevision, setRequestSummaryRevision] = useState(0);
   const [requestListLoading, setRequestListLoading] = useState(false);
   const [requestListError, setRequestListError] = useState("");
   const [selectedRequestID, setSelectedRequestID] = useState("");
@@ -92,7 +94,8 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
 
   useEffect(() => {
     if (activeAuditTab !== "requests") return;
-    setRequestSummary(emptyRequestLogSummary());
+    setRequestSummary(null);
+    setRequestSummaryError("");
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       adminFetch(api, auditRequestSummaryPath(requestFilters), { signal: controller.signal })
@@ -105,14 +108,14 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
         })
         .catch((err) => {
           if (controller.signal.aborted || isAuthExpiredError(err)) return;
-          setRequestSummary(emptyRequestLogSummary());
+          setRequestSummaryError(tx("请求统计暂时不可用"));
         });
     }, requestFilters.query.trim() ? 250 : 0);
     return () => {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [activeAuditTab, api, requestFilters]);
+  }, [activeAuditTab, api, requestFilters, requestSummaryRevision]);
 
   const requestLogPagination = useMemo<PaginationState>(() => {
     const pageCount = Math.max(1, requestPagination.total_pages);
@@ -182,6 +185,7 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
   }, [activeAuditTab, api, selectedRequestID]);
 
   const requestStats = useMemo(() => {
+    if (!requestSummary) return null;
     const successRate = requestSummary.all ? Math.round((requestSummary.ok / requestSummary.all) * 100) : 0;
     return {
       total: requestSummary.all,
@@ -192,9 +196,9 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
   }, [requestSummary]);
 
   const filters = [
-    { key: "all", label: `${tx("全部")} ${requestSummary.all}` },
-    { key: "ok", label: `${tx("成功")} ${requestSummary.ok}` },
-    { key: "error", label: `${tx("失败")} ${requestSummary.error}` },
+    { key: "all", label: requestSummary ? `${tx("全部")} ${requestSummary.all}` : tx("全部") },
+    { key: "ok", label: requestSummary ? `${tx("成功")} ${requestSummary.ok}` : tx("成功") },
+    { key: "error", label: requestSummary ? `${tx("失败")} ${requestSummary.error}` : tx("失败") },
   ] as const;
   const timeFilters = [
     { key: "all", label: tx("全部时间") },
@@ -215,7 +219,7 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
         >
           <Activity size={15} />
           <span>{tx("大模型请求历史")}</span>
-          <strong>{formatNumber(requestSummary.all)}</strong>
+          <strong>{requestSummary ? formatNumber(requestSummary.all) : "—"}</strong>
         </button>
         {showAdminAudit ? (
           <button
@@ -293,10 +297,21 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
             </div>
 
             <div className="metrics request-metrics">
-              <RequestMetric label="总请求" value={formatNumber(requestStats.total)} icon={Activity} />
-              <RequestMetric label="成功率" value={`${requestStats.successRate}%`} icon={Check} />
-              <RequestMetric label="失败请求" value={formatNumber(requestStats.failures)} icon={AlertCircle} />
-              <RequestMetric label="平均延迟" value={`${requestStats.averageLatency}ms`} icon={Gauge} />
+              {requestSummaryError ? (
+                <div className="request-metrics-unavailable" role="alert">
+                  <span>{requestSummaryError}</span>
+                  <button className="secondary-button" type="button" onClick={() => setRequestSummaryRevision((value) => value + 1)}>{tx("重试")}</button>
+                </div>
+              ) : requestSummary && requestStats ? (
+                <>
+                  <RequestMetric label="总请求" value={formatNumber(requestStats.total)} icon={Activity} />
+                  <RequestMetric label="成功率" value={`${requestStats.successRate}%`} icon={Check} />
+                  <RequestMetric label="失败请求" value={formatNumber(requestStats.failures)} icon={AlertCircle} />
+                  <RequestMetric label="平均延迟" value={`${requestStats.averageLatency}ms`} icon={Gauge} />
+                </>
+              ) : (
+                <div className="request-metrics-unavailable" role="status">{tx("加载中")}...</div>
+              )}
             </div>
 
             <div className="request-history-layout">
@@ -379,15 +394,6 @@ function emptyRequestLogPagination(page: number, pageSize: number): RequestLogPa
     page_size: pageSize,
     total: 0,
     total_pages: 0,
-  };
-}
-
-function emptyRequestLogSummary(): RequestLogSummary {
-  return {
-    all: 0,
-    ok: 0,
-    error: 0,
-    average_latency_ms: 0,
   };
 }
 

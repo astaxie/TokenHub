@@ -137,3 +137,27 @@ for (const mobile of [false, true]) {
     await capture(page, info, panel, `rejected-${mobile ? "mobile" : "desktop"}`, "路由前拒绝原因直接显示", "viewport");
   });
 }
+
+test("retrieval-layout audit-summary-unavailable", async ({ page, api }, info) => {
+  api.respond("GET", "/api/admin/audit/events", { data: [] });
+  api.respond("GET", "/api/admin/api-keys", { data: [] });
+  const filters = { status: "all", q: "", since: "2026-09-06T02:00:00.000Z", until: fixedTime };
+  api.define("GET", "/api/admin/audit/requests", () => ({ json: { data: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 }, summary: { all: 0, ok: 0, error: 0, average_latency_ms: 0 } } }), query => expect(Object.fromEntries(query)).toEqual({ ...filters, page: "1", page_size: "20", include_summary: "false" }));
+  let summaryCalls = 0;
+  api.define("GET", "/api/admin/audit/requests/summary", () => {
+    summaryCalls += 1;
+    if (summaryCalls === 1) return { status: 503, json: { error: { message: "Synthetic request summary unavailable" } } };
+    return { json: { all: 0, ok: 0, error: 0, average_latency_ms: 0 } };
+  }, query => expect(Object.fromEntries(query)).toEqual(filters));
+  await page.goto("/audit");
+  const metrics = page.locator(".request-metrics");
+  await expect(metrics.getByRole("alert")).toContainText("请求统计暂时不可用");
+  await expect(metrics.getByText("成功率")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /大模型请求历史/ })).toContainText("—");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture(page, info, metrics, "audit-summary-unavailable", "请求统计不可用提示与重试", "viewport");
+  await metrics.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(metrics.locator("article").filter({ hasText: "成功率" })).toContainText("0%");
+  await expect(page.getByRole("tab", { name: /大模型请求历史/ })).toContainText("0");
+  expect(summaryCalls).toBe(2);
+});
