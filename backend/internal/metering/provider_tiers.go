@@ -37,19 +37,15 @@ func ParseProviderContextTiers(metadata map[string]string, serviceTier string) (
 	return nil, ""
 }
 
-// SelectProviderContextTier honors an upstream tier label when it matches a
-// configured tier; otherwise it selects by prompt tokens with fail-closed
-// behavior for missing usage.
+// SelectProviderContextTier resolves the applicable supplier service group from
+// an upstream tier label, then enforces that group's prompt-token bounds with
+// fail-closed behavior for missing usage. A service label never bypasses a
+// context threshold.
 func SelectProviderContextTier(cfg *ContextTierConfig, contextTokens int64, supplierTier string, unverified bool) (ContextTier, string, string) {
 	if cfg == nil || len(cfg.Tiers) == 0 {
 		return ContextTier{}, "", ""
 	}
 	if label := strings.TrimSpace(supplierTier); label != "" {
-		for _, tier := range cfg.Tiers {
-			if strings.EqualFold(tier.Name, label) {
-				return tier, tier.Name, SupplierTierFeedbackReason
-			}
-		}
 		prefix := strings.ToLower(label) + ":"
 		group := &ContextTierConfig{}
 		for _, tier := range cfg.Tiers {
@@ -68,47 +64,56 @@ func SelectProviderContextTier(cfg *ContextTierConfig, contextTokens int64, supp
 	return SelectContextTier(cfg, contextTokens, unverified)
 }
 
-func parseSupplierTiersField(raw, referenceRaw, serviceTier string) *ContextTierConfig {
+func supplierEnvelopeValid(raw string) bool {
 	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil
+	if raw == "" || raw[0] != '{' {
+		return true
 	}
 	var envelope struct {
-		Currency string            `json:"currency"`
-		Unit     string            `json:"unit"`
-		Tiers    []json.RawMessage `json:"tiers"`
+		Currency string `json:"currency"`
+		Unit     string `json:"unit"`
 	}
-	_ = json.Unmarshal([]byte(raw), &envelope)
-	entries := envelope.Tiers
-	if len(entries) == 0 {
-		if err := json.Unmarshal([]byte(raw), &entries); err != nil || len(entries) == 0 {
-			return nil
-		}
+	if json.Unmarshal([]byte(raw), &envelope) != nil {
+		return false
 	}
 	if envelope.Currency != "" && !strings.EqualFold(envelope.Currency, "USD") {
-		return nil
+		return false
 	}
 	if envelope.Unit != "" && !strings.EqualFold(envelope.Unit, "per_million_tokens") {
+		return false
+	}
+	return true
+}
+
+func supplierEnvelopeTiers(raw string) ([]json.RawMessage, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !supplierEnvelopeValid(raw) {
+		return nil, false
+	}
+	var envelope struct {
+		Tiers []json.RawMessage `json:"tiers"`
+	}
+	if err := json.Unmarshal([]byte(raw), &envelope); err == nil {
+		return envelope.Tiers, true
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
+		return nil, false
+	}
+	return entries, true
+}
+
+func parseSupplierTiersField(raw, referenceRaw, serviceTier string) *ContextTierConfig {
+	entries, ok := supplierEnvelopeTiers(raw)
+	if !ok || len(entries) == 0 {
 		return nil
 	}
 	return buildSupplierTierConfig(entries, supplierRatesFromJSON(referenceRaw), serviceTier)
 }
 
 func parseReferencePriceTiers(raw, serviceTier string) *ContextTierConfig {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-		return nil
-	}
-	entriesRaw, ok := doc["tiers"]
-	if !ok {
-		return nil
-	}
-	var entries []json.RawMessage
-	if err := json.Unmarshal(entriesRaw, &entries); err != nil || len(entries) == 0 {
+	entries, ok := supplierEnvelopeTiers(raw)
+	if !ok || len(entries) == 0 {
 		return nil
 	}
 	return buildSupplierTierConfig(entries, supplierRatesFromJSON(raw), serviceTier)
@@ -125,7 +130,7 @@ type supplierTierEntry struct {
 func supplierRatesFromJSON(raw string) map[string]float64 {
 	result := make(map[string]float64)
 	raw = strings.TrimSpace(raw)
-	if raw == "" {
+	if raw == "" || !supplierEnvelopeValid(raw) {
 		return result
 	}
 	var doc map[string]json.RawMessage
@@ -264,7 +269,7 @@ func parseSupplierTierGroup(entries []supplierTierEntry, base map[string]float64
 	}
 	if len(entries) > 0 {
 		last := &entries[len(entries)-1]
-		if last.Lower == 0 && last.Upper > 0 {
+		if last.Upper > 0 {
 			last.Upper = 0
 		}
 	}

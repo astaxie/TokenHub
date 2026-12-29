@@ -1,10 +1,13 @@
 package server
 
 import (
+	"encoding/json"
 	"math"
 	"strconv"
 	"testing"
 	"time"
+
+	"tokenhub/backend/internal/metering"
 )
 
 const testContextTierPrices = `{"tiers":[
@@ -37,10 +40,10 @@ func TestPriceUsageAppliesContextTiers(t *testing.T) {
 		wantTier string
 		wantCost float64
 	}{
-		{"standard boundary", 32000, 1000, "standard", (32000*1 + 1000*4) / 1_000_000},
-		{"long lower edge", 32001, 1000, "long", (32001*2 + 1000*8) / 1_000_000},
-		{"long upper edge", 128000, 1000, "long", (128000*2 + 1000*8) / 1_000_000},
-		{"ultra", 200000, 1000, "ultra", (200000*4 + 1000*16) / 1_000_000},
+		{"standard boundary", 32000, 1000, "standard", (32000*1 + 1000*4) / 1_000_000.0},
+		{"long lower edge", 32001, 1000, "long", (32001*2 + 1000*8) / 1_000_000.0},
+		{"long upper edge", 128000, 1000, "long", (128000*2 + 1000*8) / 1_000_000.0},
+		{"ultra", 200000, 1000, "ultra", (200000*4 + 1000*16) / 1_000_000.0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			usage := priceUsageAt(model, Usage{PromptTokens: tc.prompt, CompletionTokens: tc.output}, at)
@@ -86,7 +89,7 @@ func TestPriceUsageContextTierComposesWithPricingPeriods(t *testing.T) {
 		t.Fatalf("tier = %q, want ultra", usage.PricingTier)
 	}
 	// The tier overrides the period prices, not the other way around.
-	want := (200000*4 + 1000*16) / 1_000_000
+	want := (200000*4 + 1000*16) / 1_000_000.0
 	if math.Abs(usage.CostUSD-want) > 1e-12 {
 		t.Fatalf("cost = %.12f, want %.12f", usage.CostUSD, want)
 	}
@@ -103,7 +106,7 @@ func TestPriceUsageContextTierFailsClosedOnMissingPromptTokens(t *testing.T) {
 	if usage.PricingTier != "ultra" {
 		t.Fatalf("missing prompt tokens should fall back to highest tier, got %q", usage.PricingTier)
 	}
-	want := 1000 * 16 / 1_000_000
+	want := 1000 * 16 / 1_000_000.0
 	if math.Abs(usage.CostUSD-want) > 1e-12 {
 		t.Fatalf("cost = %.12f, want %.12f", usage.CostUSD, want)
 	}
@@ -168,10 +171,10 @@ func TestApplyProviderContextTiersPrefersSupplierCatalog(t *testing.T) {
 		InputPriceUSDPer1M:  0.1,
 		OutputPriceUSDPer1M: 0.5,
 		Metadata: map[string]string{
-			supplierReferencePricesKey: `{"input":0.1,"output":0.5,"cache_read":0.01,"cache_write":0.125}`,
-			supplierPricingTiersKey:    `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5,"cache_read":0.05,"cache_write":0.625,"cache_write_1h":1}]`,
-			contextTierEnabledKey:      "true",
-			contextTierPricesKey:       testContextTierPrices,
+			metering.SupplierReferencePricesKey: `{"input":0.1,"output":0.5,"cache_read":0.01,"cache_write":0.125}`,
+			metering.SupplierPricingTiersKey:    `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5,"cache_read":0.05,"cache_write":0.625,"cache_write_1h":1}]`,
+			contextTierEnabledKey:               "true",
+			contextTierPricesKey:                testContextTierPrices,
 		},
 	}
 	short, shortTier := applyProviderContextTiers(provider, Usage{PromptTokens: 10000})
@@ -186,8 +189,8 @@ func TestApplyProviderContextTiersPrefersSupplierCatalog(t *testing.T) {
 	if fallbackTier != "tier_1" || unverified.InputPriceUSDPer1M != 0.5 {
 		t.Fatalf("unverified usage must fail closed on supplier highest tier: %q %+v", fallbackTier, unverified)
 	}
-	delete(provider.Metadata, supplierPricingTiersKey)
-	delete(provider.Metadata, supplierReferencePricesKey)
+	delete(provider.Metadata, metering.SupplierPricingTiersKey)
+	delete(provider.Metadata, metering.SupplierReferencePricesKey)
 	local, localTier := applyProviderContextTiers(provider, Usage{PromptTokens: 200000})
 	if localTier != "ultra" || local.InputPriceUSDPer1M != 4 {
 		t.Fatalf("expected TokenHub local provider tier fallback: %q %+v", localTier, local)
@@ -205,4 +208,130 @@ func TestUsageFromMapCapturesSupplierTierFeedback(t *testing.T) {
 	if usage.SupplierTier != "priority" || usage.PromptTokens != 600000 {
 		t.Fatalf("supplier tier feedback not captured: %+v", usage)
 	}
+}
+
+func TestTenantShadowIgnoresSupplierTierFeedback(t *testing.T) {
+	model := testTieredModel()
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	usage := Usage{PromptTokens: 200000, CompletionTokens: 1000, SupplierTier: "standard"}
+	live := priceUsageAt(model, usage, at)
+	if live.PricingTier != "ultra" {
+		t.Fatalf("live tier = %q, want ultra", live.PricingTier)
+	}
+	admission := &meteringRequestSnapshot{RequestID: "req_tenant_shadow", Price: legacyMeteringPrice(model, at, false)}
+	tenant := shadowPrice(&admission.Price, usage, live.CostUSD)
+	if tenant.Status != "estimated" || tenant.Tier != "ultra" || tenant.Charge == nil {
+		t.Fatalf("tenant shadow used supplier feedback: %+v", tenant)
+	}
+	liveDecimal := strconv.FormatFloat(live.CostUSD, 'f', 12, 64)
+	if !equalStatementMoney(tenant.Charge.Amount, liveDecimal) {
+		t.Fatalf("tenant shadow amount = %s, want %s", tenant.Charge.Amount, liveDecimal)
+	}
+	settlement := &struct {
+		Tenant   meteringShadowCharge    `json:"tenant"`
+		Attempts []meteringAttemptCharge `json:"attempts"`
+	}{Tenant: tenant}
+	out := &statementResult{}
+	appendTenantStatement(out, &statementEvidence{Admission: admission, At: at, Settlement: settlement}, model.Name)
+	if len(out.Rows) != 1 {
+		t.Fatalf("statement rows = %d, want 1", len(out.Rows))
+	}
+	row := out.Rows[0]
+	if row.Status != "estimated" || row.Reason != "recorded_tenant_charge" {
+		t.Fatalf("statement row not reconciled: status=%q reason=%q", row.Status, row.Reason)
+	}
+	if row.Amount == nil || !equalStatementMoney(*row.Amount, liveDecimal) || row.Price == nil || row.Price.ContextTier != "ultra" {
+		t.Fatalf("statement disagrees with live charge: amount=%v price=%+v", row.Amount, row.Price)
+	}
+}
+
+func TestApplyNativePriceMetadataPreservesPublishedCardTiers(t *testing.T) {
+	cardTiers, err := metering.ParseContextTiers(testContextTierPrices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	for _, model := range []Model{
+		{Modality: "chat"},
+		testTieredModel(),
+	} {
+		card := meteringRateCard{
+			Kind:         "tenant",
+			Target:       "tiered-chat",
+			Source:       "published_rate_card",
+			Currency:     "USD",
+			Rates:        metering.Rates{Input: "1", CacheRead: "0.1", CacheWrite: "1.25", CacheWrite5m: "1.5", CacheWrite1h: "2", Output: "4"},
+			ContextTiers: cardTiers,
+		}
+		snapshot := card.at(at)
+		applyNativePriceMetadata(&snapshot, model)
+		if snapshot.ContextTiers != cardTiers {
+			t.Fatalf("published card tiers were replaced for model metadata %+v: %+v", model.Metadata, snapshot.ContextTiers)
+		}
+	}
+}
+
+func TestProbeProviderStreamEventUsageCarriesTopLevelServiceTier(t *testing.T) {
+	frame := `{"service_tier":"priority","usage":{"prompt_tokens":1000,"completion_tokens":50}}`
+	stream, ok := probeProviderStreamEvent(frame).usage()
+	if !ok || stream.SupplierTier != "priority" || stream.PromptTokens != 1000 {
+		t.Fatalf("stream frame lost top-level service tier: ok=%v usage=%+v", ok, stream)
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(frame), &body); err != nil {
+		t.Fatal(err)
+	}
+	nonStream := usageFromMap(body)
+	if nonStream.SupplierTier != stream.SupplierTier || nonStream.PromptTokens != stream.PromptTokens {
+		t.Fatalf("stream and non-stream supplier feedback differ: stream=%+v nonStream=%+v", stream, nonStream)
+	}
+	provider := ProviderModel{
+		Modality:            "chat",
+		InputPriceUSDPer1M:  0.1,
+		OutputPriceUSDPer1M: 0.5,
+		Metadata: map[string]string{
+			metering.SupplierPricingTiersKey: `{"currency":"USD","unit":"per_million_tokens","tiers":[{"service_tier":"priority","input_length_label":"<=100000","input":0.45,"output":1.8},{"service_tier":"priority","input_length_label":">100000","input":0.9,"output":3.6}]}`,
+		},
+	}
+	streamPriced, streamTier := applyProviderContextTiers(provider, stream)
+	nonStreamPriced, nonStreamTier := applyProviderContextTiers(provider, nonStream)
+	if streamTier != nonStreamTier || streamPriced.InputPriceUSDPer1M != nonStreamPriced.InputPriceUSDPer1M {
+		t.Fatalf("stream and non-stream selected different supplier rates: %q %+v vs %q %+v", streamTier, streamPriced, nonStreamTier, nonStreamPriced)
+	}
+	if streamTier != "priority:<=100000" || streamPriced.InputPriceUSDPer1M != 0.45 {
+		t.Fatalf("unexpected supplier rate for priority feedback: %q %+v", streamTier, streamPriced)
+	}
+}
+
+func TestBoundedFinalTierRejectedByAdminAndRateCard(t *testing.T) {
+	bounded := `{"tiers":[
+		{"name":"standard","up_to_tokens":32000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1.25","cache_write_5m":"1.5","cache_write_1h":"2","output":"4"}},
+		{"name":"long","up_to_tokens":128000,"rates":{"input":"2","cache_read":"0.2","cache_write":"2.5","cache_write_5m":"3","cache_write_1h":"4","output":"8"}}
+	]}`
+	metadata := map[string]string{
+		contextTierEnabledKey: "true",
+		contextTierPricesKey:  bounded,
+	}
+	if err := validateContextTierPricingMetadata(metadata); err == nil {
+		t.Fatal("admin metadata validation accepted a bounded final tier")
+	}
+	cfg, err := metering.ParseContextTiers(bounded)
+	if err == nil || cfg != nil {
+		t.Fatalf("shared validator accepted a bounded final tier: %+v", cfg)
+	}
+	card := meteringRateCard{
+		Kind:         "tenant",
+		Target:       "tiered-chat",
+		Source:       "rate_card",
+		Currency:     "USD",
+		Rates:        metering.Rates{Input: "1", CacheRead: "0.1", CacheWrite: "1.25", CacheWrite5m: "1.5", CacheWrite1h: "2", Output: "4"},
+		ContextTiers: &contextTierConfig{Tiers: []contextTier{{Name: "standard", UpToTokens: 32000, Rates: cardBaseRates()}}},
+	}
+	if err := card.validate(); err == nil {
+		t.Fatal("rate-card validation accepted a bounded final tier")
+	}
+}
+
+func cardBaseRates() metering.Rates {
+	return metering.Rates{Input: "1", CacheRead: "0.1", CacheWrite: "1.25", CacheWrite5m: "1.5", CacheWrite1h: "2", Output: "4"}
 }

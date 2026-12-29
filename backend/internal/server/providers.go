@@ -1224,10 +1224,18 @@ func (probe providerStreamEventProbe) usage() (Usage, bool) {
 	if json.Unmarshal(value, &usageMap) != nil || len(usageMap) == 0 {
 		return Usage{}, false
 	}
-	// usageFromMap only ever reads body["usage"], so handing it the decoded
-	// usage object under that one key is the same call the whole-payload map
-	// used to make.
-	return usageFromMap(map[string]any{"usage": usageMap}), true
+	// Forward top-level service-tier feedback alongside the usage object so
+	// single-line Chat SSE frames match non-streaming usage attribution.
+	body := map[string]any{"usage": usageMap}
+	for _, key := range []string{"service_tier", "pricing_tier", "context_tier"} {
+		if raw := jsonRawValue(probe[key]); len(raw) > 0 {
+			var value any
+			if json.Unmarshal(raw, &value) == nil {
+				body[key] = value
+			}
+		}
+	}
+	return usageFromMap(body), true
 }
 
 func sseEventNameIsError(name string) bool {

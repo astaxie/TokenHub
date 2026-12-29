@@ -1354,3 +1354,39 @@ func TestResponseJobSQLiteReplicasClaimExactlyOnce(t *testing.T) {
 		t.Fatalf("expected exactly one SQLite replica to claim the job, got %d", claimedCount)
 	}
 }
+
+func TestBackgroundResponseJobRetainsAdmissionInputEstimate(t *testing.T) {
+	store, _ := newBackgroundResponseTestStore(t, responseJobTestConfig())
+	key := store.ListAPIKeys()[0]
+	project, ok := store.GetProject(key.ProjectID)
+	if !ok {
+		t.Fatal("background test project not found")
+	}
+	envelopeJSON, _ := json.Marshal(responseJobEnvelope{Request: json.RawMessage(`{"model":"gpt-background","input":"background context","background":true}`)})
+	job, err := store.CreateResponseJob(ResponseJob{
+		ID: NewID("resp"), ProjectID: project.ID, APIKeyID: key.ID,
+		AttributedUserID: usageAttributionUserID(key, project), Model: "gpt-background",
+	}, envelopeJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, ok, err := store.ClaimResponseJob("tier-worker", time.Second, time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim background job: ok=%v err=%v", ok, err)
+	}
+	const estimate int64 = 50000
+	call, retained, err := store.AdmitResponseJob(context.Background(), job.ID, "tier-worker", claimed.LeaseEpoch, key, "gpt-background", 5, estimate)
+	if err != nil || !retained {
+		t.Fatalf("admit background job: retained=%v err=%v", retained, err)
+	}
+	defer func() { _ = store.stopInFlightLeaseHeartbeat(call.RequestID) }()
+	if call.EstimatedInputTokens != estimate {
+		t.Fatalf("background admission lost input estimate: got %d, want %d", call.EstimatedInputTokens, estimate)
+	}
+	missingPrompt := Usage{PromptTokens: 0, CompletionTokens: 1000}
+	background := priceUsageAt(testTieredModel(), withInputEstimate(missingPrompt, call), call.StartedAt)
+	synchronous := priceUsageAt(testTieredModel(), withInputEstimate(missingPrompt, CallContext{EstimatedInputTokens: estimate}), call.StartedAt)
+	if background.PricingTier != "ultra" || synchronous.PricingTier != "ultra" || background.CostUSD != synchronous.CostUSD {
+		t.Fatalf("background and synchronous missing-usage pricing diverged: background=%+v synchronous=%+v", background, synchronous)
+	}
+}

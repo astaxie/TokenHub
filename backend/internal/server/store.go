@@ -207,7 +207,7 @@ type Store interface {
 	CountRetainedResponseJobs() (int64, error)
 	ClaimResponseJob(owner string, leaseTTL time.Duration, resultTTL time.Duration) (ResponseJob, bool, error)
 	RenewResponseJobLease(id string, owner string, epoch int64, leaseTTL time.Duration) (time.Duration, bool, error)
-	AdmitResponseJob(ctx context.Context, id string, owner string, epoch int64, key APIKey, modelName string, tokenReservation int64) (CallContext, bool, error)
+	AdmitResponseJob(ctx context.Context, id string, owner string, epoch int64, key APIKey, modelName string, tokenReservation int64, estimatedInputTokens ...int64) (CallContext, bool, error)
 	ReleaseResponseJobAdmission(requestID string)
 	ShutdownResponseJob(id string, owner string, epoch int64, resultTTL time.Duration) (string, bool, error)
 	MarkResponseJobPhase(id string, owner string, epoch int64, phase string, requestID string) (bool, error)

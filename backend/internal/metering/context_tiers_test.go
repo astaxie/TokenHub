@@ -72,6 +72,7 @@ func TestValidateContextTiersRejectsInvalidConfig(t *testing.T) {
 		`{"tiers":[{"up_to_tokens":1000,"rates":{"input":"-1","cache_read":"0.1","cache_write":"1","cache_write_5m":"1","cache_write_1h":"1","output":"1"}}]}`,
 		`{"tiers":[{"up_to_tokens":1000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1","cache_write_5m":"1","cache_write_1h":"1"}}]}`,
 		`{"tiers":[{"up_to_tokens":-1,"rates":{"input":"1","cache_read":"0.1","cache_write":"1","cache_write_5m":"1","cache_write_1h":"1","output":"1"}}]}`,
+		`{"tiers":[{"up_to_tokens":32000,"rates":{"input":"1","cache_read":"0.1","cache_write":"1","cache_write_5m":"1","cache_write_1h":"1","output":"1"}},{"up_to_tokens":128000,"rates":{"input":"2","cache_read":"0.2","cache_write":"2","cache_write_5m":"2","cache_write_1h":"2","output":"2"}}]}`,
 	}
 	for i, raw := range cases {
 		if _, err := ParseContextTiers(raw); err == nil {

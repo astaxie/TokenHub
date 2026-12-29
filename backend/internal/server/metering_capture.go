@@ -233,8 +233,8 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 	}
 	rates := price.Rates
 	if price.ContextTiers != nil {
-		tier, tierName, reason := selectProviderContextTier(price.ContextTiers, usage, usage.PromptTokens)
-		rates = tier.Rates
+		var tierName, reason string
+		rates, tierName, reason = resolvedContextTierRates(price.Rates, price.ContextTiers, usage.PromptTokens, contextTierUsageUnverified(usage, usage.PromptTokens))
 		result.Tier = tierName
 		if reason != "" {
 			result.Reason = reason

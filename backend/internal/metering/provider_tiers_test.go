@@ -119,3 +119,48 @@ func TestParseProviderContextTiersIgnoresNonUSDAndEmpty(t *testing.T) {
 		t.Fatal("non-USD supplier tiers must be ignored")
 	}
 }
+
+func TestSelectProviderContextTierEnforcesBoundsWithServiceFeedback(t *testing.T) {
+	metadata := map[string]string{
+		SupplierPricingTiersKey: `{"currency":"USD","unit":"per_million_tokens","tiers":[{"service_tier":"standard","input_length_label":"<=100000","input":0.1,"output":0.5},{"service_tier":"standard","input_length_label":">100000","input":0.5,"output":2.5}]}`,
+	}
+	cfg, _ := ParseProviderContextTiers(metadata, "")
+	if cfg == nil {
+		t.Fatal("expected supplier tier group")
+	}
+	long, name, _ := SelectProviderContextTier(cfg, 200000, "standard", false)
+	if name != "standard:>100000" || long.Rates.Input != "0.5" {
+		t.Fatalf("service label bypassed context threshold: %q %+v", name, long.Rates)
+	}
+	fallback, name, reason := SelectProviderContextTier(cfg, 0, "standard", true)
+	if name != "standard:>100000" || fallback.Rates.Input != "0.5" || reason != UnverifiedTierReason {
+		t.Fatalf("unverified usage must fail closed on the selected service group: %q %q %+v", name, reason, fallback.Rates)
+	}
+}
+
+func TestParseProviderContextTiersValidatesReferenceEnvelope(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  string
+	}{
+		{"non-USD reference", `{"currency":"CNY","unit":"per_million_tokens","input":0.4,"output":1.6,"tiers":[{"input":6,"output":20,"tier":{"type":"context","size":272000}}]}`},
+		{"unsupported unit", `{"currency":"USD","unit":"per_1k_tokens","input":0.4,"output":1.6,"tiers":[{"input":6,"output":20,"tier":{"type":"context","size":272000}}]}`},
+	}
+	for _, tc := range cases {
+		cfg, _ := ParseProviderContextTiers(map[string]string{SupplierReferencePricesKey: tc.doc}, "")
+		if cfg != nil {
+			t.Fatalf("%s: invalid reference envelope accepted: %+v", tc.name, cfg)
+		}
+		if rates := supplierRatesFromJSON(tc.doc); len(rates) != 0 {
+			t.Fatalf("%s: invalid reference base rates inherited: %+v", tc.name, rates)
+		}
+	}
+	mixed := map[string]string{
+		SupplierPricingTiersKey:    `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5}]`,
+		SupplierReferencePricesKey: `{"currency":"CNY","input":6,"output":20}`,
+	}
+	cfg, _ := ParseProviderContextTiers(mixed, "")
+	if cfg != nil && (cfg.Tiers[0].Rates.Input == "6" || (len(cfg.Tiers) > 1 && cfg.Tiers[1].Rates.Input == "6")) {
+		t.Fatalf("CNY base rates leaked into USD supplier tiers: %+v", cfg.Tiers)
+	}
+}

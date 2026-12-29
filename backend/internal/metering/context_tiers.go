@@ -51,6 +51,9 @@ func ValidateContextTiers(cfg *ContextTierConfig) error {
 			return fmt.Errorf("tier %d: %w", i, err)
 		}
 	}
+	if cfg.Tiers[len(cfg.Tiers)-1].UpToTokens != 0 {
+		return fmt.Errorf("final tier must be unbounded (up_to_tokens = 0)")
+	}
 	return nil
 }
 

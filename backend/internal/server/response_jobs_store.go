@@ -334,7 +334,7 @@ func (s *GormStore) RenewResponseJobLease(id string, owner string, epoch int64, 
 	return confirmedFor, err == nil, err
 }
 
-func (s *GormStore) AdmitResponseJob(ctx context.Context, id string, owner string, epoch int64, key APIKey, modelName string, tokenReservation int64) (CallContext, bool, error) {
+func (s *GormStore) AdmitResponseJob(ctx context.Context, id string, owner string, epoch int64, key APIKey, modelName string, tokenReservation int64, estimatedInputTokens ...int64) (CallContext, bool, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -364,7 +364,7 @@ func (s *GormStore) AdmitResponseJob(ctx context.Context, id string, owner strin
 		if err := appendResponseJobEvent(tx, id, responseJobStatusRunning, responseJobStatusRunning, "response_admitted", owner, now); err != nil {
 			return err
 		}
-		admission, err = s.admitCallTransaction(ctx, tx, key, modelName, tokenReservation, requestID)
+		admission, err = s.admitCallTransaction(ctx, tx, key, modelName, tokenReservation, requestID, estimatedInputTokens...)
 		if err != nil {
 			return err
 		}

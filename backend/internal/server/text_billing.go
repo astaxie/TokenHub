@@ -227,7 +227,9 @@ func applyNativePriceMetadata(price *meteringPriceSnapshot, model Model) {
 	price.TextPrice = model.Metadata[textPriceKey]
 	price.TextPriceQuantum = model.Metadata[textPriceQuantumKey]
 	price.Modality = model.Modality
-	if model.Metadata[modelPricingModeKey] != "provider" {
+	// Published rate-card tiers take precedence; model metadata only supplies a
+	// fallback for cards that did not configure context tiers themselves.
+	if price.ContextTiers == nil && model.Metadata[modelPricingModeKey] != "provider" {
 		price.ContextTiers, _ = parseContextTierConfig(model.Metadata)
 	}
 	if price.ContextTiers == nil {

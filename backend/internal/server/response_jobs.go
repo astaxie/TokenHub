@@ -421,7 +421,7 @@ func (s *Server) processResponseJob(job ResponseJob, owner string, leaseTTL time
 	if s.stopResponseJobForShutdown(job, owner, resultTTL) {
 		return
 	}
-	call, retained, err := s.store.AdmitResponseJob(ctx, job.ID, owner, job.LeaseEpoch, key, request.Model, requestTokenReservation(request))
+	call, retained, err := s.store.AdmitResponseJob(ctx, job.ID, owner, job.LeaseEpoch, key, request.Model, requestTokenReservation(request), estimateRequestInputTokens(request))
 	if err != nil {
 		if s.stopResponseJobForShutdown(job, owner, resultTTL) {
 			return
