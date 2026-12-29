@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"unicode"
 
 	"golang.org/x/text/width"
@@ -124,7 +123,7 @@ func estimateInputContent(value any) int64 {
 func estimateInputText(text string) int64 {
 	var wide, other, words int64
 	inWord := false
-	for _, r := range strings.TrimSpace(text) {
+	for _, r := range text {
 		switch width.LookupRune(r).Kind() {
 		case width.EastAsianWide, width.EastAsianFullwidth:
 			wide++

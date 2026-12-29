@@ -34,6 +34,7 @@ func TestRequestInputLimitConfig(t *testing.T) {
 }
 
 func TestEstimateRequestInputTokens(t *testing.T) {
+	widePadding := strings.Repeat("\u3000", 256)
 	media := strings.Repeat("AAAA", 1024)
 	parts := `[{"type":"input_text","text":"four"},{"type":"input_image","image_url":"data:image/png;base64,` + media + `"},{"type":"input_audio","input_audio":{"data":"` + media + `","format":"wav"}}]`
 	chatParts := strings.NewReplacer("input_text", "text", "input_image", "image_url").Replace(parts)
@@ -42,7 +43,11 @@ func TestEstimateRequestInputTokens(t *testing.T) {
 		body string
 		want int64
 	}{
-		{"empty", `{"input":"  "}`, 0},
+		{"empty", `{"input":""}`, 0},
+		{"spaces", `{"input":"  "}`, 1},
+		{"padded ascii", `{"input":"    a    "}`, 3},
+		{"leading wide padding", `{"input":"` + widePadding + `Q"}`, 257},
+		{"trailing wide padding", `{"input":"Q` + widePadding + `"}`, 257},
 		{"ascii", `{"input":"abcde"}`, 2},
 		{"words", `{"input":"a b c"}`, 3},
 		{"wide", `{"input":"中文测试"}`, 4},
@@ -273,6 +278,45 @@ func TestRequestInputLimitEscapedResponsesSchemas(t *testing.T) {
 			if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), "input_tokens_exceeded") {
 				t.Fatalf("%s expected input_tokens_exceeded: %d %s", path, resp.Code, resp.Body)
 			}
+		}
+	}
+}
+
+func TestRequestInputLimitCountsPadding(t *testing.T) {
+	var calls atomic.Int32
+	var received atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var req ChatCompletionRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 1 {
+			t.Errorf("unexpected upstream request: messages=%d err=%v", len(req.Messages), err)
+		} else if content, ok := req.Messages[0].Content.(string); ok {
+			received.Store(content)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-ok","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer upstream.Close()
+	server, secret := newMetricsFailoverGateway(t, upstream.URL, upstream.URL)
+	handler := server.Handler()
+	padding := strings.Repeat("\u3000", 256)
+	for _, content := range []string{padding + "Q", "Q" + padding} {
+		body := json.RawMessage(`{"model":"metrics-failover-model","messages":[{"role":"user","content":"` + content + `"}]}`)
+		before := calls.Load()
+		for _, limit := range []int{32, 256} {
+			server.config.MaxRequestInputTokens = limit
+			resp := doJSON(t, handler, http.MethodPost, "/v1/chat/completions", body, secret)
+			if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body, `"input_tokens_exceeded"`) || calls.Load() != before {
+				t.Fatalf("limit %d: got %d calls=%d %s", limit, resp.Code, calls.Load()-before, resp.Body)
+			}
+		}
+		server.config.MaxRequestInputTokens = 257
+		resp := doJSON(t, handler, http.MethodPost, "/v1/chat/completions", body, secret)
+		if resp.Code != http.StatusOK || calls.Load() != before+1 {
+			t.Fatalf("limit 257: got %d calls=%d %s", resp.Code, calls.Load()-before, resp.Body)
+		}
+		if got, _ := received.Load().(string); got != content {
+			t.Fatalf("upstream received %d bytes, want %d unchanged", len(got), len(content))
 		}
 	}
 }
