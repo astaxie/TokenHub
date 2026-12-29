@@ -164,6 +164,8 @@ type Store interface {
 	ListModels() []Model
 	UpdateModel(name string, patch Model) (Model, error)
 	DeleteModel(name string) error
+	DeleteModelWithTemplate(name string, template *Model) error
+	RestoreMissingModelTemplates(models []Model) (int, error)
 	AddRoute(route ModelRoute) ModelRoute
 	CreateRoute(route ModelRoute) (ModelRoute, error)
 	ListRoutes() []ModelRoute
