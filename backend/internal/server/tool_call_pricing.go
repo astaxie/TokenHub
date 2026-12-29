@@ -81,8 +81,16 @@ func toolCallSurchargeUSD(rates map[string]string, counts map[string]int64) floa
 }
 
 // applyToolCallPricing stacks per-call server tool charges on top of the
-// token-based cost. The surcharge is recorded separately for audit.
+// token-based cost. The surcharge is recorded separately for audit. priceUsageAt
+// is invoked on both the gateway completion path (finishCall) and the store
+// persistence path (GormStore.FinishCall), so this addition must be idempotent
+// for the same Usage value. The nonzero cost guard also protects a Usage that
+// crossed a JSON boundary where the unexported marker is not preserved.
 func applyToolCallPricing(model Model, usage Usage) Usage {
+	if usage.toolCallPricingApplied || usage.ToolCallCostUSD > 0 {
+		return usage
+	}
+	usage.toolCallPricingApplied = true
 	usage.ToolCallCostUSD = toolCallSurchargeUSD(toolCallRates(model.Metadata), usage.ToolCalls)
 	usage.CostUSD += usage.ToolCallCostUSD
 	return usage

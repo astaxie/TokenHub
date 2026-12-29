@@ -226,7 +226,13 @@ func applyNativePriceMetadata(price *meteringPriceSnapshot, model Model) {
 	price.SearchUnitPrice = model.Metadata[retrievalSearchUnitPriceKey]
 	price.TextPrice = model.Metadata[textPriceKey]
 	price.TextPriceQuantum = model.Metadata[textPriceQuantumKey]
-	price.ToolCallEnabled = model.Metadata[toolCallBillingEnabledKey] == "true"
-	price.ToolCallRates = parseToolCallPrices(model.Metadata[toolCallPricesKey])
+	// A published rate card owns tool-call pricing whenever it configures one,
+	// including an explicitly disabled card with rates. Only fall back to the
+	// model metadata when the card has no per-call settings, so admission and
+	// preview snapshots agree on the same published price.
+	if !price.ToolCallEnabled && len(price.ToolCallRates) == 0 {
+		price.ToolCallEnabled = model.Metadata[toolCallBillingEnabledKey] == "true"
+		price.ToolCallRates = parseToolCallPrices(model.Metadata[toolCallPricesKey])
+	}
 	price.Modality = model.Modality
 }

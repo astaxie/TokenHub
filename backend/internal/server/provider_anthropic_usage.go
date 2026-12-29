@@ -12,6 +12,7 @@ func anthropicUsageFromRawMap(raw map[string]any) Usage {
 	cacheCreation, _ := raw["cache_creation"].(map[string]any)
 	cacheCreation5mInputTokens := int64FromAny(cacheCreation["ephemeral_5m_input_tokens"])
 	cacheCreation1hInputTokens := int64FromAny(cacheCreation["ephemeral_1h_input_tokens"])
+	toolCalls, toolCallsOK := serverToolUseCounts(raw)
 	usage := Usage{
 		PromptTokens:            uncachedInputTokens + cacheCreationInputTokens + cachedInputTokens,
 		CachedInputTokens:       cachedInputTokens,
@@ -19,6 +20,8 @@ func anthropicUsageFromRawMap(raw map[string]any) Usage {
 		CacheWrite5mInputTokens: cacheCreation5mInputTokens,
 		CacheWrite1hInputTokens: cacheCreation1hInputTokens,
 		CompletionTokens:        int64FromAny(raw["output_tokens"]),
+		ToolCalls:               toolCalls,
+		MeteringInvalid:         !toolCallsOK,
 	}
 	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 	return usage

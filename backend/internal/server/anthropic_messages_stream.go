@@ -196,6 +196,16 @@ func mergeAnthropicStreamUsage(current Usage, raw map[string]any) Usage {
 	if snapshot.CompletionTokens > 0 {
 		current.CompletionTokens = snapshot.CompletionTokens
 	}
+	// Anthropic stream usage is cumulative. Replace the running server-tool
+	// counts when a frame explicitly reports the counter map so repeated
+	// snapshots of the same execution bill once; frames without the map keep
+	// the previously observed counts.
+	if snapshot.ToolCalls != nil {
+		current.ToolCalls = snapshot.ToolCalls
+	}
+	if snapshot.MeteringInvalid {
+		current.MeteringInvalid = true
+	}
 	current.TotalTokens = current.PromptTokens + current.CompletionTokens
 	return current
 }

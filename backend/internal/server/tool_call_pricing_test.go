@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"tokenhub/backend/internal/metering"
 )
 
 func TestUsageFromMapCountsResponsesOutputToolCalls(t *testing.T) {
@@ -179,6 +181,167 @@ func TestPriceUsageIgnoresMalformedToolCallPrices(t *testing.T) {
 	})
 	if usage.ToolCallCostUSD != 0 {
 		t.Fatalf("malformed price must never bill, got %.12f", usage.ToolCallCostUSD)
+	}
+}
+
+func TestPriceUsageIsIdempotentAcrossCompletionAndPersistence(t *testing.T) {
+	model := toolCallTestModel(map[string]string{
+		"tool_call_billing_enabled": "true",
+		"tool_call_prices_usd":      `{"web_search_call":"0.03"}`,
+	})
+	raw := Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 100,
+		ToolCalls:        map[string]int64{"web_search_call": 1},
+	}
+	// This mirrors finishCall at gateway_completion.go:109 followed by
+	// GormStore.FinishCall at store_routing_calls.go:555.
+	gatewayUsage := priceUsageAt(model, raw, time.Now().UTC())
+	storedUsage := priceUsageAt(model, gatewayUsage, time.Now().UTC())
+	want := 1000*2/1_000_000.0 + 100*8/1_000_000.0 + 0.03
+	if gatewayUsage.CostUSD != storedUsage.CostUSD || math.Abs(storedUsage.CostUSD-want) > 1e-12 {
+		t.Fatalf("gateway cost = %.12f, stored cost = %.12f, want %.12f", gatewayUsage.CostUSD, storedUsage.CostUSD, want)
+	}
+	if storedUsage.ToolCallCostUSD != 0.03 {
+		t.Fatalf("stored tool call cost = %.12f, want 0.03", storedUsage.ToolCallCostUSD)
+	}
+}
+
+func TestUsageFromMapPreservesExplicitZeroServerToolUse(t *testing.T) {
+	body := map[string]any{
+		"usage": map[string]any{
+			"input_tokens":    10,
+			"output_tokens":   5,
+			"server_tool_use": map[string]any{"web_search_call": 0},
+		},
+		"output": []any{
+			map[string]any{"type": "web_search_call", "status": "completed"},
+		},
+	}
+	usage := usageFromMap(body)
+	if len(usage.ToolCalls) != 0 {
+		t.Fatalf("explicit zero counter must not bill output items, got %v", usage.ToolCalls)
+	}
+	if usage.MeteringInvalid {
+		t.Fatal("explicit zero counter must not invalidate metering")
+	}
+}
+
+func TestAnthropicUsageCapturesServerToolUse(t *testing.T) {
+	raw := map[string]any{
+		"input_tokens":  1000,
+		"output_tokens": 100,
+		"server_tool_use": map[string]any{
+			"web_search_requests": 1,
+			"tool_fetch":          0,
+		},
+	}
+	usage := anthropicUsage(map[string]any{"usage": raw})
+	if usage.ToolCalls["web_search_requests"] != 1 || len(usage.ToolCalls) != 1 {
+		t.Fatalf("anthropic usage tool calls = %v", usage.ToolCalls)
+	}
+	if usage.MeteringInvalid {
+		t.Fatal("valid anthropic server_tool_use must not invalidate metering")
+	}
+}
+
+func TestMergeAnthropicStreamUsageCumulativeToolCallsBillOnce(t *testing.T) {
+	current := Usage{}
+	snap := map[string]any{
+		"input_tokens":    1000,
+		"output_tokens":   100,
+		"server_tool_use": map[string]any{"web_search_requests": 1},
+	}
+	current = mergeAnthropicStreamUsage(current, snap)
+	// A repeated cumulative snapshot must replace, not accumulate.
+	current = mergeAnthropicStreamUsage(current, snap)
+	// A later frame that omits server_tool_use must not erase prior evidence.
+	current = mergeAnthropicStreamUsage(current, map[string]any{"output_tokens": 120})
+	if current.ToolCalls["web_search_requests"] != 1 || len(current.ToolCalls) != 1 {
+		t.Fatalf("cumulative streaming snapshot billed more than once: %v", current.ToolCalls)
+	}
+	if current.CompletionTokens != 120 || current.TotalTokens != 1120 {
+		t.Fatalf("token merge broken: %+v", current)
+	}
+}
+
+func TestApplyNativePriceMetadataPreservesPublishedToolRates(t *testing.T) {
+	model := toolCallTestModel(map[string]string{
+		"tool_call_billing_enabled": "true",
+		"tool_call_prices_usd":      `{"web_search_call":"0.03"}`,
+	})
+	card := meteringRateCard{
+		Kind:            "tenant",
+		Currency:        "USD",
+		ToolCallEnabled: true,
+		ToolCallRates:   map[string]string{"web_search_call": "0.05"},
+		Rates:           metering.Rates{Input: "2", Output: "8"},
+	}
+	price := card.at(time.Now().UTC())
+	applyNativePriceMetadata(&price, model)
+	if !price.ToolCallEnabled || price.ToolCallRates["web_search_call"] != "0.05" {
+		t.Fatalf("published card rates were overwritten: enabled=%v rates=%v", price.ToolCallEnabled, price.ToolCallRates)
+	}
+	// An explicitly disabled card with rates must also survive.
+	disabled := card
+	disabled.ToolCallEnabled = false
+	price = disabled.at(time.Now().UTC())
+	applyNativePriceMetadata(&price, model)
+	if price.ToolCallEnabled || price.ToolCallRates["web_search_call"] != "0.05" {
+		t.Fatalf("disabled card settings were overwritten: enabled=%v rates=%v", price.ToolCallEnabled, price.ToolCallRates)
+	}
+	// A card without per-call settings inherits the model metadata.
+	plain := meteringRateCard{Kind: "tenant", Currency: "USD", Rates: metering.Rates{Input: "2", Output: "8"}}
+	price = plain.at(time.Now().UTC())
+	applyNativePriceMetadata(&price, model)
+	if !price.ToolCallEnabled || price.ToolCallRates["web_search_call"] != "0.03" {
+		t.Fatalf("model metadata fallback missing: enabled=%v rates=%v", price.ToolCallEnabled, price.ToolCallRates)
+	}
+}
+
+func TestShadowPriceMatchesCardPreviewForToolCalls(t *testing.T) {
+	card := meteringRateCard{
+		Kind:            "tenant",
+		Target:          "card-preview-model",
+		Currency:        "USD",
+		Source:          "test",
+		ToolCallEnabled: true,
+		ToolCallRates:   map[string]string{"web_search_call": "0.05"},
+		Rates:           metering.Rates{Input: "2", CacheRead: "0", CacheWrite: "0", CacheWrite5m: "0", CacheWrite1h: "0", Output: "8"},
+	}
+	if err := card.validate(); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	snapshot := card.at(at)
+	applyNativePriceMetadata(&snapshot, toolCallTestModel(nil))
+	usage := Usage{PromptTokens: 1000, CompletionTokens: 100, ToolCalls: map[string]int64{"web_search_call": 1}}
+	charge := shadowPrice(&snapshot, usage, 0)
+	if charge.Charge == nil || charge.Status != "estimated" {
+		t.Fatalf("shadow charge = %+v", charge)
+	}
+	want := "0.052800000000"
+	if charge.Charge.Amount != want {
+		t.Fatalf("shadow charge amount = %s, want %s", charge.Charge.Amount, want)
+	}
+	units, err := meteringUnits(usage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := metering.Price(snapshot.Rates, units, snapshot.Currency, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, err := metering.PricePerCall(snapshot.ToolCallRates, usage.ToolCalls, snapshot.Currency, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err = metering.MergeCharges(preview, extra)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Amount != charge.Charge.Amount {
+		t.Fatalf("preview %s != captured shadow charge %s", preview.Amount, charge.Charge.Amount)
 	}
 }
 

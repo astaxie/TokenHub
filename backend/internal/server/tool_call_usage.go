@@ -63,7 +63,10 @@ func responsesToolCallCounts(output any) map[string]int64 {
 
 // serverToolUseCounts reads the non-standard usage.server_tool_use counter map
 // (for example {"tool_search": 1}). Keys are preserved verbatim because
-// configured per-call prices match on these exact names.
+// configured per-call prices match on these exact names. A non-nil result means
+// the counter map was explicitly present even if every value was zero; nil means
+// the map was absent. The boolean reports validity: negative, fractional or
+// overflowing values invalidate the whole usage payload.
 func serverToolUseCounts(usageMap map[string]any) (map[string]int64, bool) {
 	raw, ok := usageMap["server_tool_use"].(map[string]any)
 	if !ok {
@@ -74,20 +77,16 @@ func serverToolUseCounts(usageMap map[string]any) (map[string]int64, bool) {
 		if !toolCallCount(value) {
 			return nil, false
 		}
-		count := int64FromAny(value)
-		if count == 0 {
-			continue
+		if count := int64FromAny(value); count > 0 {
+			counts[kind] = count
 		}
-		counts[kind] = count
-	}
-	if len(counts) == 0 {
-		return nil, true
 	}
 	return counts, true
 }
 
 // toolCallUsage collects per-call server tool evidence from the upstream
-// response body. The explicit server_tool_use counter map wins when present;
+// response body. An explicit server_tool_use counter map wins when present,
+// including an all-zero map that explicitly states no tools were billed;
 // otherwise completed tool items in a Responses API output array are counted.
 // Mixing both sources would double count the same executions.
 func toolCallUsage(body map[string]any) (map[string]int64, bool) {
@@ -96,7 +95,7 @@ func toolCallUsage(body map[string]any) (map[string]int64, bool) {
 	if !ok {
 		return nil, false
 	}
-	if len(counts) > 0 {
+	if counts != nil {
 		return counts, true
 	}
 	return responsesToolCallCounts(body["output"]), true

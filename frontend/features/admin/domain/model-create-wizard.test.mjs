@@ -70,6 +70,8 @@ test("a reference template pre-fills the external model contract", () => {
     text_price_quantum: "",
     text_price_metric: "codepoint",
     retrieval_pricing_confirmed: "false",
+    tool_call_billing_enabled: "false",
+    tool_call_prices_usd: "",
     pricing_periods: "",
     capabilities: "chat, tools",
     supported_parameters: "temperature",
@@ -87,6 +89,20 @@ test("retrieval template prices preserve explicit free and native unit values", 
   const values = externalModelTemplateValues({ name: "rerank", family: "cohere", modality: "rerank", metadata: { search_unit_price_usd: "0.002", retrieval_pricing_confirmed: "true" } });
   assert.equal(values.search_unit_price_usd, "0.002");
   assert.equal(values.retrieval_pricing_confirmed, "true");
+});
+
+test("a reference template preserves configured per-call tool prices", () => {
+  const values = externalModelTemplateValues({
+    name: "tool-chat",
+    family: "custom",
+    modality: "chat",
+    metadata: {
+      tool_call_billing_enabled: "true",
+      tool_call_prices_usd: '{"web_search_call":"0.03","tool_search":"0.005"}',
+    },
+  });
+  assert.equal(values.tool_call_billing_enabled, "true");
+  assert.equal(values.tool_call_prices_usd, '{"web_search_call":"0.03","tool_search":"0.005"}');
 });
 
 test("speech template prices preserve an explicit zero rate and its character unit", () => {
