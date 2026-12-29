@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -892,8 +893,15 @@ func anthropicModelBoundary(model string, index int) bool {
 
 func geminiThinkingConfig(model string, effort string) (map[string]any, bool) {
 	effort = strings.TrimSpace(effort)
-	if effort == "xhigh" && geminiSupportsExtraHighThinking(geminiModelID(model)) {
-		return map[string]any{"thinkingLevel": "XHIGH"}, true
+	modelID := geminiModelID(model)
+	if contract := geminiContractFor(modelID); contract.levels != nil {
+		if !slices.Contains(contract.levels, effort) {
+			return nil, false
+		}
+		if contract.uppercaseLevels || effort == "xhigh" {
+			effort = strings.ToUpper(effort)
+		}
+		return map[string]any{"thinkingLevel": effort}, true
 	}
 	modelVersion := geminiModelVersion(model)
 	modelVariant := geminiModelVariant(model)

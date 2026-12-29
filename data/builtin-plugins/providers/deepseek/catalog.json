@@ -28,7 +28,7 @@
         "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
         "pricing_note": "USD per million tokens; use time-dependent schedule rather than a single flat cost. Peak excludes Chinese public holidays.",
         "pricing_schedule": "{\"currency\":\"USD\",\"unit\":\"per_million_tokens\",\"timezone\":\"UTC\",\"peak_weekdays\":[\"MO\",\"TU\",\"WE\",\"TH\",\"FR\"],\"peak_windows\":[[\"01:00\",\"04:00\"],[\"06:00\",\"10:00\"]],\"holiday_calendar\":\"Chinese public holidays use off_peak for the entire day\",\"peak\":{\"input\":0.3,\"output\":1.2,\"cache_read\":0.006},\"off_peak\":{\"input\":0.15,\"output\":0.6,\"cache_read\":0.003}}",
-        "model_version": "DeepSeek-V4.1-Flash",
+        "model_version": "DeepSeek-V4.1-Flash-1214",
         "reasoning_effort_options": "none,low,high,max",
         "reasoning_effort_default": "high",
         "reasoning_effort_aliases": "{\"minimal\":\"low\",\"medium\":\"high\",\"xhigh\":\"high\",\"ultra\":\"max\"}",
@@ -36,13 +36,15 @@
         "temperature_note": "temperature has no effect in thinking mode.",
         "context_limit_label": "1M",
         "output_limit_label": "384K (393216)",
-        "catalog_reviewed_at": "2026-10-10",
+        "catalog_reviewed_at": "2026-12-19",
         "lifecycle_status": "active",
         "reasoning_supported": "true",
         "reasoning_default": "true",
         "endpoints": "responses,chat/completions,anthropic",
         "max_output_tokens": "393216",
-        "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0."
+        "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.",
+        "version_source": "https://api-docs.deepseek.com/updates/",
+        "version_effective_from": "2026-12-14"
       },
       "limit": {
         "context": 1000000,
@@ -55,7 +57,7 @@
       "tool_call": true,
       "temperature": true,
       "category": "deepseek",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-19",
       "supported_parameters": [
         "max_tokens",
         "max_output_tokens",
@@ -98,7 +100,7 @@
         "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
         "pricing_note": "USD per million tokens; use time-dependent schedule rather than a single flat cost. Peak excludes Chinese public holidays.",
         "pricing_schedule": "{\"currency\":\"USD\",\"unit\":\"per_million_tokens\",\"timezone\":\"UTC\",\"peak_weekdays\":[\"MO\",\"TU\",\"WE\",\"TH\",\"FR\"],\"peak_windows\":[[\"01:00\",\"04:00\"],[\"06:00\",\"10:00\"]],\"holiday_calendar\":\"Chinese public holidays use off_peak for the entire day\",\"peak\":{\"input\":0.3,\"output\":1.2,\"cache_read\":0.006},\"off_peak\":{\"input\":0.15,\"output\":0.6,\"cache_read\":0.003}}",
-        "model_version": "DeepSeek-V4.1-Flash",
+        "model_version": "DeepSeek-V4.1-Flash-1214",
         "reasoning_effort_options": "none,low,high,max",
         "reasoning_effort_default": "high",
         "reasoning_effort_aliases": "{\"minimal\":\"low\",\"medium\":\"high\",\"xhigh\":\"high\",\"ultra\":\"max\"}",
@@ -106,7 +108,7 @@
         "temperature_note": "temperature has no effect in thinking mode.",
         "context_limit_label": "1M",
         "output_limit_label": "384K (393216)",
-        "catalog_reviewed_at": "2026-10-10",
+        "catalog_reviewed_at": "2026-12-19",
         "lifecycle_status": "redirected",
         "reasoning_supported": "true",
         "reasoning_default": "true",
@@ -115,7 +117,9 @@
         "replacement_model": "deepseek-flash",
         "lifecycle_source": "https://api-docs.deepseek.com/quick_start/pricing/",
         "lifecycle_note": "Legacy model names are still accepted, served by V4.1 Flash and billed at current Flash price. Original model retirement is not name rejection.",
-        "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0."
+        "top_p_note": "Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.",
+        "version_source": "https://api-docs.deepseek.com/updates/",
+        "version_effective_from": "2026-12-14"
       },
       "limit": {
         "context": 1000000,
@@ -128,7 +132,7 @@
       "tool_call": true,
       "temperature": true,
       "category": "deepseek",
-      "last_updated": "2026-10-10",
+      "last_updated": "2026-12-19",
       "supported_parameters": [
         "max_tokens",
         "max_output_tokens",
