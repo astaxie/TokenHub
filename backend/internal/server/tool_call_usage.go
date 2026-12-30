@@ -84,19 +84,27 @@ func serverToolUseCounts(usageMap map[string]any) (map[string]int64, bool) {
 	return counts, true
 }
 
-// toolCallUsage collects per-call server tool evidence from the upstream
-// response body. An explicit server_tool_use counter map wins when present,
-// including an all-zero map that explicitly states no tools were billed;
-// otherwise completed tool items in a Responses API output array are counted.
-// Mixing both sources would double count the same executions.
-func toolCallUsage(body map[string]any) (map[string]int64, bool) {
+// applyToolCallUsage collects per-call server tool evidence from an upstream
+// response body into usage. An explicit server_tool_use counter map wins when
+// present, including an all-zero map that explicitly states no tools were
+// billed; otherwise completed tool items in a Responses API output array are
+// counted. Once explicit counters have been reported, later fragments of the
+// same response never fall back to output items. Mixing both sources would
+// double count the same executions.
+func applyToolCallUsage(usage *Usage, body map[string]any) {
 	usageMap, _ := body["usage"].(map[string]any)
 	counts, ok := serverToolUseCounts(usageMap)
 	if !ok {
-		return nil, false
+		usage.MeteringInvalid = true
+		return
 	}
 	if counts != nil {
-		return counts, true
+		usage.ToolCalls = counts
+		usage.serverToolUseReported = true
+		return
 	}
-	return responsesToolCallCounts(body["output"]), true
+	if usage.serverToolUseReported {
+		return
+	}
+	usage.ToolCalls = responsesToolCallCounts(body["output"])
 }

@@ -71,7 +71,7 @@ func TestFinishCallChargesPerCallToolOnceThroughNormalPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	tenant := settlement.Tenant
-	if tenant.LegacyUSD != "0.0328" {
+	if !equalStatementMoney(tenant.LegacyUSD, "0.0328") {
 		t.Fatalf("shadow legacy usd = %s, want 0.0328", tenant.LegacyUSD)
 	}
 	if tenant.Charge == nil || !equalStatementMoney(tenant.Charge.Amount, tenant.LegacyUSD) {

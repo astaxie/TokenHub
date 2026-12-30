@@ -543,6 +543,7 @@ func priceUsageAt(model Model, usage Usage, requestStartedAt time.Time) Usage {
 		// Adapter fees cannot override either paid or explicitly free policies.
 		usage.CostUSD, usage.InputCostUSD, usage.OutputCostUSD = 0, 0, 0
 		usage.CacheReadCostUSD, usage.CacheWriteCostUSD = 0, 0
+		resetToolCallPricing(&usage)
 	}
 	if evidence := retrievalPricingEvidence(model.Modality, usage); evidence != nil && (evidence.Quantity == nil || evidence.Source == "invalid" || (evidence.Unit == "token" && usage.MeteringInvalid)) {
 		usage.CostUSD = 0

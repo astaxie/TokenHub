@@ -80,6 +80,13 @@ func toolCallSurchargeUSD(rates map[string]string, counts map[string]int64) floa
 	return value
 }
 
+// resetToolCallPricing clears a previously applied per-call surcharge so
+// priceUsageAt can rebuild the total from scratch and stack the fee once.
+func resetToolCallPricing(usage *Usage) {
+	usage.ToolCallCostUSD = 0
+	usage.toolCallPricingApplied = false
+}
+
 // applyToolCallPricing stacks per-call server tool charges on top of the
 // token-based cost. The surcharge is recorded separately for audit. priceUsageAt
 // is invoked on both the gateway completion path (finishCall) and the store

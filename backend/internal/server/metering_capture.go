@@ -226,8 +226,21 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 		return result
 	}
 	result.Units = units
+	toolCharge, hasToolCharge, toolErr := toolCallShadowCharge(price, usage)
+	if toolErr != nil {
+		result.Reason = "tool_call_price_invalid"
+		return result
+	}
 	if usage.PromptTokens == 0 && usage.CompletionTokens == 0 && evidence == nil {
-		result.Reason = "usage_presence_unknown"
+		if !hasToolCharge {
+			result.Reason = "usage_presence_unknown"
+			return result
+		}
+		// Confirmed per-call tool charges are billable even when token evidence
+		// is absent; a completely unreported usage stays pending above.
+		result.Charge = &toolCharge
+		result.Status = "estimated"
+		result.Reason = "usage_presence_and_provider_time_basis_unverified"
 		return result
 	}
 	charge, err := metering.Price(price.Rates, units, price.Currency, price.ExchangeRate)
@@ -235,13 +248,8 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 		result.Reason = "missing_or_invalid_price"
 		return result
 	}
-	if price.ToolCallEnabled && len(usage.ToolCalls) > 0 {
-		extra, toolErr := metering.PricePerCall(price.ToolCallRates, usage.ToolCalls, price.Currency, price.ExchangeRate)
-		if toolErr != nil {
-			result.Reason = "tool_call_price_invalid"
-			return result
-		}
-		charge, err = metering.MergeCharges(charge, extra)
+	if hasToolCharge {
+		charge, err = metering.MergeCharges(charge, toolCharge)
 		if err != nil {
 			result.Reason = "tool_call_price_invalid"
 			return result
@@ -251,6 +259,17 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 	result.Reason = "usage_presence_and_provider_time_basis_unverified"
 	result.Charge = &charge
 	return result
+}
+
+// toolCallShadowCharge prices confirmed per-call tool counters under a shadow
+// rate snapshot. The boolean distinguishes a configured tool charge from an
+// empty charge so missing token evidence does not hide a known fee.
+func toolCallShadowCharge(price *meteringPriceSnapshot, usage Usage) (metering.Charge, bool, error) {
+	if price == nil || !price.ToolCallEnabled || len(usage.ToolCalls) == 0 {
+		return metering.Charge{}, false, nil
+	}
+	charge, err := metering.PricePerCall(price.ToolCallRates, usage.ToolCalls, price.Currency, price.ExchangeRate)
+	return charge, true, err
 }
 
 func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Usage, status int, at time.Time) error {

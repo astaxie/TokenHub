@@ -100,6 +100,9 @@ func consumeSubscriptionResponsesStreamWithLimit(body io.Reader, destination io.
 				}
 				response["output"] = output
 			}
+			// Usage was extracted before output items were restored, so collect
+			// completed tool evidence from the reconstructed response here.
+			applyToolCallUsage(&usage, response)
 			completed = true
 		}
 		if destination != nil {

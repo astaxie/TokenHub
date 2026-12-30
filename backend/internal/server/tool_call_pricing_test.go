@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -373,5 +375,142 @@ func TestShadowPriceIncludesToolCallLines(t *testing.T) {
 	}
 	if !toolLine {
 		t.Fatalf("shadow charge must include a web_search_call line: %+v", charge.Charge.Lines)
+	}
+}
+
+// TestPriceUsageLinkedPricingRebuildsToolFeeOnce reproduces the store
+// persistence pass for a linked pricing model: CostUSD is rebuilt from the
+// host's captured tenant rates while the usage value already carries the
+// gateway's per-call surcharge marker. The fee must appear exactly once.
+func TestPriceUsageLinkedPricingRebuildsToolFeeOnce(t *testing.T) {
+	model := toolCallTestModel(map[string]string{
+		"tool_call_billing_enabled": "true",
+		"tool_call_prices_usd":      `{"web_search_call":"0.03"}`,
+	})
+	model.OutputPriceUSDPer1M = 6
+	model.pricingReference = &modelPricingReference{ProviderID: "supplier", ProviderModelID: "model", UpstreamModel: "wholesale"}
+	raw := Usage{PromptTokens: 1000, CompletionTokens: 100, ToolCalls: map[string]int64{"web_search_call": 1}}
+	at := time.Now().UTC()
+	tokenCost := 1000*2/1_000_000.0 + 100*6/1_000_000.0
+	want := tokenCost + 0.03
+
+	gatewayUsage := priceUsageAt(model, raw, at)
+	if math.Abs(gatewayUsage.CostUSD-want) > 1e-12 {
+		t.Fatalf("gateway cost = %.12f, want %.12f", gatewayUsage.CostUSD, want)
+	}
+	rebuilt := gatewayUsage
+	rebuilt.CostUSD = tokenCost
+	storedUsage := priceUsageAt(model, rebuilt, at)
+	if math.Abs(storedUsage.CostUSD-want) > 1e-12 {
+		t.Fatalf("rebuilt stored cost = %.12f, want %.12f", storedUsage.CostUSD, want)
+	}
+	if math.Abs(storedUsage.ToolCallCostUSD-0.03) > 1e-12 {
+		t.Fatalf("rebuilt stored tool call cost = %.12f, want 0.03", storedUsage.ToolCallCostUSD)
+	}
+}
+
+func TestSubscriptionResponsesStreamCountsReconstructedToolCalls(t *testing.T) {
+	model := toolCallTestModel(map[string]string{
+		"tool_call_billing_enabled": "true",
+		"tool_call_prices_usd":      `{"web_search_call":"0.03"}`,
+	})
+	item, err := json.Marshal(map[string]any{
+		"type": "response.output_item.done", "output_index": 0,
+		"item": map[string]any{"type": "web_search_call", "status": "completed"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminal, err := json.Marshal(map[string]any{
+		"type": "response.completed",
+		"response": map[string]any{
+			"id": "resp_1", "output": []any{},
+			"usage": map[string]any{"input_tokens": 10, "output_tokens": 1, "total_tokens": 11},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := "data: " + string(item) + "\n\ndata: " + string(terminal) + "\n\n"
+	_, _, streamedUsage, err := consumeSubscriptionResponsesStream(strings.NewReader(stream), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if streamedUsage.ToolCalls["web_search_call"] != 1 {
+		t.Fatalf("reconstructed stream lost tool evidence: %+v", streamedUsage.ToolCalls)
+	}
+	bufferedUsage := usageFromMap(map[string]any{
+		"usage":  map[string]any{"input_tokens": 10, "output_tokens": 1, "total_tokens": 11},
+		"output": []any{map[string]any{"type": "web_search_call", "status": "completed"}},
+	})
+	streamedPriced := priceUsage(model, streamedUsage)
+	bufferedPriced := priceUsage(model, bufferedUsage)
+	if math.Abs(streamedPriced.CostUSD-bufferedPriced.CostUSD) > 1e-12 || math.Abs(streamedPriced.ToolCallCostUSD-0.03) > 1e-12 {
+		t.Fatalf("streamed cost %.12f (tool %.12f) != buffered %.12f", streamedPriced.CostUSD, streamedPriced.ToolCallCostUSD, bufferedPriced.CostUSD)
+	}
+
+	// Explicit zero counters still win over reconstructed output items.
+	zeroTerminal, err := json.Marshal(map[string]any{
+		"type": "response.completed",
+		"response": map[string]any{
+			"id": "resp_2", "output": []any{},
+			"usage": map[string]any{
+				"input_tokens": 10, "output_tokens": 1,
+				"server_tool_use": map[string]any{"web_search_call": 0},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, zeroUsage, err := consumeSubscriptionResponsesStream(strings.NewReader("data: "+string(item)+"\n\ndata: "+string(zeroTerminal)+"\n\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !zeroUsage.serverToolUseReported || len(zeroUsage.ToolCalls) != 0 {
+		t.Fatalf("explicit zero counters must suppress reconstructed output items: %+v", zeroUsage.ToolCalls)
+	}
+}
+
+func TestShadowPriceChargesConfirmedToolFeeWithoutTokenEvidence(t *testing.T) {
+	model := toolCallTestModel(map[string]string{
+		"tool_call_billing_enabled": "true",
+		"tool_call_prices_usd":      `{"web_search_call":"0.03"}`,
+	})
+	at := time.Now().UTC()
+	price := legacyMeteringPrice(model, at, false)
+	usage := Usage{ToolCalls: map[string]int64{"web_search_call": 1}}
+	live := priceUsage(model, usage)
+	if math.Abs(live.CostUSD-0.03) > 1e-12 {
+		t.Fatalf("live tool-only cost = %.12f, want 0.03", live.CostUSD)
+	}
+	charge := shadowPrice(&price, usage, live.CostUSD)
+	if charge.Status != "estimated" || charge.Charge == nil || !equalStatementMoney(charge.Charge.Amount, "0.03") {
+		t.Fatalf("shadow charge did not reconcile the confirmed tool fee: %+v", charge)
+	}
+	evidence := &statementEvidence{
+		Admission: &meteringRequestSnapshot{RequestID: "tool-only", LegacyPrice: &price},
+		Settlement: &struct {
+			Tenant   meteringShadowCharge    `json:"tenant"`
+			Attempts []meteringAttemptCharge `json:"attempts"`
+		}{Tenant: charge},
+	}
+	var result statementResult
+	appendTenantStatement(&result, evidence, "tool-billing-model")
+	if len(result.Rows) != 1 || result.Rows[0].Status != "estimated" || result.Rows[0].Amount == nil || !equalStatementMoney(*result.Rows[0].Amount, "0.03") {
+		t.Fatalf("tenant statement lost the confirmed tool fee: %+v", result.Rows)
+	}
+	var toolLine bool
+	for _, line := range result.Rows[0].Lines {
+		if line.Kind == "web_search_call" {
+			toolLine = true
+		}
+	}
+	if !toolLine {
+		t.Fatalf("tenant statement missing web_search_call line: %+v", result.Rows[0].Lines)
+	}
+	pending := shadowPrice(&price, Usage{}, 0)
+	if pending.Status != "pending" || pending.Reason != "usage_presence_unknown" {
+		t.Fatalf("entirely unreported usage must stay pending: %+v", pending)
 	}
 }
