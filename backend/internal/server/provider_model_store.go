@@ -71,6 +71,12 @@ func (s *GormStore) UpdateProviderModel(id string, patch ProviderModel) (Provide
 	if patch.Modality != "" {
 		model.Modality = patch.Modality
 	}
+	if patch.InputModalities != nil {
+		model.InputModalities = patch.InputModalities
+	}
+	if patch.OutputModalities != nil {
+		model.OutputModalities = patch.OutputModalities
+	}
 	if patch.ContextWindow != 0 {
 		model.ContextWindow = patch.ContextWindow
 	}

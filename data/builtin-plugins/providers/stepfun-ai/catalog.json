@@ -228,6 +228,39 @@
         "shutdown_time_note": "The vendor publishes a calendar date; the date boundary is used for new-route eligibility.",
         "shutdown_at": "2026-10-10T00:00:00+08:00"
       }
+    },
+    {
+      "id": "step-5",
+      "name": "Step 5",
+      "display_name": "Step 5",
+      "category": "stepfun",
+      "family": "step",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.stepfun.ai/docs/en/step-plan/overview",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "access_requirement": "Step Plan membership and model-specific quota required."
+      }
     }
   ]
 }
