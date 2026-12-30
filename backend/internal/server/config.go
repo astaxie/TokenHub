@@ -44,6 +44,8 @@ type Config struct {
 	CORSAllowedOrigins                 []string
 	SeedDemo                           bool
 	ResourceFailureThreshold           int
+	ResourceKeyFailureThreshold        int
+	ResourceDistinctKeyThreshold       int
 	ResourceCooldownSeconds            int
 	// ResourceCooldownMaxSeconds caps the exponential backoff applied to repeated
 	// half-open recovery failures, so a permanently broken resource is retried on a
@@ -175,6 +177,8 @@ func ConfigFromEnv() Config {
 		CORSAllowedOrigins:                 getenvList("TOKENHUB_CORS_ALLOWED_ORIGINS"),
 		SeedDemo:                           getenvBool("TOKENHUB_SEED_DEMO", false),
 		ResourceFailureThreshold:           getenvInt("TOKENHUB_RESOURCE_FAILURE_THRESHOLD", 3),
+		ResourceKeyFailureThreshold:        getenvInt("TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD", 3),
+		ResourceDistinctKeyThreshold:       getenvInt("TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD", 2),
 		ResourceCooldownSeconds:            getenvInt("TOKENHUB_RESOURCE_COOLDOWN_SECONDS", 300),
 		ResourceCooldownMaxSeconds:         getenvInt("TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS", 3600),
 		MetricsEnabled:                     getenvBool("TOKENHUB_METRICS_ENABLED", false),

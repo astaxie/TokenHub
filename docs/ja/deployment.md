@@ -414,6 +414,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | 空 | 管理画面がプラグイン一覧を閲覧するための HTTPS プラグイン市場インデックス URL（オンライン索引は検証まで探索専用） |
 | `TOKENHUB_SEED_DEMO` | `false` | デモデータを投入するか |
 | `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` | `3` | Provider リソースをクールダウンするまでの失敗しきい値 |
+| `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` | `3` | 同じ API キーが同じリソースでクールダウンに入るまでの連続失敗回数。マイグレーション 22 の適用後にロールバックするには、スキーマバージョン 22 を認識するブリッジリリースが必要です。 |
+| `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` | `2` | リソースの連続失敗中に失敗した異なる API キーの最小数。単一キーの環境で全体のクールダウン通知が必要な場合は `1` に設定します。 |
 | `TOKENHUB_RESOURCE_COOLDOWN_SECONDS` | `300` | クールダウンした Provider リソースがハーフオープン再試行を得るまでの基本待機秒数 |
 | `TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS` | `3600` | 復旧失敗が続く場合の指数バックオフの上限秒数 |
 | `TOKENHUB_METRICS_ENABLED` | `false` | Prometheus メトリクスを収集し `GET /metrics` を提供 |
