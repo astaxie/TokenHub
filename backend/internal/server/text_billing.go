@@ -233,6 +233,6 @@ func applyNativePriceMetadata(price *meteringPriceSnapshot, model Model) {
 		price.ContextTiers, _ = parseContextTierConfig(model.Metadata)
 	}
 	if price.ContextTiers == nil {
-		price.ContextTiers, _ = parseProviderContextTiers(model.Metadata, "")
+		price.ContextTiers, _ = parseProviderContextTiers(model.Metadata, "", modelRatesForSupplierFallback(model))
 	}
 }

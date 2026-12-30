@@ -10,8 +10,23 @@ func parseSupplierContextTiers(metadata map[string]string, serviceTier string) (
 	return metering.ParseProviderContextTiers(metadata, serviceTier)
 }
 
-func parseProviderContextTiers(metadata map[string]string, serviceTier string) (*contextTierConfig, string) {
-	if cfg, source := metering.ParseProviderContextTiers(metadata, serviceTier); cfg != nil {
+func providerModelRates(model ProviderModel) map[string]float64 {
+	return map[string]float64{
+		"input":          model.InputPriceUSDPer1M,
+		"cache_read":     model.CacheReadPriceUSDPer1M,
+		"cache_write":    effectiveProviderCacheWritePriceUSDPer1M(model),
+		"cache_write_5m": effectiveProviderCacheWrite5mPriceUSDPer1M(model),
+		"cache_write_1h": effectiveProviderCacheWrite1hPriceUSDPer1M(model),
+		"output":         model.OutputPriceUSDPer1M,
+	}
+}
+
+func modelRatesForSupplierFallback(model Model) map[string]float64 {
+	return providerModelRates(model.providerModelCost(ProviderModel{}))
+}
+
+func parseProviderContextTiers(metadata map[string]string, serviceTier string, fallback map[string]float64) (*contextTierConfig, string) {
+	if cfg, source := metering.ParseProviderContextTiersWithFallback(metadata, serviceTier, fallback); cfg != nil {
 		return cfg, source
 	}
 	cfg, err := parseContextTierConfig(metadata)
@@ -28,7 +43,7 @@ func selectProviderContextTier(cfg *contextTierConfig, usage Usage, contextToken
 // applyProviderContextTiers prefers supplier catalog tiers for procurement
 // cost and falls back to TokenHub's own provider-model tier configuration.
 func applyProviderContextTiers(model ProviderModel, usage Usage) (ProviderModel, string) {
-	cfg, _ := parseProviderContextTiers(model.Metadata, usage.SupplierTier)
+	cfg, _ := parseProviderContextTiers(model.Metadata, usage.SupplierTier, providerModelRates(model))
 	if cfg == nil {
 		return model, ""
 	}

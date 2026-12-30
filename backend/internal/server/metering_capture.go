@@ -83,7 +83,7 @@ func legacyMeteringPrice(model Model, at time.Time, provider bool) meteringPrice
 	}
 	if provider {
 		snapshot.Rates = providerLegacyMeteringRates(model, resolved, snapshot.Rates, at)
-		snapshot.ContextTiers, _ = parseProviderContextTiers(model.Metadata, "")
+		snapshot.ContextTiers, _ = parseProviderContextTiers(model.Metadata, "", modelRatesForSupplierFallback(model))
 	} else if model.Metadata[modelPricingModeKey] != "provider" {
 		snapshot.ContextTiers, _ = parseContextTierConfig(model.Metadata)
 	}
@@ -289,8 +289,12 @@ func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Us
 		if knownLegacy {
 			legacy = s.providerCostUSDAt(attempt.Selection, attempt.Usage, attempt.StartedAt)
 		}
-		if providerUsage.SupplierTier != "" && attempt.Selection.MeteringSnapshot != nil && attempt.Selection.MeteringSnapshot.LegacyModel != nil {
-			if tiers, _ := parseProviderContextTiers(attempt.Selection.MeteringSnapshot.LegacyModel.Metadata, providerUsage.SupplierTier); tiers != nil && price != nil {
+		// Upstream tier feedback selects a supplier group only for the legacy
+		// fallback price. A published rate card already carries its own explicit
+		// schedule and must not be replaced by legacy model metadata.
+		if providerUsage.SupplierTier != "" && price != nil && price.Source == "legacy_float_configuration" && attempt.Selection.MeteringSnapshot != nil && attempt.Selection.MeteringSnapshot.LegacyModel != nil {
+			legacy := *attempt.Selection.MeteringSnapshot.LegacyModel
+			if tiers, _ := parseProviderContextTiers(legacy.Metadata, providerUsage.SupplierTier, modelRatesForSupplierFallback(legacy)); tiers != nil {
 				aligned := *price
 				aligned.ContextTiers = tiers
 				price = &aligned

@@ -134,6 +134,9 @@ func (s *GormStore) UpdateModel(name string, patch Model) (Model, error) {
 			model.SupportedParameters = patch.SupportedParameters
 		}
 		model.Metadata = preserveSemanticRoutingMetadata(model.Metadata, preserveModelPricingSourceMetadata(model.Metadata, modelPricingMetadata(model.Metadata, patch)))
+		if err := validateContextTierPricingMetadata(model.Metadata); err != nil {
+			return err
+		}
 		if patch.Status != "" {
 			model.Status = patch.Status
 		}

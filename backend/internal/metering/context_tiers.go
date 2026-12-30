@@ -27,7 +27,10 @@ func ParseContextTiers(raw string) (*ContextTierConfig, error) {
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 		return nil, err
 	}
-	return &cfg, ValidateContextTiers(&cfg)
+	if err := ValidateContextTiers(&cfg); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
 }
 
 func ValidateContextTiers(cfg *ContextTierConfig) error {

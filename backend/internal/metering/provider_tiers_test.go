@@ -1,6 +1,9 @@
 package metering
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseProviderContextTiersPromptTokensGreaterThan(t *testing.T) {
 	metadata := map[string]string{
@@ -162,5 +165,91 @@ func TestParseProviderContextTiersValidatesReferenceEnvelope(t *testing.T) {
 	cfg, _ := ParseProviderContextTiers(mixed, "")
 	if cfg != nil && (cfg.Tiers[0].Rates.Input == "6" || (len(cfg.Tiers) > 1 && cfg.Tiers[1].Rates.Input == "6")) {
 		t.Fatalf("CNY base rates leaked into USD supplier tiers: %+v", cfg.Tiers)
+	}
+}
+
+func TestBareCatalogArrayValidatesSiblingCurrencyAndUnit(t *testing.T) {
+	bare := `[{"input_tokens_lte":32000,"input":0.2,"output":0.8},{"input_tokens_lte":1000000,"input":1.2,"output":4.8}]`
+	fallback := map[string]float64{"input": 0.4, "cache_read": 0.04, "cache_write": 0.4, "cache_write_5m": 0.4, "cache_write_1h": 0.4, "output": 2}
+	for _, tc := range []struct {
+		name     string
+		currency string
+		unit     string
+	}{
+		{"CNY catalog", "CNY", "per_million_tokens"},
+		{"unsupported unit", "USD", "per_output_image"},
+	} {
+		metadata := map[string]string{
+			SupplierPricingTiersKey:     bare,
+			SupplierOriginalCurrencyKey: tc.currency,
+			SupplierOriginalUnitKey:     tc.unit,
+		}
+		if cfg, _ := ParseProviderContextTiersWithFallback(metadata, "", fallback); cfg != nil {
+			t.Fatalf("%s: bare array sibling metadata accepted: %+v", tc.name, cfg.Tiers)
+		}
+	}
+	usd := map[string]string{
+		SupplierPricingTiersKey:     bare,
+		SupplierOriginalCurrencyKey: "USD",
+		SupplierOriginalUnitKey:     "per_million_tokens",
+	}
+	cfg, source := ParseProviderContextTiersWithFallback(usd, "", fallback)
+	if cfg == nil || source != ProviderSupplierTierSource || len(cfg.Tiers) != 2 {
+		t.Fatalf("valid USD bare array rejected: %+v (%q)", cfg, source)
+	}
+	if cfg.Tiers[0].Rates.Input != "0.2" || cfg.Tiers[1].Rates.Input != "1.2" {
+		t.Fatalf("unexpected bare array rates: %+v", cfg.Tiers)
+	}
+}
+
+func TestSupplierTierUncoveredIntervalFallsBackToProviderRates(t *testing.T) {
+	fallback := map[string]float64{"input": 0.4, "cache_read": 0.04, "cache_write": 0.4, "cache_write_5m": 0.4, "cache_write_1h": 0.4, "output": 2}
+	metadata := map[string]string{
+		SupplierPricingTiersKey:    `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5}]`,
+		SupplierReferencePricesKey: `{"currency":"CNY","input":6,"output":20}`,
+	}
+	cfg, source := ParseProviderContextTiersWithFallback(metadata, "", fallback)
+	if cfg == nil || source != ProviderSupplierTierSource || len(cfg.Tiers) != 2 {
+		t.Fatalf("expected base band and long band, got %+v (%q)", cfg, source)
+	}
+	if cfg.Tiers[0].UpToTokens != 100000 || cfg.Tiers[0].Rates.Input != "0.4" || cfg.Tiers[0].Rates.Output != "2" {
+		t.Fatalf("uncovered interval did not inherit provider rates: %+v", cfg.Tiers[0])
+	}
+	tier, _, _ := SelectProviderContextTier(cfg, 10000, "", false)
+	charge, err := Price(tier.Rates, Units{Input: 10000, Output: 1000}, "USD", "")
+	amount := strings.TrimRight(strings.TrimRight(charge.Amount, "0"), ".")
+	if err != nil || amount != "0.006" {
+		t.Fatalf("short request cost = %q, err=%v, want 0.006", charge.Amount, err)
+	}
+	free := map[string]string{
+		SupplierPricingTiersKey:    `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5}]`,
+		SupplierReferencePricesKey: `{"input":0,"cache_read":0,"cache_write":0,"cache_write_5m":0,"cache_write_1h":0,"output":0}`,
+	}
+	freeCfg, _ := ParseProviderContextTiersWithFallback(free, "", fallback)
+	freeTier, _, _ := SelectProviderContextTier(freeCfg, 10000, "", false)
+	if freeTier.Rates.Input != "0" || freeTier.Rates.Output != "0" {
+		t.Fatalf("explicit free provider rates were overwritten: %+v", freeTier.Rates)
+	}
+}
+
+func TestSupplierCacheWriteDurationInheritsResolvedGenericRate(t *testing.T) {
+	doc := `{"currency":"USD","unit":"per_million_tokens","tiers":[{"service_tier":"standard","input_length_label":"<=100000","input":2,"output":8},{"service_tier":"standard","input_length_label":">100000","input":3,"output":12}]}`
+	metadata := map[string]string{SupplierPricingTiersKey: doc}
+	cfg, _ := ParseProviderContextTiers(metadata, "")
+	if cfg == nil || len(cfg.Tiers) != 2 {
+		t.Fatalf("expected supplier tiers, got %+v", cfg)
+	}
+	for i, want := range []string{"2", "3"} {
+		tier := cfg.Tiers[i]
+		if tier.Rates.CacheWrite != want || tier.Rates.CacheWrite5m != want || tier.Rates.CacheWrite1h != want {
+			t.Fatalf("tier %d did not inherit resolved cache-write rate %q: %+v", i, want, tier.Rates)
+		}
+	}
+	explicit := map[string]string{
+		SupplierPricingTiersKey: `{"currency":"USD","unit":"per_million_tokens","tiers":[{"service_tier":"standard","input_length_label":"<=100000","input":2,"cache_write":0,"output":8}]}`,
+	}
+	zeroCfg, _ := ParseProviderContextTiers(explicit, "")
+	if zeroCfg == nil || zeroCfg.Tiers[0].Rates.CacheWrite != "0" || zeroCfg.Tiers[0].Rates.CacheWrite5m != "0" || zeroCfg.Tiers[0].Rates.CacheWrite1h != "0" {
+		t.Fatalf("explicit zero cache-write rate lost: %+v", zeroCfg)
 	}
 }

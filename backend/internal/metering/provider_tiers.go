@@ -10,11 +10,14 @@ import (
 )
 
 const (
-	SupplierPricingTiersKey    = "pricing_tiers"
-	SupplierReferencePricesKey = "reference_token_prices"
-	SupplierTierFeedbackReason = "supplier_tier_feedback"
-	ProviderLocalTierSource    = "local_config"
-	ProviderSupplierTierSource = "supplier_catalog"
+	SupplierPricingTiersKey     = "pricing_tiers"
+	SupplierReferencePricesKey  = "reference_token_prices"
+	SupplierOriginalCurrencyKey = "original_currency"
+	SupplierOriginalUnitKey     = "original_unit"
+	SupplierTierFeedbackReason  = "supplier_tier_feedback"
+	ProviderLocalTierSource     = "local_config"
+	ProviderSupplierTierSource  = "supplier_catalog"
+	supplierUSDUnit             = "per_million_tokens"
 )
 
 var contextTierRateKeys = []string{
@@ -26,12 +29,25 @@ var contextTierRateKeys = []string{
 // Supported catalog shapes include pricing_tiers arrays (prompt_tokens_gt,
 // input_tokens_lte/gt, input_length_label, service_tier), pricing_tiers objects
 // with currency/unit/tiers, and reference_token_prices.tiers. Non-USD catalogs
-// are ignored because procurement costs are settled in USD.
+// and unsupported units are ignored because procurement costs are settled in
+// USD per million tokens.
 func ParseProviderContextTiers(metadata map[string]string, serviceTier string) (*ContextTierConfig, string) {
-	if cfg := parseSupplierTiersField(metadata[SupplierPricingTiersKey], metadata[SupplierReferencePricesKey], serviceTier); cfg != nil {
+	return ParseProviderContextTiersWithFallback(metadata, serviceTier, nil)
+}
+
+// ParseProviderContextTiersWithFallback additionally resolves uncovered token
+// intervals from the provider model's configured USD/1M rates. sibling
+// original_currency/original_unit metadata is checked for bare tier arrays so
+// a non-USD catalog cannot be mistaken for USD rates.
+func ParseProviderContextTiersWithFallback(metadata map[string]string, serviceTier string, fallback map[string]float64) (*ContextTierConfig, string) {
+	if !supplierMetadataEnvelopeValid(metadata) {
+		return nil, ""
+	}
+	referenceRaw := metadata[SupplierReferencePricesKey]
+	if cfg := parseSupplierTiersField(metadata[SupplierPricingTiersKey], referenceRaw, serviceTier, fallback); cfg != nil {
 		return cfg, ProviderSupplierTierSource
 	}
-	if cfg := parseReferencePriceTiers(metadata[SupplierReferencePricesKey], serviceTier); cfg != nil {
+	if cfg := parseReferencePriceTiers(referenceRaw, serviceTier, fallback); cfg != nil {
 		return cfg, ProviderSupplierTierSource
 	}
 	return nil, ""
@@ -64,6 +80,20 @@ func SelectProviderContextTier(cfg *ContextTierConfig, contextTokens int64, supp
 	return SelectContextTier(cfg, contextTokens, unverified)
 }
 
+func supplierCurrencyUnitValid(currency, unit string) bool {
+	if currency = strings.TrimSpace(currency); currency != "" && !strings.EqualFold(currency, "USD") {
+		return false
+	}
+	if unit = strings.TrimSpace(unit); unit != "" && !strings.EqualFold(unit, supplierUSDUnit) {
+		return false
+	}
+	return true
+}
+
+func supplierMetadataEnvelopeValid(metadata map[string]string) bool {
+	return supplierCurrencyUnitValid(metadata[SupplierOriginalCurrencyKey], metadata[SupplierOriginalUnitKey])
+}
+
 func supplierEnvelopeValid(raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw[0] != '{' {
@@ -76,13 +106,7 @@ func supplierEnvelopeValid(raw string) bool {
 	if json.Unmarshal([]byte(raw), &envelope) != nil {
 		return false
 	}
-	if envelope.Currency != "" && !strings.EqualFold(envelope.Currency, "USD") {
-		return false
-	}
-	if envelope.Unit != "" && !strings.EqualFold(envelope.Unit, "per_million_tokens") {
-		return false
-	}
-	return true
+	return supplierCurrencyUnitValid(envelope.Currency, envelope.Unit)
 }
 
 func supplierEnvelopeTiers(raw string) ([]json.RawMessage, bool) {
@@ -103,20 +127,20 @@ func supplierEnvelopeTiers(raw string) ([]json.RawMessage, bool) {
 	return entries, true
 }
 
-func parseSupplierTiersField(raw, referenceRaw, serviceTier string) *ContextTierConfig {
+func parseSupplierTiersField(raw, referenceRaw, serviceTier string, fallback map[string]float64) *ContextTierConfig {
 	entries, ok := supplierEnvelopeTiers(raw)
 	if !ok || len(entries) == 0 {
 		return nil
 	}
-	return buildSupplierTierConfig(entries, supplierRatesFromJSON(referenceRaw), serviceTier)
+	return buildSupplierTierConfig(entries, supplierMergeRates(supplierRatesFromJSON(referenceRaw), fallback), serviceTier)
 }
 
-func parseReferencePriceTiers(raw, serviceTier string) *ContextTierConfig {
+func parseReferencePriceTiers(raw, serviceTier string, fallback map[string]float64) *ContextTierConfig {
 	entries, ok := supplierEnvelopeTiers(raw)
 	if !ok || len(entries) == 0 {
 		return nil
 	}
-	return buildSupplierTierConfig(entries, supplierRatesFromJSON(raw), serviceTier)
+	return buildSupplierTierConfig(entries, supplierMergeRates(supplierRatesFromJSON(raw), fallback), serviceTier)
 }
 
 type supplierTierEntry struct {
@@ -224,35 +248,50 @@ func buildSupplierTierConfig(entries []json.RawMessage, base map[string]float64,
 }
 
 func parseSupplierTierGroup(entries []supplierTierEntry, base map[string]float64, serviceTier string) *ContextTierConfig {
-	sort.SliceStable(entries, func(i, j int) bool {
-		return supplierTierSortKey(entries[i]) < supplierTierSortKey(entries[j])
+	usable := make([]supplierTierEntry, 0, len(entries))
+	for _, entry := range entries {
+		if len(entry.Rates) == 0 && len(base) == 0 {
+			continue
+		}
+		usable = append(usable, entry)
+	}
+	if len(usable) == 0 {
+		return nil
+	}
+	sort.SliceStable(usable, func(i, j int) bool {
+		return supplierTierSortKey(usable[i]) < supplierTierSortKey(usable[j])
 	})
 	var tiers []ContextTier
 	addTier := func(upper int64, rates map[string]float64, name string) {
-		decimal := Rates{}
+		resolved := make(map[string]float64, len(contextTierRateKeys))
 		for _, key := range contextTierRateKeys {
-			value, ok := rates[key]
-			if !ok {
-				switch key {
-				case "cache_write":
-					value = rates["input"]
-				case "cache_write_5m", "cache_write_1h":
-					value = rates["cache_write"]
-				}
+			if value, ok := rates[key]; ok {
+				resolved[key] = value
+				continue
 			}
 			switch key {
-			case "input":
-				decimal.Input = formatSupplierRate(value)
-			case "cache_read":
-				decimal.CacheRead = formatSupplierRate(value)
 			case "cache_write":
-				decimal.CacheWrite = formatSupplierRate(value)
+				resolved[key] = resolved["input"]
+			case "cache_write_5m", "cache_write_1h":
+				resolved[key] = resolved["cache_write"]
+			}
+		}
+		decimal := Rates{}
+		for _, key := range contextTierRateKeys {
+			text := formatSupplierRate(resolved[key])
+			switch key {
+			case "input":
+				decimal.Input = text
+			case "cache_read":
+				decimal.CacheRead = text
+			case "cache_write":
+				decimal.CacheWrite = text
 			case "cache_write_5m":
-				decimal.CacheWrite5m = formatSupplierRate(value)
+				decimal.CacheWrite5m = text
 			case "cache_write_1h":
-				decimal.CacheWrite1h = formatSupplierRate(value)
+				decimal.CacheWrite1h = text
 			case "output":
-				decimal.Output = formatSupplierRate(value)
+				decimal.Output = text
 			}
 		}
 		if serviceTier != "" {
@@ -264,16 +303,14 @@ func parseSupplierTierGroup(entries []supplierTierEntry, base map[string]float64
 		tiers = append(tiers, ContextTier{Name: name, UpToTokens: upper, Rates: decimal})
 	}
 	baseRates := supplierMergeRates(base, nil)
-	if len(entries) > 0 && entries[0].Lower > 0 {
-		addTier(entries[0].Lower, baseRates, "standard")
+	if len(usable) > 0 && usable[0].Lower > 0 && len(baseRates) > 0 {
+		addTier(usable[0].Lower, baseRates, "standard")
 	}
-	if len(entries) > 0 {
-		last := &entries[len(entries)-1]
-		if last.Upper > 0 {
-			last.Upper = 0
-		}
+	last := &usable[len(usable)-1]
+	if last.Upper > 0 {
+		last.Upper = 0
 	}
-	for _, entry := range entries {
+	for _, entry := range usable {
 		addTier(entry.Upper, supplierMergeRates(entry.Rates, base), entry.Name)
 	}
 	if len(tiers) == 0 {

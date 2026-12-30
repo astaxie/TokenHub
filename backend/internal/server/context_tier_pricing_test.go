@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"tokenhub/backend/internal/metering"
 )
 
@@ -197,6 +199,35 @@ func TestApplyProviderContextTiersPrefersSupplierCatalog(t *testing.T) {
 	}
 }
 
+func TestProviderUncoveredIntervalUsesConfiguredRates(t *testing.T) {
+	provider := ProviderModel{
+		Modality:               "chat",
+		InputPriceUSDPer1M:     0.4,
+		CacheReadPriceUSDPer1M: 0.04,
+		OutputPriceUSDPer1M:    2,
+		Metadata: map[string]string{
+			metering.SupplierOriginalCurrencyKey: "USD",
+			metering.SupplierOriginalUnitKey:     "per_million_tokens",
+			metering.SupplierPricingTiersKey:     `[{"prompt_tokens_gt":100000,"input":0.5,"output":2.5}]`,
+			metering.SupplierReferencePricesKey:  `{"currency":"CNY","input":6,"output":20}`,
+		},
+	}
+	short, tier := applyProviderContextTiers(provider, Usage{PromptTokens: 10000, CompletionTokens: 1000})
+	cost := float64(10000)*short.InputPriceUSDPer1M/1_000_000.0 + float64(1000)*short.OutputPriceUSDPer1M/1_000_000.0
+	if tier != "standard" || math.Abs(cost-0.006) > 1e-12 {
+		t.Fatalf("short request cost = %.12f tier=%q, want 0.006/standard", cost, tier)
+	}
+	cny := provider
+	cny.Metadata = map[string]string{
+		metering.SupplierOriginalCurrencyKey: "CNY",
+		metering.SupplierPricingTiersKey:     `[{"input_tokens_lte":32000,"input":0.2,"output":0.8}]`,
+	}
+	priced, tier := applyProviderContextTiers(cny, Usage{PromptTokens: 10000, CompletionTokens: 1000})
+	if tier != "" || priced.InputPriceUSDPer1M != 0.4 || priced.OutputPriceUSDPer1M != 2 {
+		t.Fatalf("CNY catalog rates replaced USD provider configuration: %q %+v", tier, priced)
+	}
+}
+
 func TestUsageFromMapCapturesSupplierTierFeedback(t *testing.T) {
 	usage := usageFromMap(map[string]any{
 		"usage": map[string]any{
@@ -334,4 +365,133 @@ func TestBoundedFinalTierRejectedByAdminAndRateCard(t *testing.T) {
 
 func cardBaseRates() metering.Rates {
 	return metering.Rates{Input: "1", CacheRead: "0.1", CacheWrite: "1.25", CacheWrite5m: "1.5", CacheWrite1h: "2", Output: "4"}
+}
+
+func TestUpdateModelRejectsContextTiersInFinalProviderMode(t *testing.T) {
+	store := newSQLiteIsolationStore(t)
+	provider := store.AddProvider(Provider{Name: "Pricing provider", Type: ProviderMock, Status: StatusActive, Healthy: true})
+	source := store.AddProviderModel(ProviderModel{
+		ProviderID:          provider.ID,
+		UpstreamModel:       "tiered-upstream",
+		Modality:            "chat",
+		Status:              StatusActive,
+		InputPriceUSDPer1M:  0.5,
+		OutputPriceUSDPer1M: 2.5,
+		Metadata:            map[string]string{"pricing_status": "configured"},
+	})
+	store.AddModel(Model{
+		Name:     "linked-model",
+		Modality: "chat",
+		Status:   StatusActive,
+		Metadata: map[string]string{
+			modelPricingModeKey:     "provider",
+			modelPricingProviderKey: source.ID,
+		},
+	})
+	_, err := store.UpdateModel("linked-model", Model{Metadata: map[string]string{
+		contextTierEnabledKey: "true",
+		contextTierPricesKey:  testContextTierPrices,
+	}})
+	httpErr := AsHTTPError(err)
+	if httpErr == nil || httpErr.Status != 400 || httpErr.Code != "invalid_context_tier_pricing" {
+		t.Fatalf("partial PATCH with provider pricing mode was accepted: %v", err)
+	}
+	var stored Model
+	if err := store.db.First(&stored, "name = ?", "linked-model").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := stored.Metadata[contextTierEnabledKey]; ok {
+		t.Fatalf("rejected PATCH persisted context tier metadata: %+v", stored.Metadata)
+	}
+}
+
+func TestPublishedProviderCardTiersSurviveSupplierFeedback(t *testing.T) {
+	store := newSQLiteIsolationStore(t)
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	provider := store.AddProvider(Provider{Name: "Card provider", Type: ProviderMock, Status: StatusActive, Healthy: true})
+	upstream := "card-tiered"
+	model := ProviderModel{
+		ProviderID:          provider.ID,
+		UpstreamModel:       upstream,
+		Modality:            "chat",
+		Status:              StatusActive,
+		InputPriceUSDPer1M:  0.5,
+		OutputPriceUSDPer1M: 2.5,
+		Metadata: map[string]string{
+			metering.SupplierPricingTiersKey: `{"currency":"USD","unit":"per_million_tokens","tiers":[{"service_tier":"standard","input_length_label":"<=100000","input":0.5,"output":2.5}]}`,
+			contextTierEnabledKey:            "true",
+			contextTierPricesKey:             `{"tiers":[{"name":"standard","up_to_tokens":0,"rates":{"input":"0.5","cache_read":"0.05","cache_write":"0.5","cache_write_5m":"0.5","cache_write_1h":"0.5","output":"2.5"}}]}`,
+		},
+	}
+	store.AddProviderModel(model)
+	cardTiers, err := metering.ParseContextTiers(`{"tiers":[{"name":"published","up_to_tokens":0,"rates":{"input":"1","cache_read":"0.1","cache_write":"1","cache_write_5m":"1","cache_write_1h":"1","output":"4"}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := meteringRateCard{
+		Kind:          "provider",
+		Target:        provider.ID + ":" + upstream,
+		Source:        "published",
+		Currency:      "USD",
+		EffectiveFrom: at.Add(-time.Hour),
+		Rates:         cardTiers.Tiers[0].Rates,
+		ContextTiers:  cardTiers,
+	}
+	if err := store.db.Transaction(func(tx *gorm.DB) error {
+		return saveMeteringEntry(tx, "card-published-1", "rate_card", "provider:"+card.Target, card, at.Add(-time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, feedback := range []string{"", "standard"} {
+		name := "without_feedback"
+		if feedback != "" {
+			name = "with_supplier_feedback"
+		}
+		t.Run(name, func(t *testing.T) {
+			requestID := "req-published-" + name
+			admission := meteringRequestSnapshot{RequestID: requestID, Price: card.at(at), BudgetDay: "2026-12-28", BudgetMonth: "2026-12"}
+			if err := store.db.Transaction(func(tx *gorm.DB) error {
+				return saveMeteringEntry(tx, requestID+":admission", "admission", requestID, admission, at)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			route, err := store.PrepareMeteringAttempt(requestID, 1, RouteSelection{Provider: provider, ProviderModel: upstream}, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if route.MeteringSnapshot == nil || route.MeteringSnapshot.Price == nil || route.MeteringSnapshot.Price.Source != "published" {
+				t.Fatalf("published provider card was not captured: %+v", route.MeteringSnapshot)
+			}
+			call := CallContext{
+				RequestID: requestID,
+				RouteAttempts: []RouteAttempt{{
+					Invoked:   true,
+					Selection: route,
+					Usage:     Usage{PromptTokens: 1000, CompletionTokens: 100, SupplierTier: feedback},
+					StartedAt: at,
+				}},
+			}
+			if err := store.settleMeteringShadow(store.db, call, call.RouteAttempts[0].Usage, 200, at); err != nil {
+				t.Fatal(err)
+			}
+			var entry meteringEntry
+			if err := store.db.First(&entry, "id = ?", requestID+":shadow").Error; err != nil {
+				t.Fatal(err)
+			}
+			var settlement struct {
+				Attempts []meteringAttemptCharge `json:"attempts"`
+			}
+			if err := json.Unmarshal([]byte(entry.Payload), &settlement); err != nil {
+				t.Fatal(err)
+			}
+			if len(settlement.Attempts) != 1 || settlement.Attempts[0].Charge.Charge == nil {
+				t.Fatalf("missing attempt shadow charge: %+v", settlement.Attempts)
+			}
+			amount := settlement.Attempts[0].Charge.Charge.Amount
+			want := "0.001400000000"
+			if !equalStatementMoney(amount, want) {
+				t.Fatalf("feedback=%q: published card charge = %q, want %q", feedback, amount, want)
+			}
+		})
+	}
 }
