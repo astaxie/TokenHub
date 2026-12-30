@@ -38,8 +38,9 @@ test("audit request page path normalizes empty search terms", () => {
 
 test("audit summary preserves explicit all-time filters without pagination", () => {
   const filters = { status: "error", query: " Alpha ", apiKeyID: "key_123", ...auditRequestTimeRangeParameters("all", new Date("2026-08-16T01:00:00Z")) };
-  assert.equal(auditRequestSummaryPath(filters), "/api/admin/audit/requests/summary?status=error&q=Alpha&api_key_id=key_123&time_range=all");
-  assert.equal(auditRequestPagePath({ ...filters, page: 2, pageSize: 20 }), "/api/admin/audit/requests?status=error&q=Alpha&api_key_id=key_123&time_range=all&page=2&page_size=20");
+  assert.equal(auditRequestSummaryPath(filters), "/api/admin/audit/requests/summary?status=error&q=Alpha&api_key_id=key_123");
+  assert.equal(auditRequestPagePath({ ...filters, page: 2, pageSize: 20 }), "/api/admin/audit/requests?status=error&q=Alpha&api_key_id=key_123&page=2&page_size=20");
+  assert.equal(auditRequestPagePath({ ...filters, page: 2, pageSize: 20 }).includes("time_range="), false);
 });
 
 test("audit page can opt out of summary while preserving shared filters", () => {
@@ -65,5 +66,5 @@ test("audit request time ranges use an inclusive UTC window", () => {
     since: "2026-08-15T01:00:00.000Z",
     until: "2026-08-16T01:00:00.000Z",
   });
-  assert.deepEqual(auditRequestTimeRangeParameters("all", now), { since: "", until: "", timeRange: "all" });
+  assert.deepEqual(auditRequestTimeRangeParameters("all", now), { since: "", until: "" });
 });

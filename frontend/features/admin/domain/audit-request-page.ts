@@ -9,7 +9,6 @@ export type AuditRequestPageParameters = {
 	query: string;
 	model?: string;
 	apiKeyID?: string;
-	timeRange?: string;
 	since?: string;
 	until?: string;
 };
@@ -22,7 +21,7 @@ export function auditRequestTimeRangeParameters(range: AuditRequestTimeRange, no
 		"1h": 60 * 60 * 1000,
 		"24h": 24 * 60 * 60 * 1000,
 	};
-	if (range === "all") return { since: "", until: "", timeRange: "all" };
+	if (range === "all") return { since: "", until: "" };
 	return {
 		since: new Date(now.getTime() - durations[range]).toISOString(),
 		until: now.toISOString(),
@@ -35,7 +34,6 @@ function auditRequestFilterQuery(parameters: AuditRequestFilterParameters) {
 	query.set("q", parameters.query.trim());
 	if (parameters.model?.trim()) query.set("model", parameters.model.trim());
 	if (parameters.apiKeyID?.trim()) query.set("api_key_id", parameters.apiKeyID.trim());
-	if (parameters.timeRange) query.set("time_range", parameters.timeRange);
 	if (parameters.since) query.set("since", parameters.since);
 	if (parameters.until) query.set("until", parameters.until);
 	return query;

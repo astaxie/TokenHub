@@ -11,7 +11,7 @@ import (
 
 func TestAdminRequestLogsDefaultsToTwentyItems(t *testing.T) {
 	store := NewMemoryStore()
-	createdAt := time.Now().UTC().Add(-time.Hour)
+	createdAt := time.Date(2026, time.August, 5, 10, 0, 0, 0, time.UTC)
 	for index := 1; index <= 25; index++ {
 		statusCode := http.StatusOK
 		if index%5 == 0 {
@@ -59,6 +59,9 @@ func TestAdminRequestLogsDefaultsToTwentyItems(t *testing.T) {
 	}
 	if payload.Pagination.Page != 1 || payload.Pagination.PageSize != 20 || payload.Pagination.Total != 25 || payload.Pagination.TotalPages != 2 {
 		t.Fatalf("unexpected pagination: %+v", payload.Pagination)
+	}
+	if payload.Summary.All != 25 || payload.Summary.OK != 20 || payload.Summary.Error != 5 || payload.Summary.AverageLatencyMS != 113 {
+		t.Fatalf("unexpected summary: %+v", payload.Summary)
 	}
 	if payload.Data[0].ID != "log_25" || payload.Data[19].ID != "log_06" {
 		t.Fatalf("expected stable created_at/id order, got first=%s last=%s", payload.Data[0].ID, payload.Data[19].ID)
@@ -118,6 +121,74 @@ func TestAdminRequestLogSummaryEndpoint(t *testing.T) {
 	}
 }
 
+func TestAdminRequestLogSummaryEndpointAppliesFiltersLikePage(t *testing.T) {
+	store := NewMemoryStore()
+	base := time.Date(2026, time.August, 16, 1, 0, 0, 0, time.UTC)
+	logs := []RequestLog{
+		{ID: "summary_before", RequestID: "req_summary_before", ModelName: "gpt-4", StatusCode: http.StatusOK, LatencyMS: 100, CreatedAt: base.Add(-time.Second)},
+		{ID: "summary_since", RequestID: "req_summary_since", ModelName: "gpt-4", StatusCode: http.StatusBadGateway, LatencyMS: 200, CreatedAt: base},
+		{ID: "summary_similar", RequestID: "req_summary_similar", ModelName: "gpt-4o", StatusCode: http.StatusOK, LatencyMS: 300, CreatedAt: base.Add(30 * time.Minute)},
+		{ID: "summary_until", RequestID: "req_summary_until", ModelName: "gpt-4", StatusCode: http.StatusOK, LatencyMS: 400, CreatedAt: base.Add(time.Hour)},
+	}
+	for index := range logs {
+		if err := store.db.Create(&logs[index]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := New(store).Handler()
+	filters := "model=gpt-4&since=" + url.QueryEscape(base.Format(time.RFC3339Nano)) + "&until=" + url.QueryEscape(base.Add(time.Hour).Format(time.RFC3339Nano))
+	response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests/summary?"+filters, nil, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected filtered summary 200, got %d: %s", response.Code, response.Body)
+	}
+	var summary RequestLogSummary
+	if err := json.Unmarshal([]byte(response.Body), &summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary.All != 2 || summary.OK != 1 || summary.Error != 1 || summary.AverageLatencyMS != 300 {
+		t.Fatalf("filtered summary = %+v, want all=2 ok=1 error=1 avg=300", summary)
+	}
+	for _, status := range []string{"", "&status=all", "&status=ok", "&status=error"} {
+		pageResponse := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?"+filters+status, nil, "")
+		if pageResponse.Code != http.StatusOK {
+			t.Fatalf("expected filtered page for %q 200, got %d: %s", status, pageResponse.Code, pageResponse.Body)
+		}
+		var page RequestLogPage
+		if err := json.Unmarshal([]byte(pageResponse.Body), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Summary != summary {
+			t.Fatalf("page summary for %q = %+v, want %+v", status, page.Summary, summary)
+		}
+	}
+	summaryStatus := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests/summary?"+filters+"&status=error", nil, "")
+	if summaryStatus.Code != http.StatusOK {
+		t.Fatalf("expected filtered summary 200, got %d: %s", summaryStatus.Code, summaryStatus.Body)
+	}
+	var summaryWithStatus RequestLogSummary
+	if err := json.Unmarshal([]byte(summaryStatus.Body), &summaryWithStatus); err != nil {
+		t.Fatal(err)
+	}
+	if summaryWithStatus != summary {
+		t.Fatalf("summary status filter changed tab counts: %+v, want %+v", summaryWithStatus, summary)
+	}
+	keywordResponse := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests/summary?q=req_summary_since", nil, "")
+	if keywordResponse.Code != http.StatusOK {
+		t.Fatalf("expected keyword summary 200, got %d: %s", keywordResponse.Code, keywordResponse.Body)
+	}
+	var keywordSummary RequestLogSummary
+	if err := json.Unmarshal([]byte(keywordResponse.Body), &keywordSummary); err != nil {
+		t.Fatal(err)
+	}
+	if keywordSummary.All != 1 || keywordSummary.OK != 0 || keywordSummary.Error != 1 || keywordSummary.AverageLatencyMS != 200 {
+		t.Fatalf("unexpected keyword summary: %+v", keywordSummary)
+	}
+	invalidResponse := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests/summary?since=not-a-timestamp", nil, "")
+	if invalidResponse.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid summary timestamp 400, got %d: %s", invalidResponse.Code, invalidResponse.Body)
+	}
+}
+
 func TestAdminRequestLogsFiltersStatusBeforePagination(t *testing.T) {
 	store := NewMemoryStore()
 	createdAt := time.Date(2026, time.August, 5, 11, 0, 0, 0, time.UTC)
@@ -140,7 +211,7 @@ func TestAdminRequestLogsFiltersStatusBeforePagination(t *testing.T) {
 		}
 	}
 
-	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests?time_range=all&status=error&page=1&page_size=5", nil, "")
+	response := doJSON(t, New(store).Handler(), http.MethodGet, "/api/admin/audit/requests?status=error&page=1&page_size=5", nil, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected filtered request logs 200, got %d: %s", response.Code, response.Body)
 	}
@@ -195,8 +266,8 @@ func TestAdminRequestLogsFiltersExactModelAndInclusiveTimeRange(t *testing.T) {
 	if len(payload.Data) != 2 || payload.Data[0].ID != "log_until" || payload.Data[1].ID != "log_since" {
 		t.Fatalf("expected inclusive exact-model results, got %+v", payload.Data)
 	}
-	if payload.Pagination.Total != 2 || payload.Pagination.TotalPages != 1 {
-		t.Fatalf("filters must apply to page and pagination: %+v", payload.Pagination)
+	if payload.Pagination.Total != 2 || payload.Pagination.TotalPages != 1 || payload.Summary.All != 2 || payload.Summary.OK != 1 || payload.Summary.Error != 1 || payload.Summary.AverageLatencyMS != 300 {
+		t.Fatalf("filters must apply to page, pagination, and summary: pagination=%+v summary=%+v", payload.Pagination, payload.Summary)
 	}
 	for _, invalidPath := range []string{
 		"/api/admin/audit/requests?since=not-a-timestamp",
@@ -263,7 +334,7 @@ func TestAdminRequestLogsSearchesExistingAuditFields(t *testing.T) {
 	}
 	for _, keyword := range keywords {
 		t.Run(keyword, func(t *testing.T) {
-			response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?time_range=all&q="+url.QueryEscape(keyword), nil, "")
+			response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?q="+url.QueryEscape(keyword), nil, "")
 			if response.Code != http.StatusOK {
 				t.Fatalf("expected search 200, got %d: %s", response.Code, response.Body)
 			}
@@ -278,8 +349,8 @@ func TestAdminRequestLogsSearchesExistingAuditFields(t *testing.T) {
 			if len(payload.Data) != 1 || payload.Data[0].ID != "log_search_match" {
 				t.Fatalf("keyword %q returned unexpected data: %+v", keyword, payload.Data)
 			}
-			if payload.Pagination.Total != 1 {
-				t.Fatalf("keyword %q returned unexpected metadata: pagination=%+v", keyword, payload.Pagination)
+			if payload.Pagination.Total != 1 || payload.Summary.All != 1 || payload.Summary.Error != 1 {
+				t.Fatalf("keyword %q returned unexpected metadata: pagination=%+v summary=%+v", keyword, payload.Pagination, payload.Summary)
 			}
 		})
 	}
@@ -300,7 +371,7 @@ func TestAdminRequestLogsSearchesExistingAuditFields(t *testing.T) {
 		if err := json.Unmarshal([]byte(wildcard.Body), &wildcardPayload); err != nil {
 			t.Fatal(err)
 		}
-		if len(wildcardPayload.Data) != 0 || wildcardPayload.Pagination.Total != 0 {
+		if len(wildcardPayload.Data) != 0 || wildcardPayload.Pagination.Total != 0 || wildcardPayload.Summary.All != 0 {
 			t.Fatalf("LIKE wildcard %q must be searched literally: %+v", literal, wildcardPayload)
 		}
 	}
@@ -459,7 +530,7 @@ func TestUserRequestLogScopeRunsBeforePagination(t *testing.T) {
 	if err := json.Unmarshal([]byte(login.Body), &credentials); err != nil {
 		t.Fatal(err)
 	}
-	response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests?time_range=all", nil, credentials.Token)
+	response := doJSON(t, app, http.MethodGet, "/api/admin/audit/requests", nil, credentials.Token)
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected scoped request logs 200, got %d: %s", response.Code, response.Body)
 	}
@@ -477,7 +548,32 @@ func TestUserRequestLogScopeRunsBeforePagination(t *testing.T) {
 	if payload.Data[0].TotalTokens != 42 || payload.Data[0].EstimatedCostUSD != 0.0042 || payload.Data[0].UsageRecordCount != 1 {
 		t.Fatalf("user scope leaked colliding hidden usage into the visible log: %+v", payload.Data[0])
 	}
-	if payload.Pagination.Total != 1 {
-		t.Fatalf("hidden logs must not participate in pagination: %+v", payload.Pagination)
+	if payload.Pagination.Total != 1 || payload.Summary.All != 1 {
+		t.Fatalf("hidden logs must not participate in metadata: pagination=%+v summary=%+v", payload.Pagination, payload.Summary)
+	}
+	for _, test := range []struct {
+		name   string
+		path   string
+		status int
+		total  int64
+	}{
+		{name: "scoped summary", path: "/api/admin/audit/requests/summary", status: http.StatusOK, total: 1},
+		{name: "visible api key summary", path: "/api/admin/audit/requests/summary?api_key_id=" + url.QueryEscape(ownKey.ID), status: http.StatusOK, total: 1},
+		{name: "hidden api key summary", path: "/api/admin/audit/requests/summary?api_key_id=" + url.QueryEscape(otherKey.ID), status: http.StatusForbidden},
+	} {
+		summaryResponse := doJSON(t, app, http.MethodGet, test.path, nil, credentials.Token)
+		if summaryResponse.Code != test.status {
+			t.Fatalf("%s: expected status %d, got %d: %s", test.name, test.status, summaryResponse.Code, summaryResponse.Body)
+		}
+		if test.status != http.StatusOK {
+			continue
+		}
+		var summary RequestLogSummary
+		if err := json.Unmarshal([]byte(summaryResponse.Body), &summary); err != nil {
+			t.Fatal(err)
+		}
+		if summary.All != test.total || summary.OK != test.total || summary.Error != 0 {
+			t.Fatalf("%s: unexpected summary %+v", test.name, summary)
+		}
 	}
 }

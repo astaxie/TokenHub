@@ -498,3 +498,69 @@ func TestUsageRollupBackfillAcceptsPostgresDateText(t *testing.T) {
 		t.Fatalf("backfilled days = %d, want 0", filled)
 	}
 }
+
+func TestUsageRollupBacklogNormalizesNullableDimensionIDs(t *testing.T) {
+	store := NewMemoryStoreWithConfig(Config{})
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	}()
+	assertUsageRollupNullableDimensionBacklog(t, store)
+}
+
+func assertUsageRollupNullableDimensionBacklog(t *testing.T, store *GormStore) {
+	t.Helper()
+	store.usageRollupEnabled = true
+	ctx := context.Background()
+	timezone := "UTC"
+	now := time.Now().UTC()
+	cutoff := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	olderDay := cutoff.AddDate(0, 0, -2)
+	day := cutoff.AddDate(0, 0, -1)
+	records := []UsageRecord{
+		{ID: "older", ProjectID: "project-a", ModelName: "model-a", InputTokens: 10, TotalTokens: 10, CreatedAt: olderDay.Add(9 * time.Hour)},
+		{ID: "legacy-null", InputTokens: 5, TotalTokens: 5, CostUSD: 0.25, CreatedAt: day.Add(9 * time.Hour)},
+		{ID: "current-empty", InputTokens: 7, TotalTokens: 7, CostUSD: 0.5, CreatedAt: day.Add(10 * time.Hour)},
+		{ID: "attributed", ProjectID: "project-a", ModelName: "model-a", APIKeyID: "key-a", AttributedUserID: "user-a", ProviderID: "provider-a", ProviderResourceID: "resource-a", InputTokens: 3, TotalTokens: 3, CostUSD: 0.125, CreatedAt: day.Add(11 * time.Hour)},
+	}
+	if err := store.db.Create(&records).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Exec("UPDATE usage_records SET project_id = NULL, model_name = NULL, provider_id = NULL, provider_resource_id = NULL, api_key_id = NULL, attributed_user_id = NULL WHERE id = ?", "legacy-null").Error; err != nil {
+		t.Fatal(err)
+	}
+	filled, err := store.runUsageRollupBacklog(ctx, timezone, cutoff, 10)
+	if err != nil {
+		t.Fatalf("backfill mixed nullable IDs: %v", err)
+	}
+	if filled != 2 {
+		t.Fatalf("backfilled days = %d, want 2", filled)
+	}
+	for _, d := range []time.Time{olderDay, day} {
+		mismatches, err := store.ValidateUsageRollupDay(ctx, d, timezone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(mismatches) != 0 {
+			t.Fatalf("day %s mismatches = %+v, want none", d.Format("2006-01-02"), mismatches)
+		}
+	}
+	for _, dimension := range usageRollupDimensions {
+		groups, err := store.rollupGroupsForDay(ctx, day.Format("2006-01-02"), timezone, dimension)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(groups) != 2 {
+			t.Fatalf("%s rollup groups = %+v, want empty and attributed rows", dimension, groups)
+		}
+		group := groups[usageGroupKey(UsageGroup{})]
+		if group.InputTokens != 12 || group.TotalTokens != 12 || group.UsageRecordCount != 2 || group.EstimatedCostUSD != 0.75 {
+			t.Fatalf("%s empty rollup = %+v, want 12 tokens, 2 records and $0.75", dimension, group)
+		}
+	}
+	filled, err = store.runUsageRollupBacklog(ctx, timezone, cutoff, 10)
+	if err != nil || filled != 0 {
+		t.Fatalf("repeat backfill = (%d, %v), want (0, nil)", filled, err)
+	}
+}

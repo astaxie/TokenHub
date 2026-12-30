@@ -107,7 +107,7 @@ func (s *GormStore) streamUsageReportUsageOnDB(ctx context.Context, db *gorm.DB,
 	if err != nil {
 		return err
 	}
-	rows, err := query.Select("project_id, api_key_id, attributed_user_id, model_name, provider_id, provider_resource_id, input_tokens, cached_input_tokens, cache_write_tokens, cache_write5m_tokens, cache_write1h_tokens, input_audio_tokens, output_tokens, reasoning_tokens, output_audio_tokens, accepted_prediction_tokens, rejected_prediction_tokens, total_tokens, input_cost_usd, cache_read_cost_usd, cache_write_cost_usd, output_cost_usd, cost_usd, provider_cost_usd, created_at").Rows()
+	rows, err := query.Select("COALESCE(project_id, '') AS project_id, COALESCE(api_key_id, '') AS api_key_id, COALESCE(attributed_user_id, '') AS attributed_user_id, COALESCE(model_name, '') AS model_name, COALESCE(provider_id, '') AS provider_id, COALESCE(provider_resource_id, '') AS provider_resource_id, input_tokens, cached_input_tokens, cache_write_tokens, cache_write5m_tokens, cache_write1h_tokens, input_audio_tokens, output_tokens, reasoning_tokens, output_audio_tokens, accepted_prediction_tokens, rejected_prediction_tokens, total_tokens, input_cost_usd, cache_read_cost_usd, cache_write_cost_usd, output_cost_usd, cost_usd, provider_cost_usd, created_at").Rows()
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func (s *GormStore) streamUsageReportRequestsOnDB(ctx context.Context, db *gorm.
 	if err != nil {
 		return err
 	}
-	rows, err := query.Where("COALESCE(project_id, '') <> ?", "admin_playground").Select("created_at, status_code, error_code").Rows()
+	rows, err := query.Where("COALESCE(project_id, '') <> ?", "admin_playground").Select("created_at, status_code, COALESCE(error_code, '') AS error_code").Rows()
 	if err != nil {
 		return err
 	}

@@ -199,6 +199,28 @@ describe("compose interpolation", () => {
   });
 });
 
+describe("deploy compose environment", () => {
+  const composeFiles = [
+    "deploy/docker-compose.yml",
+    "deploy/docker-compose.postgres.yml",
+    "deploy/docker-compose.remote-postgres.yml",
+  ];
+  const forwarded = ["TOKENHUB_USAGE_ROLLUP", "TOKENHUB_USAGE_ROLLUP_RUN_TIME"];
+
+  for (const fileName of composeFiles) {
+    it(`${fileName} forwards usage rollup settings`, () => {
+      const source = readFileSync(join(REPOSITORY_ROOT, fileName), "utf8");
+      for (const name of forwarded) {
+        assert.match(
+          source,
+          new RegExp(`^\\s+${name}:\\s+\\$\\{${name}:-`, "m"),
+          `${fileName} must forward ${name}`,
+        );
+      }
+    });
+  }
+});
+
 describe("documentation extraction", () => {
   it("finds variables inside markdown table cells", () => {
     const source = "| `TOKENHUB_LOG_LEVEL` | `info` | Log level |\n";

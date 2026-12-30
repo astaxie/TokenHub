@@ -84,6 +84,10 @@ func collectUsageGroupsErr(stream func(visit func(string, UsageGroup)) error) (m
 	return groups, err
 }
 
+func TestUsageRollupPostgresNormalizesNullableDimensionIDs(t *testing.T) {
+	assertUsageRollupNullableDimensionBacklog(t, openUsageRollupPostgresStore(t))
+}
+
 func TestUsageRollupPostgresMatchesDetailRows(t *testing.T) {
 	store := openUsageRollupPostgresStore(t)
 

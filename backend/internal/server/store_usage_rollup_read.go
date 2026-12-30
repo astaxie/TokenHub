@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -354,12 +355,6 @@ func (s *GormStore) QueryUsageTimeseriesWithRollup(ctx context.Context, scope Us
 			}
 			window.segments = []usageDetailSegment{{from: from, before: scope.CreatedAtBefore}}
 		}
-		// A zero CreatedAtBefore means "up to now"; bound the trailing detail
-		// segment so its days can be split.
-		limit := scope.CreatedAtBefore
-		if limit.IsZero() {
-			limit = time.Now().UTC()
-		}
 		var rows []UsageDay
 		// One dimension already covers every record, so its per-day totals are
 		// the global per-day totals.
@@ -374,34 +369,71 @@ func (s *GormStore) QueryUsageTimeseriesWithRollup(ctx context.Context, scope Us
 				rows[i].Date = normalizeBucketDay(rows[i].Date)
 			}
 		}
-		for _, segment := range window.segments {
-			end := segment.before
-			if end.IsZero() {
-				end = limit
-			}
-			// Split the segment at local midnights so every detail day gets its own
-			// label, even if a caller asks for a range wider than the published
-			// window on both sides.
-			for dayStart := segment.from; dayStart.Before(end); {
-				dayEnd := nextLocalMidnight(dayStart, loc)
-				if dayEnd.After(end) {
-					dayEnd = end
-				}
-				label := dayStart.In(loc).Format("2006-01-02")
+		if timezone == "UTC" {
+			// UTC days are already grouped by the existing detail query; keep its
+			// sparse rows and exact semantics for every detail segment, including
+			// an unbounded tail with future timestamps.
+			for _, segment := range window.segments {
 				segmentScope := scope
-				segmentScope.CreatedAtFrom = dayStart.UTC()
-				segmentScope.CreatedAtBefore = dayEnd.UTC()
-				query, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, segmentScope)
+				segmentScope.CreatedAtFrom = segment.from
+				segmentScope.CreatedAtBefore = segment.before
+				query, err := s.usageTimeseriesQueryOnDB(ctx, tx, segmentScope)
 				if err != nil {
 					return err
 				}
-				var total UsageDay
-				if err := query.Select("? AS date, "+usageGroupMetrics, label).Scan(&total).Error; err != nil {
+				var detailRows []UsageDay
+				if err := query.Scan(&detailRows).Error; err != nil {
 					return err
 				}
-				total.Date = label
-				rows = append(rows, total)
-				dayStart = dayEnd
+				rows = append(rows, detailRows...)
+			}
+		} else {
+			// A zero CreatedAtBefore means no upper bound; bound the trailing
+			// segment so its local days can be split.
+			limit := scope.CreatedAtBefore
+			if limit.IsZero() {
+				limit = time.Now().UTC()
+				latestQuery, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, scope)
+				if err != nil {
+					return err
+				}
+				var latest UsageRecord
+				if err := latestQuery.Select("created_at").Order("created_at DESC").Limit(1).Scan(&latest).Error; err != nil {
+					return err
+				}
+				if !latest.CreatedAt.IsZero() && latest.CreatedAt.Add(time.Nanosecond).After(limit) {
+					limit = latest.CreatedAt.Add(time.Nanosecond)
+				}
+			}
+			for _, segment := range window.segments {
+				end := segment.before
+				if end.IsZero() {
+					end = limit
+				}
+				// Split the segment at local midnights so every detail day gets its own
+				// label, even if a caller asks for a range wider than the published
+				// window on both sides.
+				for dayStart := segment.from; dayStart.Before(end); {
+					dayEnd := nextLocalMidnight(dayStart, loc)
+					if dayEnd.After(end) {
+						dayEnd = end
+					}
+					label := dayStart.In(loc).Format("2006-01-02")
+					segmentScope := scope
+					segmentScope.CreatedAtFrom = dayStart.UTC()
+					segmentScope.CreatedAtBefore = dayEnd.UTC()
+					query, err := applyUsageSummaryScope(tx.WithContext(ctx).Model(&UsageRecord{}), s.dbDriver, segmentScope)
+					if err != nil {
+						return err
+					}
+					var total UsageDay
+					if err := query.Select("? AS date, "+usageGroupMetrics, label).Scan(&total).Error; err != nil {
+						return err
+					}
+					total.Date = label
+					rows = append(rows, total)
+					dayStart = dayEnd
+				}
 			}
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i].Date < rows[j].Date })
@@ -464,10 +496,16 @@ func usageGroupFromRollup(row usageDailyRollup) UsageGroup {
 }
 
 func usageGroupKey(group UsageGroup) string {
-	return strings.Join([]string{
+	var b strings.Builder
+	for _, value := range []string{
 		group.ProjectID, group.ModelName, group.AttributedUserID,
 		group.ProviderID, group.ProviderResourceID, group.APIKeyID,
-	}, "\x1f")
+	} {
+		b.WriteString(strconv.Itoa(len(value)))
+		b.WriteByte(':')
+		b.WriteString(value)
+	}
+	return b.String()
 }
 
 func mergeUsageGroup(groups map[string]UsageGroup, group UsageGroup) {

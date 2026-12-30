@@ -95,7 +95,8 @@ type GatewayMetrics struct {
 	// The error_code label distinguishes upstream failures from client disconnects.
 	interruptions *prometheus.CounterVec
 	// usageRollupBacklog is the number of local days whose usage rollup is not
-	// published yet; reads fall back to detail rows while it is non-zero.
+	// published yet, capped at usageRollupBacklogProbeLimit; reads fall back to
+	// detail rows while it is non-zero.
 	usageRollupBacklog prometheus.Gauge
 	// usageRollupDrift counts published days whose buckets disagreed with their
 	// detail rows, which means the day was invalidated and republished.
@@ -293,7 +294,7 @@ func NewGatewayMetrics(projectLabel bool) *GatewayMetrics {
 		Namespace: metricsNamespace,
 		Subsystem: metricsSubsystem,
 		Name:      "usage_rollup_backlog_days",
-		Help:      "Local days whose usage rollup is not published yet. Reads fall back to detail rows while this is non-zero.",
+		Help:      "Local days whose usage rollup is not published yet, capped at 90; a value of 90 may indicate a larger backlog. Reads fall back to detail rows while this is non-zero.",
 	})
 	m.usageRollupDrift = prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: metricsNamespace,

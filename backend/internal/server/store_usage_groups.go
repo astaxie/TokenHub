@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -108,29 +109,17 @@ func (s *GormStore) streamUsageGroupsOnDB(ctx context.Context, db *gorm.DB, scop
 }
 
 func (s *GormStore) usageGroupQuery(ctx context.Context, scope UsageSummaryScope, dimension string) (*gorm.DB, error) {
-	columns := map[string]string{
-		"projects": "project_id", "models": "model_name", "providers": "provider_id",
-		"provider_resources": "provider_resource_id", "api_keys": "api_key_id",
-		"members": "project_id, api_key_id, attributed_user_id",
+	columns := map[string][]string{
+		"projects":           {"project_id"},
+		"models":             {"model_name"},
+		"providers":          {"provider_id"},
+		"provider_resources": {"provider_resource_id"},
+		"api_keys":           {"api_key_id"},
+		"members":            {"project_id", "api_key_id", "attributed_user_id"},
 	}
-	column, ok := columns[dimension]
+	dimensionColumns, ok := columns[dimension]
 	if !ok {
 		return nil, fmt.Errorf("unsupported usage dimension %q", dimension)
-	}
-	selection := column + " AS id"
-	switch dimension {
-	case "projects":
-		selection += ", project_id"
-	case "models":
-		selection += ", model_name"
-	case "providers":
-		selection += ", provider_id"
-	case "provider_resources":
-		selection += ", provider_resource_id"
-	case "members":
-		selection = column
-	case "api_keys":
-		selection += ", api_key_id"
 	}
 	base := s.analyticsDB.WithContext(ctx).Model(&UsageRecord{})
 	metrics := usageGroupMetrics
@@ -153,7 +142,21 @@ func (s *GormStore) usageGroupQuery(ctx context.Context, scope UsageSummaryScope
 	if err != nil {
 		return nil, err
 	}
-	query = query.Select(selection + ", " + metrics).Group(column)
+	// Legacy detail rows may store nullable IDs as SQL NULL while current
+	// writers store empty strings. The overview projection is already normalized.
+	groups, selection := make([]string, 0, len(dimensionColumns)), make([]string, 0, len(dimensionColumns)+1)
+	for _, column := range dimensionColumns {
+		expression := column
+		if !projected {
+			expression = "COALESCE(" + column + ", '')"
+		}
+		groups = append(groups, expression)
+		selection = append(selection, expression+" AS "+column)
+	}
+	if dimension != "members" {
+		selection = append(selection, groups[0]+" AS id")
+	}
+	query = query.Select(strings.Join(selection, ", ") + ", " + metrics).Group(strings.Join(groups, ", "))
 	if projected {
 		query = query.Having("SUM(usage_record_count) > 0")
 	}

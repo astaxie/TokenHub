@@ -131,8 +131,9 @@ func usageRollupTarget(now time.Time, timezone string) (time.Time, error) {
 // stay ahead of it.
 const usageRollupBackfillBatchPerTick = 2
 
-// usageRollupBacklogProbeLimit bounds how many unpublished days the backlog
-// gauge counts per tick; a longer backlog is reported as this limit.
+// usageRollupBacklogProbeLimit caps how many unpublished days the backlog
+// gauge counts per tick. The gauge reports min(missing, this limit); a value of
+// 90 may mean a larger backlog.
 const usageRollupBacklogProbeLimit = 90
 
 // usageRollupStartupWarnLimit bounds the startup backlog probe: finding one
@@ -153,6 +154,10 @@ const usageRollupStartupCatchUpBatch = 30
 // serving: reads fall back to detail rows until every day in the requested
 // window is ready.
 func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
+	s.catchUpUsageRollupBacklogWithin(ctx, usageRollupStartupCatchUpBudget)
+}
+
+func (s *Server) catchUpUsageRollupBacklogWithin(ctx context.Context, budget time.Duration) {
 	store, ok := s.store.(*GormStore)
 	if !ok || !store.usageRollupEnabled {
 		return
@@ -163,13 +168,17 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 		log.Printf("[tokenhub] usage rollup startup catch-up failed timezone=%s: %v", timezone, err)
 		return
 	}
-	budgetCtx, cancel := context.WithTimeout(ctx, usageRollupStartupCatchUpBudget)
+	endDay := target.AddDate(0, 0, 1)
+	budgetCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
+	// Set the gauge before draining too: a scrape during the bounded catch-up
+	// must not see the default zero while unpublished history exists.
+	s.reportUsageRollupBacklog(budgetCtx, store, timezone, endDay)
 	started := time.Now()
 	published := 0
 	stalled := ""
 	for {
-		done, err := store.runUsageRollupBacklog(budgetCtx, timezone, target.AddDate(0, 0, 1), usageRollupStartupCatchUpBatch)
+		done, err := store.runUsageRollupBacklog(budgetCtx, timezone, endDay, usageRollupStartupCatchUpBatch)
 		if err != nil {
 			if budgetCtx.Err() == nil {
 				log.Printf("[tokenhub] usage rollup startup catch-up failed timezone=%s: %v", timezone, err)
@@ -183,7 +192,7 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 		// Guard against a step that reports work but publishes nothing: without
 		// this the drain spins until the budget runs out, which is how a stale
 		// cluster task marker used to burn five minutes of writes on every boot.
-		remaining, probeErr := store.missingUsageRollupDays(budgetCtx, timezone, target.AddDate(0, 0, 1), usageRollupStartupWarnLimit)
+		remaining, probeErr := store.missingUsageRollupDays(budgetCtx, timezone, endDay, usageRollupStartupWarnLimit)
 		if probeErr != nil {
 			break
 		}
@@ -206,17 +215,29 @@ func (s *Server) catchUpUsageRollupBacklog(ctx context.Context) {
 	}
 	probeCtx, cancelProbe := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelProbe()
-	missing, err := store.missingUsageRollupDays(probeCtx, timezone, target.AddDate(0, 0, 1), usageRollupStartupWarnLimit)
-	if err != nil {
-		if ctx.Err() == nil {
-			log.Printf("[tokenhub] usage rollup startup check failed timezone=%s: %v", timezone, err)
-		}
+	missing, ok := s.reportUsageRollupBacklog(probeCtx, store, timezone, endDay)
+	if !ok {
 		return
 	}
 	if len(missing) > 0 {
 		log.Printf("[tokenhub] usage rollup backfill incomplete timezone=%s newest missing day=%s; reads fall back to detail rows until it is published",
 			timezone, missing[0].Format("2006-01-02"))
 	}
+}
+
+// reportUsageRollupBacklog refreshes the bounded backlog gauge from the store.
+// A probe failure leaves the previous gauge value untouched instead of
+// reporting zero.
+func (s *Server) reportUsageRollupBacklog(ctx context.Context, store *GormStore, timezone string, endDay time.Time) ([]time.Time, bool) {
+	missing, err := store.missingUsageRollupDays(ctx, timezone, endDay, usageRollupBacklogProbeLimit)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("[tokenhub] usage rollup backlog probe failed timezone=%s: %v", timezone, err)
+		}
+		return nil, false
+	}
+	s.metrics.SetUsageRollupBacklogDays(int64(len(missing)))
+	return missing, true
 }
 
 func (s *Server) runUsageRollup(ctx context.Context, now time.Time) error {
@@ -237,6 +258,13 @@ func (s *Server) runUsageRollup(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	// Refresh on both success and failure: a failed recompute can leave new
+	// unpublished days even when the backlog query itself still succeeds.
+	defer func() {
+		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		s.reportUsageRollupBacklog(probeCtx, store, timezone, target.AddDate(0, 0, 1))
+	}()
 	// A dashboard timezone change invalidates every existing bucket: reads only
 	// accept the current timezone and fall back to detail rows until the backfill
 	// republishes the new boundaries.
@@ -272,11 +300,6 @@ func (s *Server) runUsageRollup(ctx context.Context, now time.Time) error {
 	}
 	if backfilled > 0 {
 		log.Printf("[tokenhub] usage rollup backfilled %d day(s) before %s timezone=%s", backfilled, target.Format("2006-01-02"), timezone)
-	}
-	// Report the remaining backlog so an operator can see the backfill progressing
-	// instead of inferring it from log lines.
-	if remaining, probeErr := store.missingUsageRollupDays(ctx, timezone, target.AddDate(0, 0, 1), usageRollupBacklogProbeLimit); probeErr == nil {
-		s.metrics.SetUsageRollupBacklogDays(int64(len(remaining)))
 	}
 	return nil
 }

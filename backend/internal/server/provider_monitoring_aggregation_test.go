@@ -43,6 +43,13 @@ func monitoringParityFixture(now time.Time) []ProviderObservation {
 		rows = append(rows, ProviderObservation{ID: fmt.Sprintf("median-odd-window-%d", i), ProviderID: "median-odd", Source: "gateway_request", Success: true, LatencyMS: 5000, ObservedAt: at})
 	}
 	rows = append(rows, ProviderObservation{ID: "stale", ProviderID: "stale", Source: "active_probe", ErrorCode: "old_error", ObservedAt: now.Add(-48 * time.Hour)})
+	// Legacy nullable columns can hold SQL NULL where Go zero values mean the
+	// same failure/latency semantics: NULL success is unsuccessful and NULL
+	// latency contributes no positive sample.
+	rows = append(rows,
+		ProviderObservation{ID: "legacy-null-success", ProviderID: "legacy-null", Source: "gateway_request", Success: false, LatencyMS: 123, ErrorCode: "", ObservedAt: now.Add(-time.Hour)},
+		ProviderObservation{ID: "legacy-null-latency", ProviderID: "legacy-null", Source: "active_probe", Success: true, LatencyMS: 0, ErrorCode: "", ObservedAt: now.Add(-2 * time.Hour)},
+	)
 	return rows
 }
 
@@ -53,7 +60,13 @@ func assertMonitoringAggregationParity(t *testing.T, store *GormStore) {
 	if err := store.db.CreateInBatches(rows, 100).Error; err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{"provider-0", "provider-1", "provider-2", "median", "median-odd", "stale", "empty"}
+	if err := store.db.Exec("UPDATE provider_observations SET success = NULL, error_code = NULL WHERE id = ?", "legacy-null-success").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Exec("UPDATE provider_observations SET latency_ms = NULL WHERE id = ?", "legacy-null-latency").Error; err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"provider-0", "provider-1", "provider-2", "median", "median-odd", "stale", "legacy-null", "empty"}
 	got, err := store.ProviderMonitoringObservations(context.Background(), now, ids)
 	if err != nil {
 		t.Fatal(err)

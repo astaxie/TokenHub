@@ -323,6 +323,59 @@ func TestUsageTimeseriesWithRollupFallbackUsesLocalDays(t *testing.T) {
 	}
 }
 
+func TestUsageTimeseriesWithRollupIncludesFutureDetail(t *testing.T) {
+	store := NewMemoryStoreWithConfig(Config{})
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	}()
+	store.usageRollupEnabled = true
+	ctx := context.Background()
+	now := time.Now().UTC()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	closedDay := todayStart.AddDate(0, 0, -2)
+	future := now.AddDate(0, 0, 1)
+	for _, record := range []UsageRecord{
+		{ID: "closed", ProjectID: "project-a", InputTokens: 3, TotalTokens: 3, CreatedAt: closedDay.Add(time.Hour)},
+		{ID: "today", ProjectID: "project-a", InputTokens: 5, TotalTokens: 5, CreatedAt: now.Add(-time.Minute)},
+		{ID: "future", ProjectID: "project-a", InputTokens: 7, TotalTokens: 7, CreatedAt: future},
+	} {
+		if err := store.db.Create(&record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.RecomputeUsageRollupDay(ctx, closedDay, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	scope := UsageSummaryScope{Global: true}
+	want, err := store.QueryUsageTimeseries(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.QueryUsageTimeseriesWithRollup(ctx, scope, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rollup timeseries = %+v, want detail timeseries %+v", got, want)
+	}
+}
+
+func TestUsageGroupKeyDistinguishesEmbeddedSeparator(t *testing.T) {
+	left := UsageGroup{ProjectID: "a", AttributedUserID: "\x1fb\x1f", APIKeyID: "c"}
+	right := UsageGroup{ProjectID: "a\x1f", AttributedUserID: "b\x1f", APIKeyID: "c"}
+	if usageGroupKey(left) == usageGroupKey(right) {
+		t.Fatalf("distinct member tuples share usage group key %q", usageGroupKey(left))
+	}
+	groups := map[string]UsageGroup{}
+	mergeUsageGroup(groups, left)
+	mergeUsageGroup(groups, right)
+	if len(groups) != 2 {
+		t.Fatalf("merged groups = %+v, want two separate member tuples", groups)
+	}
+}
+
 func TestUsageTimeseriesWithRollupLabelsDashboardLocalDays(t *testing.T) {
 	store := NewMemoryStoreWithConfig(Config{})
 	defer func() {
