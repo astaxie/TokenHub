@@ -92,27 +92,38 @@ func TestChatSSEStreamBridgeAcceptsDoneWithoutFinishReason(t *testing.T) {
 func TestChatSSEStreamBridgeAssemblesFragmentedToolName(t *testing.T) {
 	cases := []struct {
 		name      string
-		toolName  string
+		toolNames []string
+		wanted    string
 		fragments []string
 	}{
-		{"prefix and suffix fragments", "get_weather", []string{"get_", "weather"}},
-		{"repeated character at fragment boundary", "get_all", []string{"get_al", "l"}},
-		{"fragment starts with its own prefix", "llm_call", []string{"l", "lm_call"}},
-		{"repeated fragment composes declared name", "haha", []string{"ha", "ha"}},
-		{"repeated prefix character across fragments", "llm_call", []string{"l", "l", "m_call"}},
-		{"provider repeats complete name", "get_weather", []string{"get_weather", "get_weather"}},
-		{"cumulative snapshots", "get_weather", []string{"get_", "get_w", "get_weather"}},
+		{"prefix and suffix fragments", []string{"get_weather"}, "get_weather", []string{"get_", "weather"}},
+		{"repeated character at fragment boundary", []string{"get_all"}, "get_all", []string{"get_al", "l"}},
+		{"fragment starts with its own prefix", []string{"llm_call"}, "llm_call", []string{"l", "lm_call"}},
+		{"repeated fragment composes declared name", []string{"haha"}, "haha", []string{"ha", "ha"}},
+		{"repeated prefix character across fragments", []string{"llm_call"}, "llm_call", []string{"l", "l", "m_call"}},
+		{"provider repeats complete name", []string{"get_weather"}, "get_weather", []string{"get_weather", "get_weather"}},
+		{"cumulative snapshots", []string{"get_weather"}, "get_weather", []string{"get_", "get_w", "get_weather"}},
+		{"declared suffix also matches fragment", []string{"get_weather", "weather"}, "get_weather", []string{"get_", "weather"}},
+		{"cumulative snapshot over declared fragment", []string{"get_weather", "weather"}, "get_weather", []string{"get_", "get_weather"}},
+		{"repeated complete name beside declared fragment", []string{"get_weather", "weather"}, "get_weather", []string{"get_weather", "get_weather"}},
+		{"fragment suffix matches another declared tool", []string{"llm_call", "lm_call"}, "llm_call", []string{"l", "lm_call"}},
+		{"repeated short complete name", []string{"llm_call", "l"}, "l", []string{"l", "l"}},
+		{"repeated partial fragments", []string{"get_weather"}, "get_weather", []string{"get_", "get_", "weather"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			tools := make([]any, 0, len(testCase.toolNames))
+			for _, toolName := range testCase.toolNames {
+				tools = append(tools, map[string]any{
+					"type":       "function",
+					"name":       toolName,
+					"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
+				})
+			}
 			request, err := responsesRequestFromMap(map[string]any{
 				"model": "public-model",
 				"input": "weather",
-				"tools": []any{map[string]any{
-					"type":       "function",
-					"name":       testCase.toolName,
-					"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
-				}},
+				"tools": tools,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -173,10 +184,87 @@ func TestChatSSEStreamBridgeAssemblesFragmentedToolName(t *testing.T) {
 					}
 				}
 			}
-			if addedName != testCase.toolName || doneName != testCase.toolName || argumentsDoneName != testCase.toolName || completedName != testCase.toolName {
-				t.Fatalf("fragmented tool names = added %q, done %q, arguments.done %q, final %q\n%s", addedName, doneName, argumentsDoneName, completedName, output)
+			if addedName != testCase.wanted || doneName != testCase.wanted || argumentsDoneName != testCase.wanted || completedName != testCase.wanted {
+				t.Fatalf("fragmented tool names = added %q, done %q, arguments.done %q, final %q, want %q\n%s", addedName, doneName, argumentsDoneName, completedName, testCase.wanted, output)
 			}
 		})
+	}
+}
+
+func TestChatSSEStreamBridgeBuffersArgumentsUntilToolNameResolves(t *testing.T) {
+	request, err := responsesRequestFromMap(map[string]any{
+		"model": "public-model",
+		"input": "weather",
+		"tools": []any{
+			map[string]any{"type": "function", "name": "get_weather", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}},
+			map[string]any{"type": "function", "name": "weather", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstFrame := reviewChatSSEFrame(t, map[string]any{
+		"choices": []any{
+			map[string]any{
+				"index": 0,
+				"delta": map[string]any{
+					"tool_calls": []any{
+						map[string]any{
+							"index": 0, "id": "call_1", "type": "function",
+							"function": map[string]any{"name": "get_", "arguments": `{"q":`},
+						},
+					},
+				},
+			},
+		},
+	})
+	secondFrame := reviewChatSSEFrame(t, map[string]any{
+		"choices": []any{
+			map[string]any{
+				"index": 0,
+				"delta": map[string]any{
+					"tool_calls": []any{
+						map[string]any{
+							"index":    0,
+							"function": map[string]any{"name": "weather", "arguments": `"x"}`},
+						},
+					},
+				},
+			},
+		},
+	})
+	finishFrame := reviewChatSSEFrame(t, map[string]any{
+		"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "tool_calls"}},
+	})
+	wire := firstFrame + secondFrame + finishFrame + "data: [DONE]\n\n"
+
+	output, _, err := runReviewChatSSEStream(t, request, wire)
+	if err != nil {
+		t.Fatalf("interleaved tool stream failed: %v", err)
+	}
+	var addedNames []string
+	var argumentsDelta, doneArguments string
+	for _, event := range responsesSSEEvents(t, output) {
+		switch mapStringValue(event, "type") {
+		case "response.output_item.added":
+			item, _ := event["item"].(map[string]any)
+			if mapStringValue(item, "type") == "function_call" {
+				addedNames = append(addedNames, mapStringValue(item, "name"))
+			}
+		case "response.function_call_arguments.delta":
+			argumentsDelta += mapStringValue(event, "delta")
+		case "response.function_call_arguments.done":
+			doneArguments = mapStringValue(event, "arguments")
+			if mapStringValue(event, "name") != "get_weather" {
+				t.Fatalf("arguments.done name = %q, want get_weather", mapStringValue(event, "name"))
+			}
+		}
+	}
+	if len(addedNames) != 1 || addedNames[0] != "get_weather" {
+		t.Fatalf("function_call added names = %#v, want [get_weather]\n%s", addedNames, output)
+	}
+	if argumentsDelta != `{"q":"x"}` || doneArguments != `{"q":"x"}` {
+		t.Fatalf("tool arguments delta = %q, done = %q, want %q\n%s", argumentsDelta, doneArguments, `{"q":"x"}`, output)
 	}
 }
 

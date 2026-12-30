@@ -53,6 +53,7 @@ type chatSSEToolState struct {
 	key           string
 	id            string
 	name          string
+	nameFragments []string
 	signature     string
 	signatureSent string
 	started       bool
@@ -316,8 +317,8 @@ func (d *chatSSEStreamDecoder) consumeToolCall(call map[string]any) error {
 	if id != "" {
 		state.id = appendStreamIdentity(state.id, id)
 	}
-	if name != "" {
-		state.name = d.appendToolName(state.name, name)
+	if name != "" && !state.started {
+		state.nameFragments = append(state.nameFragments, name)
 	}
 	if signature != "" {
 		state.signature = appendStreamIdentity(state.signature, signature)
@@ -325,8 +326,8 @@ func (d *chatSSEStreamDecoder) consumeToolCall(call map[string]any) error {
 	if arguments != "" {
 		state.arguments.WriteString(arguments)
 	}
-	if state.name != "" && (arguments != "" || state.arguments.Len() > 0) {
-		if err := d.maybeStartTool(state); err != nil {
+	if arguments != "" || state.arguments.Len() > 0 {
+		if err := d.maybeStartTool(state, false); err != nil {
 			return err
 		}
 	}
@@ -375,42 +376,106 @@ func appendStreamIdentity(current string, incoming string) string {
 	return current + incoming
 }
 
-// appendToolName folds a streamed function-name fragment into the declared
-// tools. Providers may stream deltas ("get_" + "weather"), send cumulative
-// snapshots ("get_" + "get_weather"), or repeat the complete name on later
-// chunks. Declared names disambiguate those forms; a genuine fragment can
-// repeat the character the current value ends with ("get_al" + "l") or start
-// with the current value ("l" + "lm_call" for "llm_call").
-func (d *chatSSEStreamDecoder) appendToolName(current string, incoming string) string {
-	if incoming == "" {
-		return current
+// resolveToolName turns the name fragments received for one tool call into the
+// name sent to the Responses client. Providers stream either deltas
+// ("get_" + "weather"), cumulative snapshots ("get_" + "get_weather"), or the
+// complete name on every chunk. Declared tool names disambiguate those forms;
+// the fragments are buffered until they identify a declared name (or until the
+// tool call terminates) so a partial fragment never starts the wrong function.
+func (d *chatSSEStreamDecoder) resolveToolName(state *chatSSEToolState) (string, bool) {
+	if state == nil {
+		return "", false
 	}
-	if current == "" {
-		return incoming
+	fragments := make([]string, 0, len(state.nameFragments))
+	for _, fragment := range state.nameFragments {
+		if fragment != "" {
+			fragments = append(fragments, fragment)
+		}
 	}
-	if len(d.declaredToolNames) == 0 {
-		return appendStreamIdentity(current, incoming)
+	if len(fragments) == 0 {
+		return "", false
 	}
-	combined := current + incoming
-	// Completing a declared name by concatenation is stronger evidence than a
-	// prefix match: "l"+"lm_call" is llm_call and "ha"+"ha" is haha even though
-	// the incoming fragment alone is not a declared name.
-	if d.isDeclaredToolName(combined) && !d.isDeclaredToolName(incoming) {
-		return combined
+	if len(d.declaredToolNames) > 0 {
+		if name, ok := d.declaredToolNameFromFragments(fragments); ok {
+			return name, true
+		}
 	}
-	if d.isDeclaredToolName(incoming) {
-		return incoming
+	return foldToolNameFragments(fragments), false
+}
+
+func (d *chatSSEStreamDecoder) declaredToolNameFromFragments(fragments []string) (string, bool) {
+	// A provider that repeats one complete declared name on every chunk is
+	// repeating the identity, even when concatenating the repetition would also
+	// spell another declared tool ("ha" + "ha" while both "ha" and "haha" exist).
+	allSame := true
+	for _, fragment := range fragments[1:] {
+		if fragment != fragments[0] {
+			allSame = false
+			break
+		}
 	}
-	if d.isDeclaredToolName(current) && !d.hasDeclaredToolPrefix(combined) {
-		return current
+	if allSame && d.isDeclaredToolName(fragments[0]) {
+		return fragments[0], true
 	}
-	if d.hasDeclaredToolPrefix(combined) {
-		return combined
+	// Concatenating every delta is the strongest signal for genuinely fragmented
+	// names. It deliberately comes before a single fragment matching another
+	// declared tool: "get_" + "weather" is get_weather even when weather exists.
+	if joined := strings.Join(fragments, ""); d.isDeclaredToolName(joined) {
+		return joined, true
 	}
-	if strings.HasPrefix(incoming, current) {
-		return incoming
+	if folded := foldToolNameFragments(fragments); d.isDeclaredToolName(folded) {
+		return folded, true
 	}
-	return combined
+	if compacted := compactToolNameFragments(fragments); len(compacted) < len(fragments) {
+		if joined := strings.Join(compacted, ""); d.isDeclaredToolName(joined) {
+			return joined, true
+		}
+	}
+	best := ""
+	for _, fragment := range fragments {
+		if d.isDeclaredToolName(fragment) && len(fragment) > len(best) {
+			best = fragment
+		}
+	}
+	if best != "" {
+		return best, true
+	}
+	return "", false
+}
+
+// foldToolNameFragments joins delta fragments while treating an incoming value
+// that repeats or extends the accumulated value as a cumulative snapshot.
+func foldToolNameFragments(fragments []string) string {
+	folded := ""
+	for _, fragment := range fragments {
+		if fragment == "" {
+			continue
+		}
+		if folded == "" {
+			folded = fragment
+			continue
+		}
+		if fragment == folded || strings.HasPrefix(fragment, folded) {
+			folded = fragment
+			continue
+		}
+		folded += fragment
+	}
+	return folded
+}
+
+func compactToolNameFragments(fragments []string) []string {
+	compacted := make([]string, 0, len(fragments))
+	for _, fragment := range fragments {
+		if fragment == "" {
+			continue
+		}
+		if len(compacted) > 0 && compacted[len(compacted)-1] == fragment {
+			continue
+		}
+		compacted = append(compacted, fragment)
+	}
+	return compacted
 }
 
 func (d *chatSSEStreamDecoder) isDeclaredToolName(name string) bool {
@@ -433,16 +498,27 @@ func (d *chatSSEStreamDecoder) hasDeclaredToolPrefix(value string) bool {
 	return false
 }
 
-func (d *chatSSEStreamDecoder) maybeStartTool(state *chatSSEToolState) error {
-	if state.started || state.done || state.id == "" || state.name == "" {
+func (d *chatSSEStreamDecoder) maybeStartTool(state *chatSSEToolState, force bool) error {
+	if state.started || state.done || state.id == "" {
+		return nil
+	}
+	name, declared := d.resolveToolName(state)
+	if name == "" {
+		return nil
+	}
+	// If the buffered name is still only a prefix of a declared tool, arguments
+	// may have arrived alongside the name deltas. Keep buffering them until the
+	// complete declared name arrives or the stream forces resolution on close.
+	if !force && !declared && d.hasDeclaredToolPrefix(name) {
 		return nil
 	}
 	if err := d.flushReasoningDone(); err != nil {
 		return err
 	}
-	if err := d.sink.ToolStart(state.key, state.id, state.name); err != nil {
+	if err := d.sink.ToolStart(state.key, state.id, name); err != nil {
 		return err
 	}
+	state.name = name
 	state.started = true
 	return nil
 }
@@ -481,7 +557,7 @@ func (d *chatSSEStreamDecoder) closeContent() error {
 		if state.done {
 			continue
 		}
-		if err := d.maybeStartTool(state); err != nil {
+		if err := d.maybeStartTool(state, true); err != nil {
 			return err
 		}
 		if !state.started {
