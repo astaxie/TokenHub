@@ -405,6 +405,48 @@
         "new_user_restriction_date": "2026-10-19",
         "lifecycle_note": "New users lose access on 2026-10-19; existing PAYG users may call until retirement on 2026-11-18. Vendor supplies dates without a timezone or exact shutdown instant."
       }
+    },
+    {
+      "id": "MiniMax-M4-Highspeed",
+      "name": "MiniMax M4 Highspeed",
+      "display_name": "MiniMax M4 Highspeed",
+      "category": "minimax",
+      "family": "minimax",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://platform.minimaxi.com/docs/guides/pricing-paygo",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "access_requirement": "Pay-as-you-go only.",
+        "upstream_reasoning_effort_options": "low,medium,high,xhigh,max",
+        "upstream_reasoning_effort_default": "max",
+        "pricing_note": "Domestic pay-as-you-go.",
+        "original_currency": "CNY",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":10,\"cache_read\":0.6,\"output\":40}",
+        "pricing_source": "https://platform.minimaxi.com/docs/guides/pricing-paygo"
+      },
+      "limit": {
+        "context": 1000000
+      }
     }
   ]
 }

@@ -736,8 +736,9 @@ func TestAdminModelItemSupportsEscapedSlashNames(t *testing.T) {
 	if deleteResp.Code != http.StatusNoContent {
 		t.Fatalf("expected escaped slash model delete to succeed, got %d: %s", deleteResp.Code, deleteResp.Body)
 	}
-	if _, ok := modelByNameForTest(store.ListModels(), "deepseek/deepseek-ocr-2"); ok {
-		t.Fatalf("expected escaped slash model to be deleted")
+	restored, ok := modelByNameForTest(store.ListModels(), "deepseek/deepseek-ocr-2")
+	if !ok || restored.Family != "deepseek" || restored.Metadata["source"] != "tokenhub-standard-catalog" || restored.Metadata[modelDirectoryRoleKey] != "" {
+		t.Fatalf("expected the escaped slash catalog template to be restored, got %+v", restored)
 	}
 	if len(store.ListRoutes()) != 0 {
 		t.Fatalf("expected model routes to be deleted with model, got %+v", store.ListRoutes())

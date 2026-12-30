@@ -4,6 +4,14 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 カタログ確認では、上流モデルと、アクセス条件、提供終了、呼び出し互換性、料金の適用範囲を記録しました。カタログへの掲載は候補の発見を支援するものであり、呼び出し対応、アカウント権限、稼働状況、本番デプロイを保証しません。
 
+## 2026 年 12 月 19 日 · Gemini Helium と音声モデルの移行
+
+Google 直接接続のチャットアダプターは `gemini-helium` でテキストとインライン画像に対応しました。`reasoning_effort` は `minimal`、`low`、`medium`、`high`（既定）、`xhigh` から選択できます。入力、推論、出力で 1,048,576 トークンを共有し、1 回の推論と出力は合計 65,536 トークンまでです。より長い生成にはネイティブ API の継続処理が必要です。Vertex には企業認証と地域の制限があります。Google API の新規プロジェクトでは Argon の代わりに Carbon を使用してください。[Google の発表](https://aistudio.google.com/docs/changelog#12-18-2026) · [Vertex の条件](https://docs.cloud.google.com/gemini/platform/models/gemini/helium)
+
+中国国内の Step Plan は北京時間 12 月 22 日 12:00 に `step-router-v1` を終了します。利用権限とアダプターに応じて `step-5` または `step-3.7-flash` に移行してください。中国国内の Step Plan の `step-5-preview` は 12 月 18 日に終了しました。従量課金 API の提供期間は別に管理されます。StepAudio 3 の Chat、Realtime、Gen、Music は北京時間 12 月 31 日までにモデル ID から `-preview` を外してください。Music は `model_id`、他の 3 件は `model` を変更します。Google は Gemini 2.5 のプレビュー版 TTS 2 件の終了日を 2027 年 1 月 30 日に更新しました。[Step Plan](https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement) · [Step 5 プレビュー](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-retirement) · [StepAudio](https://platform.stepfun.ai/docs/en/announcements/stepaudio-3-release) · [Google の終了日](https://aistudio.google.com/docs/deprecations)
+
+DeepSeek の直接接続では `deepseek-flash` が V4.1 Flash 1214 を使用します。Tencent 個人プランの直接提供エイリアスは資料によってバージョン表記が異なります。バージョン指定が必要な場合は 1214 の専用 ID を確認してください。Kimi Code は `k3` と `k3-256k` から `k3.1-pro` への移行を推奨しています。終了日は未確定です。TokenHub の `k3.1-pro`、`k3.1-pro-highspeed` と Step Plan の新しい `step-5` はカタログ掲載のみです。アダプターの検証が完了するまで、新規ルートを公開できません。上流での移行前にプランのコンテキスト上限を確認してください。掲載のみのメディア、判定、ホスト型モデルは公開前に呼び出しと課金単位を確認してください。[DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code/models.html)
+
 ## 2026 年 12 月 12 日 · GPT-6.3 Astra
 
 OpenAI API のカタログに `gpt-6.3-astra` を追加しました。コンテキストは 1,050,000 トークン、入力は最大 922,000、出力は最大 128,000 です。標準料金の参考値は 100 万トークンあたり、入力／キャッシュヒット／出力の順に、入力 272,000 トークンまでは 8／0.40／40 米ドルです。超過時はリクエスト全体に 16／0.80／60 米ドルが適用されます。実際の精算には設定済みの料金を使用します。Responses は音声入力と `video_read` に対応します。持続推論のベータ版では `clock` と 24 時間の期限を指定し、推論強度を省略します。この API キー用カタログ項目のルート公開には別途検証が必要です。[モデルカード](https://developers.openai.com/api/docs/models/gpt-6.3-astra) · [持続推論の仕様](https://developers.openai.com/api/docs/guides/persistent-reasoning)

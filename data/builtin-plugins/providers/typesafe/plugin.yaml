@@ -27,7 +27,7 @@ capabilities:
       base_url: "https://api.typesafe.ai/v1"
       doc_url: "https://docs.typesafe.ai/models"
       categories: ["typesafe"]
-      models_count: 3
+      models_count: 4
 permissions:
   network:
     allow: []
