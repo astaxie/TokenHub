@@ -113,6 +113,14 @@ When a policy blocks a request, compatible APIs return HTTP 403 with `guardrail_
 
 ## API Key Ownership and Usage Attribution
 
+New Keys issued in the console follow applicable quota policies by default. A positive Key limit still caps usage after a policy increase. For an existing Key, choose **Key Management → Edit**, clear individual limits or select **Clear all Key limits**, then save. The next request uses the updated limits with the same Key and usage counters. A blank or zero field has no ceiling if no applicable policy limits it.
+
+When editing an active project quota in the project workspace or Quota Policies, **Apply these quota changes to existing project Keys** is selected by default. Saving or approving a change clears individual limits, including custom values, for the edited fields on all non-revoked Keys in that project. Other limits and usage counters are preserved. Clear the checkbox to keep Key overrides. API clients can opt in with the top-level field `sync_existing_keys: true`.
+
+For active global quotas, platform administrators see **Apply these global quota changes to existing Keys across all projects** selected by default. The preview counts Keys with overrides on edited fields. Saving or approving clears those overrides across all projects, including disabled Keys and excluding revoked Keys. Stricter project limits and aggregate user quotas still apply. Clear the checkbox to keep custom limits.
+
+For a bulk change, platform administrators can choose **Restore quota inheritance in bulk** in Key Management. The selection spans all pages of the current search and can be narrowed to one project. By default it includes only active Keys matching either historical set of console defaults exactly, including manually entered matches. Select the checkbox to include other active Keys with custom limits. A quota approval workflow receives one request for the batch. If a selected Key disappears, stops being active or changes limits before the update, the entire batch rolls back.
+
 When issuing an API Key, select the actual user in **Owner User**. The issuer remains in audit metadata, but the Key's usage is attributed to its owner. Platform administrators may select any active user; team leaders may select an active user in their own team; ordinary users can only assign Keys to themselves.
 
 A Key with an owner works only while that owner exists and is active. After the owner is disabled, the Key is refused with HTTP 403 `api_key_disabled`, and enabling the owner again restores it; the Key's own status does not change. A Key whose owner no longer exists is refused; assigning it to another active owner restores it. Keys without an owner depend only on the Key and project status.

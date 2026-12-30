@@ -451,8 +451,8 @@ export function projectQuotaPayload(project: Project, values: ProjectQuotaValues
   };
 }
 
-export async function saveProjectQuota(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues) {
-  const payload = projectQuotaPayload(project, values);
+export async function saveProjectQuota(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
+  const payload = { ...projectQuotaPayload(project, values), sync_existing_keys: syncExistingKeys };
   const path = quota ? `/api/admin/resources/quota-policies/${quota.id}` : "/api/admin/resources/quota-policies";
   const resp = await adminFetch(ctx, path, {
     method: quota ? "PATCH" : "POST",
@@ -464,7 +464,7 @@ export async function saveProjectQuota(ctx: ApiContext, project: Project, quota:
   }
   if (!resp.ok) throw new Error(`save project quota ${resp.status}`);
   const saved = (await resp.json()) as AdminResource;
-  if (saved.id && project.default_quota_ref !== saved.id) {
+  if (!syncExistingKeys && saved.id && project.default_quota_ref !== saved.id) {
     const projectResp = await adminFetch(ctx, `/api/admin/projects/${project.id}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -481,11 +481,11 @@ export async function saveProjectQuota(ctx: ApiContext, project: Project, quota:
   }
 }
 
-export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues) {
+export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
   if (!projectQuotaValuesHaveLimit(values)) {
     throw new Error("请先填写至少一项希望提升后的目标额度");
   }
-  const payload = projectQuotaPayload(project, values);
+  const payload = { ...projectQuotaPayload(project, values), sync_existing_keys: syncExistingKeys };
   const resp = await adminFetch(ctx, `/api/admin/projects/${project.id}/quota-increase`, {
     method: "POST",
     body: JSON.stringify({
@@ -571,9 +571,19 @@ export function parseApprovalPayload(payload?: string): Record<string, unknown> 
   }
 }
 
+export const inheritedKeyQuota = {
+  rate_limit_rpm: "", token_limit_tpm: "", max_concurrency: "",
+  daily_requests: "", monthly_requests: "", daily_tokens: "", monthly_tokens: "",
+  daily_cost_usd: "", monthly_cost_usd: "",
+};
+
 export function defaultFormValues<T>(config: ResourceConfig<T>, data: AppData, currentUser?: AdminUser | null) {
   const values: Record<string, string> = {};
   for (const field of config.fields) {
+    if (config.view === "api-keys" && Object.hasOwn(inheritedKeyQuota, field.key)) {
+      values[field.key] = "";
+      continue;
+    }
     if (field.key === "status") values[field.key] = "active";
     if (field.key === "pricing_mode") values[field.key] = "custom";
     if (field.key === "healthy") values[field.key] = "true";
@@ -595,8 +605,8 @@ export function defaultFormValues<T>(config: ResourceConfig<T>, data: AppData, c
     if (field.key === "model_access_mode") values[field.key] = "inherit";
     if (field.key === "daily_requests") values[field.key] = "1000";
     if (field.key === "monthly_requests") values[field.key] = "30000";
-    if (field.key === "daily_tokens") values[field.key] = config.view === "api-keys" ? "100000000" : "1000000";
-    if (field.key === "monthly_tokens") values[field.key] = config.view === "api-keys" ? "2000000000" : "20000000";
+    if (field.key === "daily_tokens") values[field.key] = "1000000";
+    if (field.key === "monthly_tokens") values[field.key] = "20000000";
     if (field.key === "daily_cost_usd") values[field.key] = "100";
     if (field.key === "monthly_cost_usd") values[field.key] = "2000";
     if (field.key === "max_concurrency") values[field.key] = "20";
@@ -819,6 +829,7 @@ export function resourcePayload(values: Record<string, string>, customFields: Fi
     name: values.name,
     description: values.description,
     status: values.status || "active",
+    ...((values.scope === "project" || values.scope === "global") && values.status === "active" && values.sync_existing_keys === "true" ? { sync_existing_keys: true } : {}),
     fields,
   };
 }

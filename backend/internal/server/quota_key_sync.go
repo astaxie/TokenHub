@@ -1,0 +1,132 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+func globalQuotaTarget(resource AdminResource) bool {
+	scope := strings.ToLower(strings.TrimSpace(firstStringField(resource.Fields, "scope", "scope_type")))
+	id := strings.TrimSpace(stringField(resource.Fields, "scope_id"))
+	return (scope == "global" || scope == "organization" || scope == "") && quotaPolicyApplies(scope, id, Project{}, APIKey{})
+}
+
+func (s *Server) validateQuotaKeySync(user AdminUser, kind string, resource AdminResource) error {
+	projectID := strings.TrimSpace(stringField(resource.Fields, "scope_id"))
+	global := globalQuotaTarget(resource) && firstStringField(resource.Fields, "scope", "scope_type") != ""
+	if kind != "quota-policies" || resource.Status != StatusActive || (!global && (projectID == "" || projectScopedResourceProjectID(resource) != projectID)) {
+		return NewHTTPError(http.StatusBadRequest, "invalid_quota_sync", "Key synchronization requires an active global or project quota policy")
+	}
+	if global {
+		if !isPlatformAdminRole(user.Role) {
+			return NewHTTPError(403, "quota_forbidden", "Only platform administrators can synchronize global quotas")
+		}
+		return nil
+	}
+	project, ok := s.store.GetProject(projectID)
+	if !ok {
+		return NewHTTPError(http.StatusNotFound, "project_not_found", "Project not found")
+	}
+	if !canAdmin(user.Role, "api_key", http.MethodPatch) || !s.canManageProject(user, project) {
+		return NewHTTPError(http.StatusForbidden, "quota_forbidden", "Project key management permission required")
+	}
+	return nil
+}
+
+// Clear only the overrides corresponding to edited policy dimensions. Future
+// changes are resolved by admission against the live policy, including removals.
+func keyQuotaUpdates(before, after AdminResource) map[string]any {
+	updates := map[string]any{}
+	for _, field := range []string{"rate_limit_rpm", "token_limit_tpm", "daily_requests", "monthly_requests", "daily_tokens", "monthly_tokens", "daily_cost_usd", "monthly_cost_usd", "max_concurrency"} {
+		if _, specified := after.Fields[field]; !specified {
+			continue
+		}
+		previous := float64Field(before.Fields, field)
+		if before.Status != StatusActive {
+			previous = 0
+		}
+		if previous == float64Field(after.Fields, field) {
+			continue
+		}
+		updates["limit_"+field] = 0
+		if field == "rate_limit_rpm" || field == "token_limit_tpm" {
+			updates[field] = nil
+		}
+	}
+	return updates
+}
+
+func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (AdminResource, error) {
+	global := globalQuotaTarget(patch) && firstStringField(patch.Fields, "scope", "scope_type") != ""
+	projectID := projectScopedResourceProjectID(patch)
+	if !global && projectID == "" {
+		return AdminResource{}, NewHTTPError(400, "invalid_quota_sync", "Missing quota target")
+	}
+	var saved AdminResource
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		// Admission locks the key before the project. Acquire the same locks in
+		// sorted order, matching the bulk quota reset path across gateway instances.
+		keys := tx.Model(&APIKey{}).Where("status <> ?", StatusRevoked)
+		if !global {
+			keys = keys.Where("project_id = ?", projectID)
+		}
+		if s.dbDriver == "postgres" {
+			ids := keys.Session(&gorm.Session{}).Select("id")
+			if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended('tokenhub:api_key:' || id, 0)) FROM (?) AS targets ORDER BY id COLLATE "C"`, ids).Error; err != nil {
+				return err
+			}
+		}
+		var project Project
+		var err error
+		if !global {
+			if err := s.lockScopeForUpdate(tx, "project", projectID); err != nil {
+				return err
+			}
+			project, err = lockProjectForTeamMutation(tx, projectID)
+			if err != nil {
+				return err
+			}
+		}
+		var before AdminResource
+		if id == "" {
+			saved, err = createResourceInDB(tx, "quota-policies", patch, false)
+			if err != nil {
+				return err
+			}
+		} else {
+			before, err = lockAdminResourceForMutation(tx, "quota-policies", id)
+			if err != nil {
+				return err
+			}
+			if globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID {
+				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
+			}
+			// Preserve unspecified policy fields in partial updates.
+			fields := cloneAdminResourceFields(before.Fields)
+			for name, value := range patch.Fields {
+				fields[name] = value
+			}
+			patch.Fields = fields
+			saved = mergedAdminResource(before, patch)
+			saved.SyncExistingKeys = true
+			saved.UpdatedAt = time.Now().UTC()
+			if err := tx.Save(&saved).Error; err != nil {
+				return err
+			}
+		}
+		if !global && project.DefaultQuotaRef != saved.ID {
+			if err := tx.Model(&Project{}).Where("id = ?", projectID).Update("default_quota_ref", saved.ID).Error; err != nil {
+				return err
+			}
+		}
+		updates := keyQuotaUpdates(before, saved)
+		if len(updates) == 0 {
+			return nil
+		}
+		return keys.Updates(updates).Error
+	})
+	return saved, err
+}

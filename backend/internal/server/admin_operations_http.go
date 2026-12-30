@@ -45,6 +45,12 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 	fields["scope"] = "project"
 	fields["scope_id"] = project.ID
 	req.Fields = fields
+	if req.SyncExistingKeys {
+		if err := s.validateQuotaKeySync(user, "quota-policies", req); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
 	if err := validateQuotaPolicyMinuteLimits(req.Fields); err != nil {
 		writeError(w, r, err)
 		return
@@ -66,6 +72,9 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		"status":           req.Status,
 		"fields":           req.Fields,
 		"requested_action": "quota_increase",
+	}
+	if req.SyncExistingKeys {
+		payload["sync_existing_keys"] = true
 	}
 	flowID := ""
 	if flow, ok := s.matchApprovalFlow("quota_increase", payload); ok {

@@ -150,6 +150,7 @@ func (s *Server) routes() {
 		methodRoute{Method: http.MethodGet, Handler: s.handleAdminAPIKeysGet},
 		methodRoute{Method: http.MethodPost, Handler: s.handleAdminAPIKeysPost},
 	)
+	s.registerSingleMethodRoute(http.MethodPatch, "/api/admin/api-keys/batch/inherit-quota", s.handleKeyQuotaBatch, s.adminMethodNotAllowed("api_key", http.MethodPatch))
 	s.registerMethodRoutes("/api/admin/api-keys/{key_id}", s.adminAPIKeyMethodNotAllowed,
 		methodRoute{Method: http.MethodPatch, Handler: s.handleAdminAPIKeyPatch},
 		methodRoute{Method: http.MethodDelete, Handler: s.handleAdminAPIKeyDelete},

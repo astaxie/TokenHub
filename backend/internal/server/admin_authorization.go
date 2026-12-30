@@ -764,6 +764,9 @@ func (s *Server) filterApprovalRequestsForUser(user AdminUser, approvals []Appro
 	}
 	out := make([]ApprovalRequest, 0, len(approvals))
 	for _, item := range approvals {
+		if item.ResourceType == quotaBatchResource || isGlobalQuotaSyncApproval(item) {
+			continue
+		}
 		if projectID := approvalProjectID(item); projectID != "" {
 			project, ok := projects[projectID]
 			if activeTeam && ok && strings.TrimSpace(user.TeamID) != "" && user.TeamID == project.TeamID {
@@ -987,6 +990,11 @@ func (s *Server) validateScopedResourceMutation(user AdminUser, kind string, res
 	}
 	if kind == "project-members" {
 		return s.validateProjectMemberMutation(user, resourceID, req)
+	}
+	if req.SyncExistingKeys {
+		if err := s.validateQuotaKeySync(user, kind, req); err != nil {
+			return err
+		}
 	}
 	var quotaFields map[string]any
 	if kind == "quota-policies" {

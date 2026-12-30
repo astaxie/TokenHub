@@ -98,6 +98,14 @@ function quotaPolicyConfig(): ResourceConfig<AdminResource> {
   ]);
   return {
     ...base,
+    toForm: (item) => {
+      const form = base.toForm!(item);
+      const scope = (form.scope.trim() || stringifyValue(item.fields?.scope_type).trim()).toLowerCase();
+      if (["global", "organization", ""].includes(scope) && ["", "global", "default"].includes(form.scope_id.trim())) {
+        return { ...form, scope: "global", scope_id: "global" };
+      }
+      return { ...form, scope };
+    },
     columns: [
       ...base.columns.slice(0, 3),
       {

@@ -20,20 +20,23 @@ func (s *GormStore) CreateResource(kind string, resource AdminResource) AdminRes
 func (s *GormStore) CreateResourceChecked(kind string, resource AdminResource) (AdminResource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.createResourceLocked(kind, resource, true)
+	if kind == "quota-policies" && resource.SyncExistingKeys {
+		return s.saveQuotaWithKeySyncLocked("", resource)
+	}
+	return createResourceInDB(s.db, kind, resource, true)
 }
 
 func (s *GormStore) CreateRoutingPolicy(resource AdminResource) (AdminResource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	resource, err := s.createResourceLocked(routingPolicyResourceKind, resource, false)
+	resource, err := createResourceInDB(s.db, routingPolicyResourceKind, resource, false)
 	if err != nil {
 		return AdminResource{}, writeConflict(err, "routing_policy_binding_conflict", "A routing policy is already bound to this scope")
 	}
 	return resource, nil
 }
 
-func (s *GormStore) createResourceLocked(kind string, resource AdminResource, upsert bool) (AdminResource, error) {
+func createResourceInDB(db *gorm.DB, kind string, resource AdminResource, upsert bool) (AdminResource, error) {
 	now := time.Now().UTC()
 	if resource.ID == "" {
 		resource.ID = NewID(resourcePrefix(kind))
@@ -53,7 +56,7 @@ func (s *GormStore) createResourceLocked(kind string, resource AdminResource, up
 		resource.CreatedAt = now
 	}
 	resource.UpdatedAt = now
-	query := s.db
+	query := db
 	if upsert {
 		query = query.Clauses(clause.OnConflict{UpdateAll: true})
 	}
@@ -83,6 +86,9 @@ func (s *GormStore) UpdateResource(kind string, id string, patch AdminResource) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if kind == "quota-policies" && patch.SyncExistingKeys {
+		return s.saveQuotaWithKeySyncLocked(id, patch)
+	}
 	var resource AdminResource
 	if err := s.db.First(&resource, "kind = ? AND id = ?", kind, id).Error; err != nil {
 		return AdminResource{}, notFound(err, "resource_not_found", "Resource not found")

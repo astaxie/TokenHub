@@ -556,7 +556,7 @@ export function APIKeyWizardModal({
             <section className="wizard-panel">
               <div className="wizard-panel-head">
                 <h3>{tx("设置安全护栏")}</h3>
-                <p>{tx("可以先使用默认额度，之后再按调用量调整。IP 白名单留空表示不限来源。")}</p>
+                <p>{tx("额度留空或填 0 时跟随策略。填写正数会额外限制此 Key，策略提额后仍受该值限制。")} {tx("IP 白名单留空表示不限来源。")}</p>
               </div>
               <div className="wizard-form-grid">
                 {renderField("ip_allowlist")}
@@ -588,9 +588,9 @@ export function APIKeyWizardModal({
                 <ReviewItem label="IP 白名单" value={splitList(values.ip_allowlist).join(", ") || tx("不限")} />
                 <ReviewItem label="RPM" value={values.rate_limit_rpm || tx("继承上级")} />
                 <ReviewItem label="TPM" value={values.token_limit_tpm || tx("继承上级")} />
-                <ReviewItem label="最大并发" value={values.max_concurrency || "-"} />
-                <ReviewItem label="日请求" value={values.daily_requests || "-"} />
-                <ReviewItem label="月成本 USD" value={values.monthly_cost_usd || "-"} />
+                <ReviewItem label="最大并发" value={values.max_concurrency || tx("继承上级")} />
+                <ReviewItem label="日请求" value={values.daily_requests || tx("继承上级")} />
+                <ReviewItem label="月成本 USD" value={values.monthly_cost_usd || tx("继承上级")} />
               </div>
             </section>
           ) : null}

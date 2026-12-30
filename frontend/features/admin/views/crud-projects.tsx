@@ -2,7 +2,7 @@ import { Plus, RefreshCw, Search, Trash2, UserRoundCheck, X } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { appRole } from "../core/navigation";
-import { type AdminResource, type AdminUser, type ApiContext, type AppData, type AuditEvent, type Project, type Provider, type ProviderAccountQuota, type ProviderMonitoringSnapshot, type ProviderQuotaSummary, type ProviderResource, type ProviderQuotaWindow, type ReportExportHistoryItem, type RequestLog, type ResourceAction, type ResourceConfig, type ToolbarAction } from "../core/types";
+import { type AdminResource, type AdminUser, type APIKey, type ApiContext, type AppData, type AuditEvent, type Project, type Provider, type ProviderAccountQuota, type ProviderMonitoringSnapshot, type ProviderQuotaSummary, type ProviderResource, type ProviderQuotaWindow, type ReportExportHistoryItem, type RequestLog, type ResourceAction, type ResourceConfig, type ToolbarAction } from "../core/types";
 import { notificationChannelLabel } from "../domain/catalog";
 import { providerDisplayBaseURL, providerDisplayName, providerDisplayType, providerRoutesFor, providerRouteSummary, stringifyValue } from "../domain/entities";
 import { formatNumber, formatTime } from "../domain/formatting";
@@ -13,6 +13,7 @@ import { countWithLabel, countWithUnit, languageLocale, tx } from "../i18n/runti
 import { reportExportDefinitions } from "../resources/governance-config";
 import { providerPluginActionForResourceCapability, runProviderResourcePluginAction } from "../resources/provider-model-config";
 import { DataSection, SimpleTable, StatusPill } from "../shared/ui";
+import { APIKeyQuotaBatch } from "./api-key-quota-batch";
 import { APIKeyEmptyState } from "./api-key-empty-state";
 import { ModelCategoryTabs, NotificationChannelTabs } from "./model-catalog";
 import { ModelGovernanceEmptyState } from "./model-governance-empty-state";
@@ -135,6 +136,9 @@ export function CrudView<T>({
         </div>
         <div className="table-toolbar-actions">
           <span className="table-result-count">{resultCountLabel(totalItems, query)}</span>
+          {config.view === "api-keys" && user && appRole(user.role) === "admin" ? (
+            <APIKeyQuotaBatch keys={monitorItems as APIKey[]} data={data} loading={loading} onAction={onToolbarAction} />
+          ) : null}
           {config.create ? (
             <button className="button" disabled={loading} onClick={onCreate} type="button">
               <Plus size={17} />

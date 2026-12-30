@@ -215,6 +215,7 @@ export function loadPlanForView(user: AdminUser, view: ViewKey): LoadPlan {
       plan.models = true;
       plan.projectQuotaEvents = true;
       plan.overview = true;
+      plan.keys = can("api-keys");
       plan.logs = true;
       plan.users = can("users") || appRole(user.role) === "team_leader";
       plan.approvals = can("approvals");
