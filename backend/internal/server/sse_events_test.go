@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -993,5 +994,28 @@ func TestCopyNativeAnthropicStreamNamedPingWithContentStillDetectsTruncation(t *
 	}
 	if status, code := statusAndCode(err); status != http.StatusBadGateway || code != "provider_stream_error" {
 		t.Fatalf("status/code = %d/%q, want 502/provider_stream_error", status, code)
+	}
+}
+
+func TestCopyOpenAIStreamCompletesAtDoneWithoutWaitingForEOF(t *testing.T) {
+	stream := "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n" +
+		"\n" +
+		"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1,\"total_tokens\":6}}\n" +
+		"\n" +
+		"data: [DONE]\n" +
+		"\n"
+	body := &failingReader{data: []byte(stream), err: context.Canceled}
+	var output strings.Builder
+
+	usage, err := copyOpenAIStreamAndUsage(&output, body)
+	if err != nil {
+		t.Fatalf("a stream that forwarded [DONE] must complete, got %v", err)
+	}
+	if output.String() != stream {
+		t.Fatalf("stream changed during copy:\n%q", output.String())
+	}
+	want := Usage{PromptTokens: 5, CompletionTokens: 1, TotalTokens: 6}
+	if !reflect.DeepEqual(usage, want) {
+		t.Fatalf("usage = %+v, want %+v", usage, want)
 	}
 }
