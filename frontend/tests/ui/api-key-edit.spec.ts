@@ -151,7 +151,7 @@ test("api-key-edit restores matching quotas across pages in one request", async 
     return { json: { updated: matches.length } };
   });
   await page.goto("/api-keys");
-  await page.getByPlaceholder("搜索名称、ID、状态").fill("Legacy");
+  await page.getByPlaceholder("输入 API Key 名称搜索").fill("Legacy");
   const open = page.getByRole("button", { name: "批量恢复额度继承" });
   await open.click();
   const modal = page.getByRole("dialog", { name: "批量恢复额度继承" });
