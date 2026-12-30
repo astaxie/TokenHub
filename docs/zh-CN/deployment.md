@@ -414,6 +414,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | 空 | HTTPS 插件市场索引 URL，供管理后台浏览插件列表；在线索引在完成验证前仅用于发现 |
 | `TOKENHUB_SEED_DEMO` | `false` | 是否写入演示数据 |
 | `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` | `3` | Provider 资源进入冷却前的失败阈值 |
+| `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` | `3` | 同一 API 密钥在同一资源上进入冷却前的连续失败次数。执行迁移 22 后，回滚需要能识别数据库架构版本 22 的桥接版本。 |
+| `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` | `2` | 资源连续失败期间至少涉及的不同 API 密钥数。单密钥部署如需全局冷却告警，请设为 `1`。 |
 | `TOKENHUB_RESOURCE_COOLDOWN_SECONDS` | `300` | Provider 资源进入冷却后获得半开重试前的基础等待秒数 |
 | `TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS` | `3600` | 反复恢复失败时指数退避的上限秒数 |
 | `TOKENHUB_METRICS_ENABLED` | `false` | 采集 Prometheus 指标并提供 `GET /metrics` |

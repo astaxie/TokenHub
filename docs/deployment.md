@@ -414,6 +414,8 @@ Options: `--rebuild`, `--reset` to drop the local database, `--backend-port N`, 
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | empty | HTTPS plugin-marketplace index URL used by the admin console to browse plugin listings; online indexes are discovery-only until verified |
 | `TOKENHUB_SEED_DEMO` | `false` | Whether to seed demo data |
 | `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` | `3` | Provider resource failure threshold before cooldown |
+| `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` | `3` | Consecutive failures before one API key enters cooldown on one resource. After migration 22, rollback requires a bridge release that recognizes schema version 22. |
+| `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` | `2` | Minimum number of distinct API keys failing in the current resource failure streak. Set to `1` for single-key deployments that need global cooldown alerts. |
 | `TOKENHUB_RESOURCE_COOLDOWN_SECONDS` | `300` | Base cooldown before a parked provider resource is given a half-open retry |
 | `TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS` | `3600` | Upper bound for the exponential backoff applied to repeated recovery failures |
 | `TOKENHUB_METRICS_ENABLED` | `false` | Collect Prometheus metrics and serve `GET /metrics` |
