@@ -3,7 +3,7 @@ import { Activity, AlertCircle, Check, Copy, Gauge, Search, ShieldCheck } from "
 import { useEffect, useMemo, useState } from "react";
 import { canViewAdminAudit } from "../core/navigation";
 import { type AdminUser, type ApiContext, type AppData, type RequestDetail, type RequestLogPage, type RequestLogPagination, type RequestLogSummary, type RequestPayloadLog } from "../core/types";
-import { auditRequestPagePath, auditRequestTimeRangeParameters, type AuditRequestStatus, type AuditRequestTimeRange } from "../domain/audit-request-page";
+import { auditRequestPagePath, auditRequestSummaryStats, auditRequestTimeRangeParameters, type AuditRequestStatus, type AuditRequestTimeRange } from "../domain/audit-request-page";
 import { copyText } from "../domain/clipboard";
 import { apiKeyAuditLabel, projectName, providerAttemptLabel, providerAuditLabel, providerResourceAuditLabel } from "../domain/entities";
 import { compactNumber, formatMoney, formatNumber, formatTime } from "../domain/formatting";
@@ -153,20 +153,13 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
     };
   }, [activeAuditTab, api, selectedRequestID]);
 
-  const requestStats = useMemo(() => {
-    const successRate = requestSummary.all ? Math.round((requestSummary.ok / requestSummary.all) * 100) : 0;
-    return {
-      total: requestSummary.all,
-      failures: requestSummary.error,
-      averageLatency: requestSummary.average_latency_ms,
-      successRate,
-    };
-  }, [requestSummary]);
+  const requestStats = useMemo(() => auditRequestSummaryStats(requestSummary), [requestSummary]);
 
   const filters = [
     { key: "all", label: `${tx("全部")} ${requestSummary.all}` },
     { key: "ok", label: `${tx("成功")} ${requestSummary.ok}` },
     { key: "error", label: `${tx("失败")} ${requestSummary.error}` },
+    { key: "cancelled", label: `${tx("客户端取消")} ${requestStats.cancelled}` },
   ] as const;
   const timeFilters = [
     { key: "all", label: tx("全部时间") },
@@ -266,7 +259,7 @@ export function AuditView({ api, data, user }: { api: ApiContext; data: AppData;
 
             <div className="metrics request-metrics">
               <RequestMetric label="总请求" value={formatNumber(requestStats.total)} icon={Activity} />
-              <RequestMetric label="成功率" value={`${requestStats.successRate}%`} icon={Check} />
+              <RequestMetric label="成功率" value={requestStats.successRate} icon={Check} />
               <RequestMetric label="失败请求" value={formatNumber(requestStats.failures)} icon={AlertCircle} />
               <RequestMetric label="平均延迟" value={`${requestStats.averageLatency}ms`} icon={Gauge} />
             </div>

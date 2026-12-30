@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { importTypeScript } from "./typescript-test-loader.mjs";
 
-const { auditRequestPagePath, auditRequestTimeRangeParameters } = await importTypeScript(new URL("./audit-request-page.ts", import.meta.url));
+const { auditRequestPagePath, auditRequestSummaryStats, auditRequestTimeRangeParameters } = await importTypeScript(new URL("./audit-request-page.ts", import.meta.url));
 
 test("audit request page path carries server-side filters and pagination", () => {
   assert.equal(
@@ -34,6 +34,27 @@ test("audit request page path normalizes empty search terms", () => {
     }),
     "/api/admin/audit/requests?page=1&page_size=20&status=all&q=",
   );
+});
+
+test("audit request page path supports the client cancellation filter", () => {
+  assert.equal(
+    auditRequestPagePath({ page: 1, pageSize: 20, status: "cancelled", query: "" }),
+    "/api/admin/audit/requests?page=1&page_size=20&status=cancelled&q=",
+  );
+});
+
+test("audit success rate excludes client cancellations from the full filtered summary", () => {
+  for (const [all, ok, error, cancelled, successRate] of [
+    [770, 654, 0, 116, "100%"],
+    [110, 90, 10, 10, "90%"],
+    [10, 0, 0, 10, "—"],
+    [0, 0, 0, 0, "—"],
+    [100, 95, 5, 0, "95%"],
+  ]) {
+    assert.deepEqual(auditRequestSummaryStats({ all, ok, error, average_latency_ms: 120 }), {
+      total: all, failures: error, cancelled, averageLatency: 120, successRate,
+    });
+  }
 });
 
 test("audit request time ranges use an inclusive UTC window", () => {
