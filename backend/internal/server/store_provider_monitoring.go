@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"gorm.io/gorm"
@@ -26,42 +25,103 @@ type providerObservationBucket struct {
 	PositiveLatencies int64
 }
 
+// providerObservationSample is the newest observation for one provider/source.
+type providerObservationSample struct {
+	ProviderID string
+	Source     string
+	Success    bool
+	ErrorCode  string
+	ObservedAt time.Time
+}
+
+type providerObservationMedian struct {
+	ProviderID string
+	Source     string
+	LatencyMS  int64
+}
+
 // ProviderMonitoringObservations aggregates at most 32 UTC day buckets per
 // provider/source. Exact lower medians and latest samples are selected by SQL;
 // the application never materializes historical observations or latency arrays.
+// The work runs on the analytics/read pool so monitoring cannot occupy the
+// primary writer, and it issues a fixed number of statements regardless of how
+// many providers are reported.
 func (s *GormStore) ProviderMonitoringObservations(ctx context.Context, now time.Time, providerIDs []string) (map[string]ProviderObservationSummary, error) {
 	var result map[string]ProviderObservationSummary
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.withAnalyticsReadSnapshot(ctx, func(tx *gorm.DB) error {
 		var err error
-		result, err = (&GormStore{db: tx}).providerMonitoringObservations(ctx, now, providerIDs)
+		result, err = s.providerMonitoringObservations(ctx, tx, now, providerIDs)
 		return err
-	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	})
 	return result, err
 }
 
-func (s *GormStore) providerMonitoringObservations(ctx context.Context, now time.Time, providerIDs []string) (map[string]ProviderObservationSummary, error) {
+func (s *GormStore) providerMonitoringObservations(ctx context.Context, db *gorm.DB, now time.Time, providerIDs []string) (map[string]ProviderObservationSummary, error) {
 	result := make(map[string]ProviderObservationSummary, len(providerIDs))
 	if len(providerIDs) == 0 {
 		return result, nil
 	}
+	sources := []string{"active_probe", "gateway_request"}
 	cutoff := now.UTC().Add(-30 * 24 * time.Hour)
 	recent := now.UTC().Add(-24 * time.Hour)
 	daySQL := "strftime('%Y-%m-%d', observed_at)"
-	if s.db.Dialector.Name() == "postgres" {
+	if db.Dialector.Name() == "postgres" {
 		daySQL = "to_char(observed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')"
 	}
 	// Future-dated samples retain existing signal semantics but cannot create an
 	// unbounded number of day groups. They do not belong to the 30-day trend.
 	daySQL = "CASE WHEN observed_at >= ? THEN '' ELSE " + daySQL + " END"
 	var buckets []providerObservationBucket
-	err := s.db.WithContext(ctx).Model(&ProviderObservation{}).
+	err := db.WithContext(ctx).Model(&ProviderObservation{}).
 		Select("provider_id, source, "+daySQL+" AS day, COUNT(*) AS total, SUM(CASE WHEN success THEN 1 ELSE 0 END) AS successes, SUM(CASE WHEN observed_at >= ? THEN 1 ELSE 0 END) AS recent, SUM(CASE WHEN observed_at >= ? AND success THEN 1 ELSE 0 END) AS recent_successes, SUM(CASE WHEN observed_at >= ? AND success AND latency_ms > 0 THEN 1 ELSE 0 END) AS positive_latencies", startOfUTCDay(now).Add(24*time.Hour), recent, recent, recent).
-		Where("provider_id IN ? AND observed_at >= ? AND source IN ?", providerIDs, cutoff, []string{"active_probe", "gateway_request"}).
+		Where("provider_id IN ? AND observed_at >= ? AND source IN ?", providerIDs, cutoff, sources).
 		Group("provider_id, source, day").Scan(&buckets).Error
 	if err != nil {
 		return nil, err
 	}
+
+	// One statement for every newest sample and one for every lower median. Both
+	// were previously issued per provider and per source, which made the request
+	// cost grow linearly with the number of providers.
+	var latest []providerObservationSample
+	err = db.WithContext(ctx).Raw(`
+WITH ranked AS (
+  SELECT provider_id, source, success, error_code, observed_at,
+         ROW_NUMBER() OVER (PARTITION BY provider_id, source ORDER BY observed_at DESC, id DESC) AS position
+    FROM provider_observations
+   WHERE provider_id IN ? AND source IN ? AND observed_at >= ?
+)
+SELECT provider_id, source, success, error_code, observed_at
+  FROM ranked
+ WHERE position = 1`, providerIDs, sources, cutoff).Scan(&latest).Error
+	if err != nil {
+		return nil, err
+	}
+	var medians []providerObservationMedian
+	err = db.WithContext(ctx).Raw(`
+WITH ranked AS (
+  SELECT provider_id, source, latency_ms,
+         ROW_NUMBER() OVER (PARTITION BY provider_id, source ORDER BY latency_ms) AS position,
+         COUNT(*) OVER (PARTITION BY provider_id, source) AS samples
+    FROM provider_observations
+   WHERE provider_id IN ? AND source IN ? AND observed_at >= ? AND success = ? AND latency_ms > 0
+)
+SELECT provider_id, source, latency_ms
+  FROM ranked
+ WHERE position = (samples - 1) / 2 + 1`, providerIDs, sources, recent, true).Scan(&medians).Error
+	if err != nil {
+		return nil, err
+	}
+
 	type key struct{ provider, source string }
+	latestByKey := make(map[key]providerObservationSample, len(latest))
+	for _, row := range latest {
+		latestByKey[key{row.ProviderID, row.Source}] = row
+	}
+	medianByKey := make(map[key]int64, len(medians))
+	for _, row := range medians {
+		medianByKey[key{row.ProviderID, row.Source}] = row.LatencyMS
+	}
 	totals := make(map[key]providerObservationBucket)
 	days := make(map[string]map[string]providerObservationBucket)
 	for _, bucket := range buckets {
@@ -81,13 +141,11 @@ func (s *GormStore) providerMonitoringObservations(ctx context.Context, now time
 	}
 	for _, id := range providerIDs {
 		summary := ProviderObservationSummary{Trend: make([]string, 30)}
-		for _, source := range []string{"active_probe", "gateway_request"} {
+		for _, source := range sources {
 			signal := ProviderMonitoringSignal{State: "unknown", Source: source, Detail: "no_samples"}
 			if total, ok := totals[key{id, source}]; ok {
-				signal, err = s.providerMonitoringSignal(ctx, id, source, cutoff, recent, total)
-				if err != nil {
-					return nil, err
-				}
+				sample := latestByKey[key{id, source}]
+				signal = providerMonitoringSignal(source, sample, medianByKey[key{id, source}], total)
 			}
 			if source == "active_probe" {
 				summary.ActiveProbe = signal
@@ -116,39 +174,26 @@ func (s *GormStore) providerMonitoringObservations(ctx context.Context, now time
 	return result, nil
 }
 
-func (s *GormStore) providerMonitoringSignal(ctx context.Context, providerID, source string, cutoff, recent time.Time, total providerObservationBucket) (ProviderMonitoringSignal, error) {
-	var latest ProviderObservation
-	err := s.db.WithContext(ctx).Select("success", "error_code", "observed_at").
-		Where("provider_id = ? AND source = ? AND observed_at >= ?", providerID, source, cutoff).
-		Order("observed_at DESC, id DESC").Take(&latest).Error
-	if err != nil {
-		return ProviderMonitoringSignal{}, err
-	}
-	signal := ProviderMonitoringSignal{State: "unknown", Source: source, Detail: "samples_stale", ErrorCode: latest.ErrorCode, ObservedAt: &latest.ObservedAt}
+func providerMonitoringSignal(source string, sample providerObservationSample, median int64, total providerObservationBucket) ProviderMonitoringSignal {
+	observedAt := sample.ObservedAt
+	signal := ProviderMonitoringSignal{State: "unknown", Source: source, Detail: "samples_stale", ErrorCode: sample.ErrorCode, ObservedAt: &observedAt}
 	if total.Recent == 0 {
-		return signal, nil
+		return signal
 	}
 	signal.State = "healthy"
 	signal.Detail = "observed"
 	signal.Samples = int(total.Recent)
 	signal.SuccessRate = float64(total.RecentSuccesses) / float64(total.Recent) * 100
-	if source == "active_probe" && !latest.Success {
+	if source == "active_probe" && !sample.Success {
 		signal.State = "degraded"
-	} else if !latest.Success && signal.SuccessRate < 90 {
+	} else if !sample.Success && signal.SuccessRate < 90 {
 		signal.State = "down"
 	} else if signal.SuccessRate < 99 {
 		signal.State = "degraded"
 	}
 	if total.PositiveLatencies > 0 {
 		// Match medianLatency's lower median, including even sample counts.
-		var latency struct{ LatencyMS int64 }
-		err = s.db.WithContext(ctx).Model(&ProviderObservation{}).Select("latency_ms").
-			Where("provider_id = ? AND source = ? AND observed_at >= ? AND success = ? AND latency_ms > 0", providerID, source, recent, true).
-			Order("latency_ms").Offset(int((total.PositiveLatencies - 1) / 2)).Limit(1).Scan(&latency).Error
-		if err != nil {
-			return ProviderMonitoringSignal{}, err
-		}
-		signal.LatencyMS = latency.LatencyMS
+		signal.LatencyMS = median
 	}
-	return signal, nil
+	return signal
 }

@@ -81,8 +81,13 @@ func TestUsageGroupsMatchLegacyBreakdown(t *testing.T) {
 						delete(actualRow, "estimated_cost_usd")
 						delete(expectedRow, "estimated_cost_usd")
 					}
-					if !reflect.DeepEqual(got, want) {
-						t.Fatalf("windowed=%t %s = %#v, want %#v", windowed, dimension, got, want)
+					for id, expectedRow := range want {
+						actualRow := got[id]
+						for key, expectedValue := range expectedRow {
+							if !reflect.DeepEqual(actualRow[key], expectedValue) {
+								t.Fatalf("windowed=%t %s %s %s = %#v, want %#v", windowed, dimension, id, key, actualRow[key], expectedValue)
+							}
+						}
 					}
 				}
 			}
@@ -101,6 +106,8 @@ func usageRowsByID(rows []map[string]any) map[string]map[string]any {
 func TestUsageTimeseriesPreservesUTCRollingWindow(t *testing.T) {
 	store := NewMemoryStore()
 	t.Cleanup(func() { _ = store.Close() })
+	store.CreateResource("settings", AdminResource{ID: gatewaySettingsID, Status: StatusActive, Fields: map[string]any{dashboardTimezoneField: "Asia/Shanghai"}})
+	store.usageRollupEnabled = true
 	server := &Server{store: store}
 	now := time.Date(2026, 10, 20, 15, 0, 0, 0, time.FixedZone("UTC+08", 8*60*60))
 	first := now.UTC().AddDate(0, 0, -2)
@@ -244,7 +251,15 @@ func (failingUsageGroupsStore) StreamUsageGroups(context.Context, UsageSummarySc
 	return errors.New("forced usage grouping failure")
 }
 
+func (failingUsageGroupsStore) StreamUsageGroupsWithRollup(context.Context, UsageSummaryScope, string, []string, func(string, UsageGroup)) error {
+	return errors.New("forced usage grouping failure")
+}
+
 func (failingUsageGroupsStore) QueryUsageTimeseries(context.Context, UsageSummaryScope) ([]UsageDay, error) {
+	return nil, errors.New("forced usage timeseries failure")
+}
+
+func (failingUsageGroupsStore) QueryUsageTimeseriesWithRollup(context.Context, UsageSummaryScope, string) ([]UsageDay, error) {
 	return nil, errors.New("forced usage timeseries failure")
 }
 

@@ -22,7 +22,13 @@ func (s *Server) handleAdminRequestLogs(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, err)
 		return
 	}
-	page, err := s.store.QueryRequestLogs(query)
+	// Existing clients receive the range-wide summary unless they explicitly opt out.
+	var page RequestLogPage
+	if r.URL.Query().Get("include_summary") == "false" {
+		page, err = s.store.QueryRequestLogPage(query)
+	} else {
+		page, err = s.store.QueryRequestLogs(query)
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -33,6 +39,24 @@ func (s *Server) handleAdminRequestLogs(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleAdminRequestLogSummary(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireAdmin(w, r, "audit", r.Method)
+	if !ok {
+		return
+	}
+	query, err := s.requestLogQueryForUser(user, r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	summary, err := s.store.QueryRequestLogSummary(query)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
 }
 
 func (s *Server) requestLogQueryForUser(user AdminUser, r *http.Request) (RequestLogQuery, error) {

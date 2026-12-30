@@ -142,6 +142,20 @@
   margin-bottom: 0;
 }
 
+.request-metrics-unavailable {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--muted-strong);
+  font-size: 13px;
+}
+
 .request-history-layout {
   display: grid;
   grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.4fr);
