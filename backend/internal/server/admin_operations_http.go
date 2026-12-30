@@ -94,7 +94,13 @@ func (s *Server) ensureDefaultMonitors() {
 	existingIDs := map[string]bool{}
 	existingTargets := map[string]bool{}
 	createdIDs := map[string]bool{}
+	liveTargets := s.autoMonitorLiveTargets()
 	for _, item := range existing {
+		if stringField(item.Fields, "managed_by") == "tokenhub_auto" && !liveTargets[stringField(item.Fields, "auto_key")] {
+			if err := s.store.DeleteResource("monitors", item.ID); err == nil {
+				continue
+			}
+		}
 		existingIDs[item.ID] = true
 		if key := monitorTargetKey(item.Fields); key != "" {
 			existingTargets[key] = true
@@ -175,6 +181,23 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 		)
 	}
 	return items
+}
+
+func (s *Server) autoMonitorLiveTargets() map[string]bool {
+	targets := map[string]bool{}
+	for _, provider := range s.store.ListProviders() {
+		targets["provider:"+provider.ID] = true
+	}
+	for _, resource := range s.store.ListProviderResources() {
+		targets["resource:"+resource.ID] = true
+	}
+	for _, model := range s.store.ListModels() {
+		targets["model:"+strings.TrimSpace(model.Name)] = true
+	}
+	for _, route := range s.store.ListRoutes() {
+		targets["model:"+strings.TrimSpace(route.ModelName)] = true
+	}
+	return targets
 }
 
 func autoMonitorID(kind string, target string) string {

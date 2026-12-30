@@ -155,6 +155,77 @@ func TestDefaultMonitorsAreAutoDiscovered(t *testing.T) {
 	}
 }
 
+func TestDefaultMonitorsRemovedWhenTargetIsDeleted(t *testing.T) {
+	store := NewMemoryStore()
+	if err := BootstrapBaseData(store); err != nil {
+		t.Fatal(err)
+	}
+	provider := store.AddProvider(Provider{
+		ID:       "prv_stale_monitor",
+		Name:     "Stale Monitor Provider",
+		Type:     ProviderMock,
+		Status:   StatusActive,
+		Healthy:  true,
+		Priority: 1,
+	})
+	resource, err := store.AddProviderResource(ProviderResource{
+		ID:           "rsrc_stale_monitor",
+		ProviderID:   provider.ID,
+		Name:         "Stale Monitor Resource",
+		ResourceType: "mock",
+		Status:       StatusActive,
+		Healthy:      true,
+		Priority:     1,
+		Weight:       100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.AddRoute(ModelRoute{
+		ID:                 "route_stale_monitor",
+		ModelName:          "stale-monitor-model",
+		ProviderID:         provider.ID,
+		ProviderResourceID: resource.ID,
+		ProviderModel:      "stale-monitor-upstream",
+		Priority:           1,
+		Weight:             100,
+		Status:             StatusActive,
+	})
+	manual := store.CreateResource("monitors", AdminResource{
+		Name:   "Manual provider monitor",
+		Status: StatusActive,
+		Fields: map[string]any{
+			"target_type": "provider",
+			"provider_id": provider.ID,
+		},
+	})
+	app := New(store).Handler()
+
+	resp := doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("default monitor list failed: %d %s", resp.Code, resp.Body)
+	}
+	if got := len(store.ListResources("monitors")); got != 3 {
+		t.Fatalf("expected manual, resource and model monitors, got %d", got)
+	}
+
+	if err := store.DeleteProvider(provider.ID); err != nil {
+		t.Fatal(err)
+	}
+	resp = doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("monitor list after delete failed: %d %s", resp.Code, resp.Body)
+	}
+	for _, monitor := range store.ListResources("monitors") {
+		if stringifyValueForTest(monitor.Fields["managed_by"]) == "tokenhub_auto" {
+			t.Fatalf("auto monitor for deleted target kept: %+v", monitor.Fields)
+		}
+	}
+	if _, err := store.RunMonitor(manual.ID); err != nil {
+		t.Fatalf("manual monitor should be kept: %v", err)
+	}
+}
+
 func TestDefaultAlertRulesAreAutoDiscovered(t *testing.T) {
 	store := NewMemoryStore()
 	app := New(store).Handler()
