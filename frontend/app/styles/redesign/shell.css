@@ -1150,6 +1150,16 @@ tr.selected-row td:first-child {
   padding: 0 12px;
 }
 
+.table-toolbar .search-box select {
+  border: 0;
+  background: var(--surface-2);
+  color: inherit;
+}
+
+.table-toolbar .search-box select + input {
+  min-width: 0;
+}
+
 .table-toolbar {
   gap: 12px;
   margin-bottom: 14px;

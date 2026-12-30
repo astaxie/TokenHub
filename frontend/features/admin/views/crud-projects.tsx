@@ -33,6 +33,7 @@ export function CrudView<T>({
   totalItems,
   loading = false,
   query,
+  keyOwnerSearch,
   pagination,
   categoryFilter,
   onCategoryFilter,
@@ -54,6 +55,7 @@ export function CrudView<T>({
   totalItems: number;
   loading?: boolean;
   query: string;
+  keyOwnerSearch?: { active: boolean; onChange: (active: boolean) => void };
   pagination: PaginationState;
   categoryFilter: string;
   onCategoryFilter: (value: string) => void;
@@ -132,7 +134,18 @@ export function CrudView<T>({
       <div className="table-toolbar">
         <div className="search-box">
           <Search size={16} />
-          <input value={query} onChange={(event) => onQuery(event.target.value)} placeholder={tx("搜索名称、ID、状态")} />
+          {keyOwnerSearch ? (
+            <select aria-label={tx("搜索 API Key")} value={keyOwnerSearch.active ? "owner" : "name"}
+              onChange={(event) => keyOwnerSearch.onChange(event.target.value === "owner")}>
+              <option value="name">{tx("Key 名称")}</option>
+              <option value="owner">{tx("归属用户")}</option>
+            </select>
+          ) : null}
+          <input
+            value={query}
+            onChange={(event) => onQuery(event.target.value)}
+            placeholder={keyOwnerSearch?.active ? tx("搜索用户名、姓名或邮箱") : config.view === "api-keys" ? tx("输入 API Key 名称搜索") : tx("搜索名称、ID、状态")}
+          />
         </div>
         <div className="table-toolbar-actions">
           <span className="table-result-count">{resultCountLabel(totalItems, query)}</span>
