@@ -51,12 +51,13 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 			return
 		}
 	}
-	if err := validateQuotaPolicyMinuteLimits(req.Fields); err != nil {
+	if err := validateQuotaPolicyLimits(req.Fields); err != nil {
 		writeError(w, r, err)
 		return
 	}
 	resourceID := ""
-	if quota, ok := s.projectQuotaPolicy(project); ok {
+	quota, hasQuota := s.projectQuotaPolicy(project)
+	if hasQuota {
 		if isDefaultUserQuotaPolicy(quota.Fields) {
 			writeError(w, r, defaultUserQuotaProjectConflict())
 			return
@@ -72,6 +73,9 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		"status":           req.Status,
 		"fields":           req.Fields,
 		"requested_action": "quota_increase",
+	}
+	if hasQuota {
+		payload["policy_updated_at"] = quota.UpdatedAt.UTC()
 	}
 	if req.SyncExistingKeys {
 		payload["sync_existing_keys"] = true

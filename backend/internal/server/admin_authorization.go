@@ -998,7 +998,7 @@ func (s *Server) validateScopedResourceMutation(user AdminUser, kind string, res
 	}
 	var quotaFields map[string]any
 	if kind == "quota-policies" {
-		if err := validateQuotaPolicyMinuteLimits(req.Fields); err != nil {
+		if err := validateQuotaPolicyLimits(req.Fields); err != nil {
 			return err
 		}
 		fields := req.Fields

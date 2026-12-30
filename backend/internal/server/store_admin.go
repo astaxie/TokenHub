@@ -324,8 +324,12 @@ func (s *GormStore) UpdateApprovalRequestStatus(id string, status string, decide
 	item.Reason = reason
 	item.DecidedAt = &now
 	item.DecidedBy = decidedBy
-	if err := s.db.Save(&item).Error; err != nil {
-		return ApprovalRequest{}, err
+	result := s.db.Model(&item).Where("status = ?", "pending").Select("Status", "Reason", "DecidedAt", "DecidedBy").Updates(&item)
+	if result.Error != nil {
+		return ApprovalRequest{}, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ApprovalRequest{}, NewHTTPError(http.StatusConflict, "approval_already_decided", "Approval request has already been decided")
 	}
 	return item, nil
 }

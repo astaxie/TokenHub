@@ -40,20 +40,22 @@ func (s *Server) validateQuotaKeySync(user AdminUser, kind string, resource Admi
 // changes are resolved by admission against the live policy, including removals.
 func keyQuotaUpdates(before, after AdminResource) map[string]any {
 	updates := map[string]any{}
-	for _, field := range []string{"rate_limit_rpm", "token_limit_tpm", "daily_requests", "monthly_requests", "daily_tokens", "monthly_tokens", "daily_cost_usd", "monthly_cost_usd", "max_concurrency"} {
-		if _, specified := after.Fields[field]; !specified {
-			continue
-		}
-		previous := float64Field(before.Fields, field)
-		if before.Status != StatusActive {
-			previous = 0
-		}
-		if previous == float64Field(after.Fields, field) {
+	previous := before.Fields
+	if before.Status != StatusActive {
+		previous = nil
+	}
+	for _, field := range quotaIntegerFields {
+		if _, specified := after.Fields[field]; !specified || int64Field(previous, field) == int64Field(after.Fields, field) {
 			continue
 		}
 		updates["limit_"+field] = 0
 		if field == "rate_limit_rpm" || field == "token_limit_tpm" {
 			updates[field] = nil
+		}
+	}
+	for _, field := range quotaCostFields {
+		if _, specified := after.Fields[field]; specified && float64Field(previous, field) != float64Field(after.Fields, field) {
+			updates["limit_"+field] = 0
 		}
 	}
 	return updates
@@ -67,6 +69,17 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 	}
 	var saved AdminResource
 	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var before AdminResource
+		var err error
+		if id != "" {
+			before, err = lockAdminResourceForMutation(tx, "quota-policies", id)
+			if err != nil {
+				return err
+			}
+			if globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID {
+				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
+			}
+		}
 		// Admission locks the key before the project. Acquire the same locks in
 		// sorted order, matching the bulk quota reset path across gateway instances.
 		keys := tx.Model(&APIKey{}).Where("status <> ?", StatusRevoked)
@@ -80,7 +93,6 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 			}
 		}
 		var project Project
-		var err error
 		if !global {
 			if err := s.lockScopeForUpdate(tx, "project", projectID); err != nil {
 				return err
@@ -90,20 +102,12 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 				return err
 			}
 		}
-		var before AdminResource
 		if id == "" {
 			saved, err = createResourceInDB(tx, "quota-policies", patch, false)
 			if err != nil {
 				return err
 			}
 		} else {
-			before, err = lockAdminResourceForMutation(tx, "quota-policies", id)
-			if err != nil {
-				return err
-			}
-			if globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID {
-				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
-			}
 			// Preserve unspecified policy fields in partial updates.
 			fields := cloneAdminResourceFields(before.Fields)
 			for name, value := range patch.Fields {

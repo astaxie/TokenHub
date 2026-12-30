@@ -129,19 +129,27 @@ func (s *Server) serveAdminApprovalAction(w http.ResponseWriter, r *http.Request
 		writeError(w, r, err)
 		return
 	}
+	var item ApprovalRequest
 	var result any
-	if status == "approved" {
-		result, err = s.applyApprovalRequest(pending, user)
-		if err != nil {
-			writeError(w, r, err)
-			return
+	if status == "approved" && (pending.ResourceType == quotaBatchResource || pending.ResourceType == "quota-policies") {
+		item, result, err = s.store.ApproveQuotaRequest(pending, user.ID, req.Reason, func(store Store) (any, error) {
+			scoped := &Server{store: store}
+			return scoped.applyApprovalRequest(pending, user)
+		})
+	} else {
+		if status == "approved" {
+			result, err = s.applyApprovalRequest(pending, user)
 		}
-		s.recordAdminAudit(r, user, "apply_approval", pending.ResourceType, pending.ResourceID, pending, result)
+		if err == nil {
+			item, err = s.store.UpdateApprovalRequestStatus(approvalID, status, user.ID, req.Reason)
+		}
 	}
-	item, err := s.store.UpdateApprovalRequestStatus(approvalID, status, user.ID, req.Reason)
 	if err != nil {
 		writeError(w, r, err)
 		return
+	}
+	if status == "approved" {
+		s.recordAdminAudit(r, user, "apply_approval", pending.ResourceType, pending.ResourceID, pending, result)
 	}
 	s.recordAdminAudit(r, user, status, "approval", item.ID, "", item)
 	writeJSON(w, http.StatusOK, map[string]any{"approval": item, "result": result})
@@ -297,6 +305,9 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 		"status":           resource.Status,
 		"fields":           resource.Fields,
 		"requested_action": trigger,
+	}
+	if kind == "quota-policies" && resourceID != "" {
+		payload["policy_updated_at"] = resource.UpdatedAt.UTC()
 	}
 	if syncKeys {
 		payload["sync_existing_keys"] = true
@@ -944,7 +955,7 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 			if err := s.validateDefaultUserQuotaMutation(actor, request.ResourceID, resource.Fields); err != nil {
 				return nil, err
 			}
-			if err := validateQuotaPolicyMinuteLimits(resource.Fields); err != nil {
+			if err := validateQuotaPolicyLimits(resource.Fields); err != nil {
 				return nil, err
 			}
 		}

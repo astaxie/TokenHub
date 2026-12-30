@@ -268,6 +268,7 @@ type Store interface {
 	CreateApprovalRequest(request ApprovalRequest) ApprovalRequest
 	ListApprovalRequests() []ApprovalRequest
 	GetApprovalRequest(id string) (ApprovalRequest, error)
+	ApproveQuotaRequest(request ApprovalRequest, actorID, reason string, apply func(Store) (any, error)) (ApprovalRequest, any, error)
 	UpdateApprovalRequestStatus(id string, status string, decidedBy string, reason string) (ApprovalRequest, error)
 	CreateAdminUser(user AdminUser, password string) (AdminUser, error)
 	CreateBootstrapAdmin(user AdminUser, password string, retainInitialPassword bool) (AdminUser, bool, error)
