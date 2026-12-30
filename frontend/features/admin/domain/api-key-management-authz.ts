@@ -4,7 +4,8 @@ export function apiKeyCanManage(data: AppData, key: APIKey, currentUser?: AdminU
   if (!currentUser) return false;
   const role = adminAppRole(currentUser.role);
   if (role === "admin") return true;
-  if (key.metadata?.created_by?.trim() === currentUser.id) return true;
+  const ownerUserID = key.owner_user_id?.trim() ?? "";
+  if ((!ownerUserID || ownerUserID === currentUser.id) && key.metadata?.created_by?.trim() === currentUser.id) return true;
   const project = data.projects.find((item) => item.id === key.project_id);
   if (!project) return false;
   if (project.owner_user_id && project.owner_user_id === currentUser.id) return true;
@@ -25,14 +26,17 @@ function userTeamIDs(user: AdminUser) {
 
 function projectTeamRoleForUser(project: Project, user: AdminUser, activeTeams: Set<string>) {
   const memberships = new Set(userTeamIDs(user));
+  const consoleRole = adminAppRole(user.role);
   let result = "";
   for (const link of project.teams ?? []) {
     if (!activeTeams.has(link.team_id)) continue;
     if (!memberships.has(link.team_id)) continue;
     let role = link.role;
     if (role === "team_leader") {
-      if (adminAppRole(user.role) !== "team_leader") continue;
+      if (consoleRole !== "team_leader") continue;
       role = "maintainer";
+    } else if (role === "maintainer" && consoleRole !== "team_leader" && consoleRole !== "admin") {
+      role = "developer";
     }
     if (projectRoleRank(role) > projectRoleRank(result)) result = role;
   }

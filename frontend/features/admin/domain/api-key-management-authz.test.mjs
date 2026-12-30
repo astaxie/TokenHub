@@ -34,7 +34,8 @@ test("API key management actions stay hidden from assigned non-creators", () => 
 });
 
 test("API key management actions remain visible to creators and privileged project users", () => {
-  assert.equal(apiKeyCanManage(baseData, { ...adminIssuedKey, metadata: { created_by: "usr_creator" } }, { id: "usr_creator", role: "user" }), true);
+  assert.equal(apiKeyCanManage(baseData, { ...adminIssuedKey, owner_user_id: "usr_creator", metadata: { created_by: "usr_creator" } }, { id: "usr_creator", role: "user" }), true);
+  assert.equal(apiKeyCanManage(baseData, { ...adminIssuedKey, owner_user_id: "usr_viewer", metadata: { created_by: "usr_creator" } }, { id: "usr_creator", role: "user" }), false);
   assert.equal(apiKeyCanManage(baseData, adminIssuedKey, { id: "usr_maintainer", role: "user" }), true);
   assert.equal(apiKeyCanManage(baseData, adminIssuedKey, { id: "usr_admin", role: "admin" }), true);
 });
@@ -43,7 +44,7 @@ test("legacy assigned API keys fail closed for ordinary users", () => {
   assert.equal(apiKeyCanManage(baseData, { ...adminIssuedKey, metadata: undefined }, { id: "usr_viewer", role: "user" }), false);
 });
 
-test("team-based API key management ignores disabled teams", () => {
+test("team-based API key management restricts ordinary users and ignores disabled teams", () => {
   const teamKey = { ...adminIssuedKey, project_id: "prj_team" };
   const teamData = {
     projects: [{
@@ -62,7 +63,8 @@ test("team-based API key management ignores disabled teams", () => {
       ],
     },
   };
-  assert.equal(apiKeyCanManage(teamData, teamKey, { id: "usr_active_team", role: "user", team_ids: ["team_active"] }), true);
-  assert.equal(apiKeyCanManage(teamData, teamKey, { id: "usr_disabled_team", role: "user", team_ids: ["team_disabled"] }), false);
-  assert.equal(apiKeyCanManage({ ...teamData, resources: {} }, teamKey, { id: "usr_unloaded_team", role: "user", team_ids: ["team_active"] }), false);
+  assert.equal(apiKeyCanManage(teamData, teamKey, { id: "usr_active_leader", role: "team_leader", team_ids: ["team_active"] }), true);
+  assert.equal(apiKeyCanManage(teamData, teamKey, { id: "usr_active_member", role: "user", team_ids: ["team_active"] }), false);
+  assert.equal(apiKeyCanManage(teamData, teamKey, { id: "usr_disabled_leader", role: "team_leader", team_ids: ["team_disabled"] }), false);
+  assert.equal(apiKeyCanManage({ ...teamData, resources: {} }, teamKey, { id: "usr_unloaded_leader", role: "team_leader", team_ids: ["team_active"] }), false);
 });
