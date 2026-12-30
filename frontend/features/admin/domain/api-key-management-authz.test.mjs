@@ -68,3 +68,42 @@ test("team-based API key management restricts ordinary users and ignores disable
   assert.equal(apiKeyCanManage(teamData, teamKey, { id: "usr_disabled_leader", role: "team_leader", team_ids: ["team_disabled"] }), false);
   assert.equal(apiKeyCanManage({ ...teamData, resources: {} }, teamKey, { id: "usr_unloaded_leader", role: "team_leader", team_ids: ["team_active"] }), false);
 });
+
+test("server-computed effective_role drives API key management when team directory is incomplete or unloaded", () => {
+  const teamKey = { ...adminIssuedKey, project_id: "prj_secondary_maint" };
+  const incompleteDirectoryData = {
+    projects: [{
+      id: "prj_secondary_maint",
+      name: "Secondary Maintainer Project",
+      status: "active",
+      teams: [
+        { project_id: "prj_secondary_maint", team_id: "team_primary_viewer", role: "viewer" },
+        { project_id: "prj_secondary_maint", team_id: "team_secondary_maint", role: "maintainer" },
+      ],
+      effective_role: "maintainer",
+    }],
+    resources: {
+      teams: [{ id: "team_primary_viewer", status: "active" }],
+    },
+  };
+  assert.equal(
+    apiKeyCanManage(incompleteDirectoryData, teamKey, { id: "usr_leader", role: "team_leader", team_id: "team_primary_viewer", team_ids: ["team_primary_viewer", "team_secondary_maint"] }),
+    true,
+  );
+  assert.equal(
+    apiKeyCanManage(
+      { ...incompleteDirectoryData, projects: [{ ...incompleteDirectoryData.projects[0], effective_role: "viewer" }] },
+      teamKey,
+      { id: "usr_leader", role: "team_leader", team_id: "team_primary_viewer", team_ids: ["team_primary_viewer", "team_secondary_maint"] },
+    ),
+    false,
+  );
+  assert.equal(
+    apiKeyCanManage(
+      { ...incompleteDirectoryData, projects: [{ ...incompleteDirectoryData.projects[0], effective_role: "developer" }] },
+      teamKey,
+      { id: "usr_member", role: "user", team_id: "team_primary_viewer", team_ids: ["team_primary_viewer", "team_secondary_maint"] },
+    ),
+    false,
+  );
+});

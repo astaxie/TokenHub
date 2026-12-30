@@ -111,6 +111,8 @@ type Project struct {
 	CreatedAt       time.Time     `json:"created_at"`
 	UpdatedAt       time.Time     `json:"updated_at"`
 	DefaultQuotaRef string        `json:"default_quota_ref,omitempty"`
+	EffectiveRole   string        `json:"effective_role,omitempty" gorm:"-"`
+	CanIssueAPIKeys *bool         `json:"can_issue_api_keys,omitempty" gorm:"-"`
 }
 
 type ProjectTeam struct {

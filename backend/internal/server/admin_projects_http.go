@@ -75,7 +75,7 @@ func (s *Server) handleAdminProjectsPost(w http.ResponseWriter, r *http.Request)
 	if link, found := projectTeamByID(project.Teams, project.TeamID); found {
 		s.recordAdminAudit(r, user, "create", "project_team", projectTeamAuditID(project.ID, link.TeamID), nil, link)
 	}
-	writeJSON(w, http.StatusCreated, project)
+	writeJSON(w, http.StatusCreated, s.annotateProjectForUser(user, project))
 }
 
 func (s *Server) handleAdminProjectNested(w http.ResponseWriter, r *http.Request) {
@@ -212,7 +212,7 @@ func (s *Server) serveAdminProjectPatch(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, project)
+	writeJSON(w, http.StatusOK, s.annotateProjectForUser(user, project))
 }
 
 func (s *Server) serveAdminProjectDelete(w http.ResponseWriter, r *http.Request, user AdminUser, projectID string) {

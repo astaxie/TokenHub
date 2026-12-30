@@ -47,6 +47,8 @@ func (s *GormStore) createProject(project Project, requireActiveTeam bool) (Proj
 	}
 	project.UpdatedAt = now
 	project.Teams = nil
+	project.EffectiveRole = ""
+	project.CanIssueAPIKeys = nil
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := validateConfiguredModels(tx, project.AllowedModels); err != nil {
 			return err

@@ -890,3 +890,290 @@ func TestDirectProjectMaintainerAndOwnerRetainAccessInsideMaintainerLinkedTeam(t
 		})
 	}
 }
+
+func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *testing.T) {
+	store := NewMemoryStore()
+	store.CreateResource("teams", AdminResource{ID: "team_primary_viewer", Name: "Primary Viewer Team", Status: StatusActive})
+	store.CreateResource("teams", AdminResource{ID: "team_secondary_dev", Name: "Secondary Developer Team", Status: StatusActive})
+	store.CreateResource("teams", AdminResource{ID: "team_secondary_maint", Name: "Secondary Maintainer Team", Status: StatusActive})
+	store.CreateResource("teams", AdminResource{ID: "team_quick_primary", Name: "Quick Primary Team", Status: StatusActive})
+
+	leader, err := store.CreateAdminUser(AdminUser{
+		ID:       "usr_cap_leader",
+		Username: "cap-leader",
+		Name:     "Capability Leader",
+		Email:    "cap-leader@tokenhub.local",
+		Role:     "team_leader",
+		TeamID:   "team_primary_viewer",
+		TeamIDs:  []string{"team_primary_viewer", "team_secondary_dev", "team_secondary_maint"},
+		Status:   StatusActive,
+	}, "leader123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quickLeader, err := store.CreateAdminUser(AdminUser{
+		ID:       "usr_cap_quick_leader",
+		Username: "cap-quick-leader",
+		Name:     "Quick Leader",
+		Email:    "cap-quick-leader@tokenhub.local",
+		Role:     "team_leader",
+		TeamID:   "team_quick_primary",
+		Status:   StatusActive,
+	}, "leader123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewerWithDirectIssue, err := store.CreateAdminUser(AdminUser{
+		ID:       "usr_cap_viewer_issue",
+		Username: "cap-viewer-issue",
+		Name:     "Viewer Direct Issue",
+		Email:    "cap-viewer-issue@tokenhub.local",
+		Role:     "user",
+		TeamID:   "team_primary_viewer",
+		Status:   StatusActive,
+	}, "member123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secAdmin, err := store.CreateAdminUser(AdminUser{
+		ID:       "usr_cap_sec",
+		Username: "cap-sec",
+		Name:     "Security Admin",
+		Email:    "cap-sec@tokenhub.local",
+		Role:     "security_admin",
+		Status:   StatusActive,
+	}, "security123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	devProject := store.CreateProject(Project{
+		ID:     "prj_cap_secondary_dev",
+		Name:   "Secondary Dev Project",
+		TeamID: "team_primary_viewer",
+		Status: StatusActive,
+	})
+	if _, err := store.UpdateProjectTeam(devProject.ID, "team_primary_viewer", "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddProjectTeam(ProjectTeam{ProjectID: devProject.ID, TeamID: "team_secondary_dev", Role: "developer"}); err != nil {
+		t.Fatal(err)
+	}
+
+	maintProject := store.CreateProject(Project{
+		ID:     "prj_cap_secondary_maint",
+		Name:   "Secondary Maintainer Project",
+		TeamID: "team_primary_viewer",
+		Status: StatusActive,
+	})
+	if _, err := store.UpdateProjectTeam(maintProject.ID, "team_primary_viewer", "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddProjectTeam(ProjectTeam{ProjectID: maintProject.ID, TeamID: "team_secondary_maint", Role: "maintainer"}); err != nil {
+		t.Fatal(err)
+	}
+	peerKey, _, err := store.CreateAPIKey(maintProject.ID, APIKey{
+		Name:        "Secondary Maint Peer Key",
+		OwnerUserID: viewerWithDirectIssue.ID,
+		Status:      StatusActive,
+		Metadata:    map[string]string{"created_by": viewerWithDirectIssue.ID},
+	}, "thk_cap_secondary_maint_peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	quickProject := store.CreateProject(Project{
+		ID:     "prj_cap_quick_primary",
+		Name:   "Quick Primary Project",
+		TeamID: "team_quick_primary",
+		Status: StatusActive,
+	})
+
+	disabledProject := store.CreateProject(Project{
+		ID:     "prj_cap_disabled",
+		Name:   "Disabled Project",
+		TeamID: "team_quick_primary",
+		Status: StatusDisabled,
+	})
+
+	store.CreateResource("project-members", AdminResource{
+		Name:   "Viewer Direct Issue Member",
+		Status: StatusActive,
+		Fields: map[string]any{
+			"project_id":     devProject.ID,
+			"user_id":        viewerWithDirectIssue.ID,
+			"role":           "viewer",
+			"can_issue_keys": true,
+		},
+	})
+
+	server := NewWithConfig(store, Config{AdminToken: "cap-platform-token", SecretKey: "cap-secret-key"})
+	t.Cleanup(func() { _ = server.Shutdown(t.Context()) })
+	app := server.Handler()
+
+	sessionToken := func(userID string) string {
+		t.Helper()
+		_, session, err := store.CreateAdminSession(userID, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.Token
+	}
+	leaderToken := sessionToken(leader.ID)
+	quickLeaderToken := sessionToken(quickLeader.ID)
+	viewerDirectToken := sessionToken(viewerWithDirectIssue.ID)
+	secToken := sessionToken(secAdmin.ID)
+
+	type projectCapability struct {
+		ID              string `json:"id"`
+		EffectiveRole   string `json:"effective_role"`
+		CanIssueAPIKeys *bool  `json:"can_issue_api_keys"`
+	}
+	findCapability := func(t *testing.T, items []projectCapability, projectID string) (projectCapability, bool) {
+		t.Helper()
+		for _, item := range items {
+			if item.ID == projectID {
+				return item, true
+			}
+		}
+		return projectCapability{}, false
+	}
+	loadCapabilities := func(t *testing.T, token string) ([]projectCapability, []projectCapability) {
+		t.Helper()
+		overviewResp := doJSON(t, app, http.MethodGet, "/api/admin/overview", nil, token)
+		if overviewResp.Code != http.StatusOK {
+			t.Fatalf("GET /api/admin/overview failed: %d %s", overviewResp.Code, overviewResp.Body)
+		}
+		var overview struct {
+			Projects []projectCapability `json:"projects"`
+		}
+		if err := json.Unmarshal([]byte(overviewResp.Body), &overview); err != nil {
+			t.Fatal(err)
+		}
+		projectsResp := doJSON(t, app, http.MethodGet, "/api/admin/projects", nil, token)
+		if projectsResp.Code != http.StatusOK {
+			t.Fatalf("GET /api/admin/projects failed: %d %s", projectsResp.Code, projectsResp.Body)
+		}
+		var listed struct {
+			Data []projectCapability `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(projectsResp.Body), &listed); err != nil {
+			t.Fatal(err)
+		}
+		return overview.Projects, listed.Data
+	}
+	assertCapability := func(t *testing.T, items []projectCapability, source string, projectID string, wantRole string, wantCanIssue bool) {
+		t.Helper()
+		item, ok := findCapability(t, items, projectID)
+		if !ok {
+			t.Fatalf("%s missing project %s in %+v", source, projectID, items)
+		}
+		if item.EffectiveRole != wantRole {
+			t.Fatalf("%s project %s effective_role = %q, want %q", source, projectID, item.EffectiveRole, wantRole)
+		}
+		if item.CanIssueAPIKeys == nil || *item.CanIssueAPIKeys != wantCanIssue {
+			t.Fatalf("%s project %s can_issue_api_keys = %v, want %v", source, projectID, item.CanIssueAPIKeys, wantCanIssue)
+		}
+	}
+
+	// Case 1: team_leader's GET /api/admin/resources/teams only returns primary team,
+	// yet active secondary developer/maintainer teams grant server-computed capability.
+	teamsResp := doJSON(t, app, http.MethodGet, "/api/admin/resources/teams", nil, leaderToken)
+	if teamsResp.Code != http.StatusOK {
+		t.Fatalf("leader GET /api/admin/resources/teams failed: %d %s", teamsResp.Code, teamsResp.Body)
+	}
+	var teamsPayload struct {
+		Data []AdminResource `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(teamsResp.Body), &teamsPayload); err != nil {
+		t.Fatal(err)
+	}
+	if len(teamsPayload.Data) != 1 || teamsPayload.Data[0].ID != "team_primary_viewer" {
+		t.Fatalf("leader teams directory should contain only primary team, got %+v", teamsPayload.Data)
+	}
+
+	leaderOverview, leaderProjects := loadCapabilities(t, leaderToken)
+	assertCapability(t, leaderOverview, "leader overview", devProject.ID, "developer", true)
+	assertCapability(t, leaderProjects, "leader projects", devProject.ID, "developer", true)
+	assertCapability(t, leaderOverview, "leader overview", maintProject.ID, "maintainer", true)
+	assertCapability(t, leaderProjects, "leader projects", maintProject.ID, "maintainer", true)
+
+	issued := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+devProject.ID+"/keys", map[string]any{
+		"name": "Secondary Active Dev Key",
+	}, leaderToken)
+	if issued.Code != http.StatusCreated {
+		t.Fatalf("leader should issue key via active secondary developer team: %d %s", issued.Code, issued.Body)
+	}
+	if resp := doJSON(t, app, http.MethodPatch, "/api/admin/api-keys/"+peerKey.ID, map[string]any{
+		"name": "Managed via Secondary Active Maintainer",
+	}, leaderToken); resp.Code != http.StatusOK {
+		t.Fatalf("leader should manage peer key via active secondary maintainer team: %d %s", resp.Code, resp.Body)
+	}
+
+	// Negative control: disabling secondary teams revokes capability and API access immediately.
+	if _, err := store.UpdateResource("teams", "team_secondary_dev", AdminResource{Status: StatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateResource("teams", "team_secondary_maint", AdminResource{Status: StatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+	leaderOverview, leaderProjects = loadCapabilities(t, leaderToken)
+	assertCapability(t, leaderOverview, "leader overview after disable", devProject.ID, "viewer", false)
+	assertCapability(t, leaderProjects, "leader projects after disable", devProject.ID, "viewer", false)
+	assertCapability(t, leaderOverview, "leader overview after disable", maintProject.ID, "viewer", false)
+	assertCapability(t, leaderProjects, "leader projects after disable", maintProject.ID, "viewer", false)
+
+	forbidden := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+devProject.ID+"/keys", map[string]any{
+		"name": "Secondary Disabled Dev Key",
+	}, leaderToken)
+	if forbidden.Code != http.StatusForbidden {
+		t.Fatalf("disabled secondary developer team must block key issuance: %d %s", forbidden.Code, forbidden.Body)
+	}
+	if resp := doJSON(t, app, http.MethodPatch, "/api/admin/api-keys/"+peerKey.ID, map[string]any{
+		"name": "Blocked via Secondary Disabled Maintainer",
+	}, leaderToken); resp.Code != http.StatusForbidden {
+		t.Fatalf("disabled secondary maintainer team must block peer key management: %d %s", resp.Code, resp.Body)
+	}
+
+	// Case 2: Quick Access (overview without teams resource) receives server-computed capability
+	// for primary-team project, disabled project stays non-issueable, and disabling the team revokes access.
+	quickOverview, quickProjects := loadCapabilities(t, quickLeaderToken)
+	assertCapability(t, quickOverview, "quick leader overview", quickProject.ID, "maintainer", true)
+	assertCapability(t, quickProjects, "quick leader projects", quickProject.ID, "maintainer", true)
+	assertCapability(t, quickOverview, "quick leader overview disabled project", disabledProject.ID, "maintainer", false)
+	assertCapability(t, quickProjects, "quick leader projects disabled project", disabledProject.ID, "maintainer", false)
+
+	if _, err := store.UpdateResource("teams", "team_quick_primary", AdminResource{Status: StatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+	quickOverview, quickProjects = loadCapabilities(t, quickLeaderToken)
+	if _, ok := findCapability(t, quickOverview, quickProject.ID); ok {
+		t.Fatalf("disabled primary team must hide quick project from overview: %+v", quickOverview)
+	}
+	if _, ok := findCapability(t, quickProjects, quickProject.ID); ok {
+		t.Fatalf("disabled primary team must hide quick project from projects: %+v", quickProjects)
+	}
+	if resp := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+quickProject.ID+"/keys", map[string]any{
+		"name": "Disabled Quick Primary Key",
+	}, quickLeaderToken); resp.Code != http.StatusForbidden {
+		t.Fatalf("disabled primary team must block key issuance: %d %s", resp.Code, resp.Body)
+	}
+
+	// Direct viewer with explicit can_issue_keys=true keeps effective_role="viewer" and can_issue_api_keys=true.
+	viewerOverview, viewerProjects := loadCapabilities(t, viewerDirectToken)
+	assertCapability(t, viewerOverview, "viewer direct overview", devProject.ID, "viewer", true)
+	assertCapability(t, viewerProjects, "viewer direct projects", devProject.ID, "viewer", true)
+
+	// Security admin sees projects globally in overview but never gets key issuance capability.
+	secOverviewResp := doJSON(t, app, http.MethodGet, "/api/admin/overview", nil, secToken)
+	if secOverviewResp.Code != http.StatusOK {
+		t.Fatalf("security admin GET /api/admin/overview failed: %d %s", secOverviewResp.Code, secOverviewResp.Body)
+	}
+	var secOverview struct {
+		Projects []projectCapability `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(secOverviewResp.Body), &secOverview); err != nil {
+		t.Fatal(err)
+	}
+	assertCapability(t, secOverview.Projects, "security overview", devProject.ID, "viewer", false)
+}

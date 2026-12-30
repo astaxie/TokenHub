@@ -8,6 +8,9 @@ export function apiKeyCanManage(data: AppData, key: APIKey, currentUser?: AdminU
   if ((!ownerUserID || ownerUserID === currentUser.id) && key.metadata?.created_by?.trim() === currentUser.id) return true;
   const project = data.projects.find((item) => item.id === key.project_id);
   if (!project) return false;
+  if (project.effective_role) {
+    return projectRoleRank(project.effective_role) >= projectRoleRank("maintainer");
+  }
   if (project.owner_user_id && project.owner_user_id === currentUser.id) return true;
   if (projectRoleRank(projectTeamRoleForUser(project, currentUser, activeTeamIDs(data))) >= projectRoleRank("maintainer")) return true;
   return projectManageMembership(data, project.id, currentUser.id);

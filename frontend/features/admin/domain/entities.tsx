@@ -290,11 +290,16 @@ function activeTeamIDs(data: AppData) {
 
 export function projectCanIssueKey(data: AppData, project: Project, currentUser?: AdminUser | null) {
   if (project.status !== "active") return false;
+  if (currentUser && appRole(currentUser.role) === "security") return false;
+  if (typeof project.can_issue_api_keys === "boolean") return project.can_issue_api_keys;
   if (!currentUser) return true;
   const role = appRole(currentUser.role);
   if (role === "admin") return true;
-  if (role === "security") return false;
   if (project.owner_user_id && project.owner_user_id === currentUser.id) return true;
+  if (project.effective_role) {
+    return projectTeamRoleRank(project.effective_role) >= projectTeamRoleRank("developer")
+      || projectIssueMembership(data, project.id, currentUser.id);
+  }
   if (projectTeamRoleRank(projectTeamRoleForUser(project, currentUser, activeTeamIDs(data))) >= projectTeamRoleRank("developer")) return true;
   return projectIssueMembership(data, project.id, currentUser.id);
 }
