@@ -20,7 +20,15 @@ func jevDeepSeekConditions(endpoint string, raw map[string]json.RawMessage) jevC
 		}
 	}
 	if endpoint == "responses" {
+		// A Jev binding preserves route ownership, not upstream conversation state.
+		if v := raw["previous_response_id"]; len(v) > 0 && string(v) != "null" {
+			return jevReject("stateless_continuation_unsupported", "previous_response_id")
+		}
 		return jevDeepSeekResponsesFormat(raw)
+	}
+	// Previously imported built-in entries advertised this unsupported wire name.
+	if v := raw["max_completion_tokens"]; len(v) > 0 && string(v) != "null" {
+		return jevReject("parameter_not_declared", "max_completion_tokens")
 	}
 	return jevDeepSeekChatControls(raw)
 }

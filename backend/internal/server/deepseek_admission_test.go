@@ -58,6 +58,9 @@ func TestDeepSeekCatalogAdmission(t *testing.T) {
 					t.Fatal("missing model")
 				}
 				m := providerModelFromCatalog("native", row)
+				if slices.Contains(m.SupportedParameters, "max_completion_tokens") || m.Metadata["responses_stateful"] != "false" {
+					t.Fatalf("unexpected DeepSeek wire contract: %v, stateful=%q", m.SupportedParameters, m.Metadata["responses_stateful"])
+				}
 				checkDeepSeekAdmission(t, m)
 				if id == "deepseek-v4-pro" {
 					if !strings.Contains(m.Metadata["top_p_note"], "tools") || slices.Contains(m.InputModalities, "image") {
@@ -83,6 +86,9 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		extra  string
 		reject bool
 	}{
+		{`"max_tokens":512`, false},
+		{`"max_completion_tokens":512`, true},
+		{`"max_output_tokens":512`, true},
 		{`"response_format":{"type":"json_object"}`, false},
 		{tools + `"tool_choice":"auto"`, false},
 		{`"logprobs":true,"top_logprobs":20`, false},
@@ -114,6 +120,11 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		extra  string
 		reject bool
 	}{
+		{`"max_output_tokens":512`, false},
+		{`"max_tokens":512`, true},
+		{`"max_completion_tokens":512`, true},
+		{`"previous_response_id":"resp_example"`, true},
+		{`"previous_response_id":null`, false},
 		{`"top_logprobs":5`, false},
 		{`"text":{"format":{"type":"json_object"}}`, false},
 		{`"text":{"format":{"type":"json_schema","name":"info","schema":{"type":"object"}}}`, false},
@@ -131,6 +142,22 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		if got := jevResponsesAdmission(m, req, true); got.rejected() != tc.reject {
 			t.Errorf("Responses %s: unexpected admission %+v", tc.extra, got)
 		}
+	}
+}
+
+func TestDeepSeekLegacyBudgetDeclarationDoesNotBypassAdmission(t *testing.T) {
+	m := providerModelFromCatalog("native", deepSeekBuiltinCatalogEntry().Models[0])
+	m.SupportedParameters = append(m.SupportedParameters, "max_completion_tokens")
+	var req ChatCompletionRequest
+	if err := json.Unmarshal([]byte(`{"messages":[{"role":"user","content":"test"}],"max_completion_tokens":512}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	if got := jevChatAdmission(m, req, true).first(); got.Parameter != "max_completion_tokens" || got.Reason != "parameter_not_declared" {
+		t.Fatalf("accepted stale fallback declaration: %+v", got)
+	}
+	delete(m.Metadata, "request_parameter_profile")
+	if got := jevChatAdmission(m, req, true); got.rejected() {
+		t.Fatalf("DeepSeek constraint leaked to an unprofiled route: %+v", got)
 	}
 }
 
