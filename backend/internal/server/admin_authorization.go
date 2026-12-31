@@ -215,23 +215,21 @@ func higherProjectAccessRole(left string, right string) string {
 	return normalizeProjectAccessRole(left)
 }
 
-func (s *Server) projectQuotaPolicy(project Project) (AdminResource, bool) {
-	if strings.TrimSpace(project.DefaultQuotaRef) != "" {
-		if quota, err := s.findResource("quota-policies", project.DefaultQuotaRef); err == nil {
-			return quota, true
+func (s *Server) projectQuotaPolicy(project Project) (AdminResource, bool, error) {
+	policies, err := s.store.ListResourcesChecked("quota-policies")
+	if err != nil {
+		return AdminResource{}, false, err
+	}
+	var scoped AdminResource
+	for _, quota := range policies {
+		if quota.ID == project.DefaultQuotaRef {
+			return quota, true, nil
+		}
+		if scoped.ID == "" && projectScopedResourceProjectID(quota) == project.ID {
+			scoped = quota
 		}
 	}
-	for _, quota := range s.store.ListResources("quota-policies") {
-		scope := strings.ToLower(strings.TrimSpace(stringField(quota.Fields, "scope")))
-		if scope == "" {
-			scope = strings.ToLower(strings.TrimSpace(stringField(quota.Fields, "scope_type")))
-		}
-		scopeID := strings.TrimSpace(stringField(quota.Fields, "scope_id"))
-		if scope == "project" && scopeID == project.ID {
-			return quota, true
-		}
-	}
-	return AdminResource{}, false
+	return scoped, scoped.ID != "", nil
 }
 
 func (s *Server) linkProjectQuotaPolicy(quota AdminResource, payload map[string]any) error {

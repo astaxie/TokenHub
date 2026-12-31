@@ -80,7 +80,7 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
 			}
 			if !patch.UpdatedAt.IsZero() && !before.UpdatedAt.Equal(patch.UpdatedAt) {
-				return NewHTTPError(409, "quota_policy_changed", "Quota policy changed after it was loaded. Reload the current policy and retry.")
+				return quotaPolicyChanged()
 			}
 		}
 		// Admission locks the key before the project. Acquire the same locks in

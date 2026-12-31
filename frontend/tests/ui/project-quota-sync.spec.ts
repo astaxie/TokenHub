@@ -3,7 +3,7 @@ import { project, user } from "./fixtures/shell";
 
 for (const view of ["projects", "quota-policies"]) {
   test("project-quota-sync defaults to checked in " + view, async ({ page, api }, testInfo) => {
-    const policy = { id: "quota_project", name: "Project quota", status: "active", fields: { scope: "project", scope_id: project.id, daily_requests: 1000 } };
+    const policy = { updated_at: "2026-02-13T08:10:11.123456Z", id: "quota_project", name: "Project quota", status: "active", fields: { scope: "project", scope_id: project.id, daily_requests: 1000 } };
     const key = { id: "key_project", project_id: project.id, status: "active", limits: { daily_requests: 1000 } };
     api.respond("GET", "/api/admin/api-keys", { data: [key, { ...key, id: "other", project_id: "other" }] });
     api.respond("GET", "/api/admin/users", { data: [user] });
@@ -18,7 +18,7 @@ for (const view of ["projects", "quota-policies"]) {
       });
     }
     api.define("PATCH", "/api/admin/resources/quota-policies/" + policy.id, input => {
-      expect(input.body).toMatchObject({ fields: { scope: "project", scope_id: project.id, daily_requests: 2000 } });
+      expect(input.body).toMatchObject({ updated_at: policy.updated_at, fields: { scope: "project", scope_id: project.id, daily_requests: 2000 } });
       expect(Boolean((input.body as { sync_existing_keys?: boolean }).sync_existing_keys)).toBe(view === "projects");
       policy.fields.daily_requests = 2000;
       return { json: policy };
@@ -42,7 +42,7 @@ for (const view of ["projects", "quota-policies"]) {
 
 for (const enabled of [true, false]) {
   test("global-quota-sync across projects with synchronization " + (enabled ? "enabled" : "disabled"), async ({ page, api }, testInfo) => {
-    const policy = { id: "quota_global", name: "Global quota", status: "active", fields: { scope: "global", scope_id: "default", daily_requests: 1000 } };
+    const policy = { updated_at: "2026-02-13T08:10:11.123456Z", id: "quota_global", name: "Global quota", status: "active", fields: { scope: "global", scope_id: "default", daily_requests: 1000 } };
     const key = { id: "first", project_id: project.id, status: "active", limits: { daily_requests: 500 } };
     api.respond("GET", "/api/admin/api-keys", { data: [key, { ...key, id: "second", project_id: "other" },
       { ...key, id: "revoked", status: "revoked" }, { ...key, id: "unrelated", limits: { daily_tokens: 10 } }] });
@@ -50,7 +50,7 @@ for (const enabled of [true, false]) {
     api.respond("GET", "/api/admin/resources/teams", { data: [] });
     api.define("GET", "/api/admin/resources/quota-policies", () => ({ json: { data: [policy] } }));
     api.define("PATCH", "/api/admin/resources/quota-policies/" + policy.id, input => {
-      expect(input.body).toMatchObject({ fields: { scope: "global", scope_id: "global", daily_requests: 2000 } });
+      expect(input.body).toMatchObject({ updated_at: policy.updated_at, fields: { scope: "global", scope_id: "global", daily_requests: 2000 } });
       expect(Boolean((input.body as { sync_existing_keys?: boolean }).sync_existing_keys)).toBe(enabled);
       policy.fields.daily_requests = 2000;
       return { json: policy };

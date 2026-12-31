@@ -150,7 +150,10 @@ func (s *Server) serveAdminResourceCollectionPost(w http.ResponseWriter, r *http
 			return
 		}
 	}
-	if approval, required := s.adminResourceApproval(user, kind, "", req); required {
+	if approval, required, approvalErr := s.adminResourceApproval(user, kind, "", req); approvalErr != nil {
+		writeError(w, r, approvalErr)
+		return
+	} else if required {
 		s.recordAdminAudit(r, user, "request_approval", kind, approval.ID, "", approval)
 		writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval": approval})
 		return
@@ -222,7 +225,10 @@ func (s *Server) serveAdminResourcePatch(w http.ResponseWriter, r *http.Request,
 			return
 		}
 	}
-	if approval, required := s.adminResourceApproval(user, kind, resourceID, req); required {
+	if approval, required, approvalErr := s.adminResourceApproval(user, kind, resourceID, req); approvalErr != nil {
+		writeError(w, r, approvalErr)
+		return
+	} else if required {
 		s.recordAdminAudit(r, user, "request_approval", kind, approval.ID, "", approval)
 		writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval": approval})
 		return

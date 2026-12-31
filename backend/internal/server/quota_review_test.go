@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -130,5 +131,108 @@ func TestQuotaPolicyDimensionValidation(t *testing.T) {
 	}
 	if len(store.ListApprovalRequests()) != 0 {
 		t.Fatal("invalid policy created approval")
+	}
+}
+
+func TestQuotaStaleProjectForms(t *testing.T) {
+	store, _ := newRateLimitedGateway(t, APIKey{Limits: QuotaLimits{DailyRequests: 1, MaxConcurrency: 3}})
+	key := store.ListAPIKeys()[0]
+	app := New(store).Handler()
+	fields := map[string]any{"scope": "project", "scope_id": key.ProjectID, "daily_requests": 10, "max_concurrency": 20}
+	policy := store.CreateResource("quota-policies", AdminResource{Name: "Project quota", Fields: fields})
+	path := "/api/admin/resources/quota-policies/" + policy.ID
+	fields["max_concurrency"] = 40
+	if resp := doJSON(t, app, http.MethodPatch, path, AdminResource{UpdatedAt: policy.UpdatedAt, Fields: fields}, ""); resp.Code != 200 {
+		t.Fatal(resp.Body)
+	}
+	fields["daily_requests"] = 25
+	patch := map[string]any{"status": "active", "sync_existing_keys": true, "fields": fields, "updated_at": policy.UpdatedAt}
+	fields["max_concurrency"] = 20
+	for _, syncKeys := range []bool{true, false} {
+		patch["sync_existing_keys"] = syncKeys
+		if resp := doJSON(t, app, http.MethodPatch, path, patch, ""); resp.Code != 409 || !strings.Contains(resp.Body, "quota_policy_changed") {
+			t.Fatalf("stale edit: %d %s", resp.Code, resp.Body)
+		}
+	}
+	patch["sync_existing_keys"] = true
+	delete(patch, "updated_at")
+	fields["max_concurrency"] = 0
+	for _, id := range []string{"", "replaced_policy"} {
+		patch["resource_id"] = id
+		if resp := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+key.ProjectID+"/quota-increase", patch, ""); resp.Code != 409 || !strings.Contains(resp.Body, "quota_policy_changed") {
+			t.Fatalf("stale target %q: %d %s", id, resp.Code, resp.Body)
+		}
+	}
+	current := store.ListResources("quota-policies")[0]
+	if len(store.ListApprovalRequests()) != 0 || int64Field(current.Fields, "max_concurrency") != 40 || store.ListAPIKeys()[0].Limits != key.Limits {
+		t.Fatal("stale form changed policy, keys or approvals")
+	}
+}
+
+type quotaFlowReadFailure struct {
+	Store
+	fail bool
+}
+
+func (s *quotaFlowReadFailure) ListResources(kind string) []AdminResource {
+	items, _ := s.ListResourcesChecked(kind)
+	return items
+}
+
+func (s *quotaFlowReadFailure) ListResourcesChecked(kind string) ([]AdminResource, error) {
+	if kind == "approval-flows" && s.fail {
+		s.fail = false
+		return nil, errors.New("forced approval lookup failure")
+	}
+	return s.Store.ListResourcesChecked(kind)
+}
+
+func TestQuotaApprovalPersistenceRetry(t *testing.T) {
+	for _, scenario := range []string{"batch lookup", "batch insert", "policy insert", "increase insert"} {
+		t.Run(scenario, func(t *testing.T) {
+			store, _ := newRateLimitedGateway(t, APIKey{Limits: QuotaLimits{DailyRequests: 1}})
+			key := store.ListAPIKeys()[0]
+			fields := map[string]any{"scope": "project", "scope_id": key.ProjectID, "daily_requests": 10}
+			policy := store.CreateResource("quota-policies", AdminResource{Name: "Project quota", Fields: fields})
+			store.CreateResource("approval-flows", AdminResource{Name: "Approval", Fields: map[string]any{"trigger": "quota_increase"}})
+			wrapped := &quotaFlowReadFailure{Store: store}
+			app := New(wrapped).Handler()
+			method, path := http.MethodPatch, quotaBatchPath
+			var body any = keyQuotaBatch{Keys: map[string]KeyQuotaSnapshot{key.ID: {Limits: key.Limits}}}
+			if scenario == "policy insert" || scenario == "increase insert" {
+				fields["daily_requests"] = 25
+				body = map[string]any{"resource_id": policy.ID, "status": "active", "sync_existing_keys": true, "fields": fields, "updated_at": policy.UpdatedAt}
+				path = "/api/admin/resources/quota-policies/" + policy.ID
+				if scenario == "increase insert" {
+					method, path = http.MethodPost, "/api/admin/projects/"+key.ProjectID+"/quota-increase"
+				}
+			}
+			if scenario == "batch lookup" {
+				wrapped.fail = true
+			} else if err := store.db.Exec("CREATE TRIGGER fail_insert BEFORE INSERT ON approval_requests BEGIN SELECT RAISE(ABORT, 'forced failure'); END").Error; err != nil {
+				t.Fatal(err)
+			}
+			if resp := doJSON(t, app, method, path, body, ""); resp.Code != 500 {
+				t.Fatalf("failure: %d %s", resp.Code, resp.Body)
+			}
+			if len(store.ListApprovalRequests()) != 0 || store.ListAPIKeys()[0].Limits != key.Limits {
+				t.Fatal("failed request changed state")
+			}
+			for _, event := range store.ListAuditEvents() {
+				if event.Action == "request_approval" {
+					t.Fatal("false approval audit")
+				}
+			}
+			if err := store.db.Exec("DROP TRIGGER IF EXISTS fail_insert").Error; err != nil {
+				t.Fatal(err)
+			}
+			if resp := doJSON(t, app, method, path, body, ""); resp.Code != 202 {
+				t.Fatalf("retry: %d %s", resp.Code, resp.Body)
+			}
+			pending := store.ListApprovalRequests()
+			if len(pending) != 1 || pending[0].Status != "pending" || pending[0].FlowID == "" || store.ListAPIKeys()[0].Limits != key.Limits || int64Field(store.ListResources("quota-policies")[0].Fields, "daily_requests") != 10 {
+				t.Fatal("retry must only queue a single approval")
+			}
+		})
 	}
 }

@@ -430,8 +430,9 @@ export function quotaFieldValue(quota: AdminResource | undefined, key: string) {
   return String(value);
 }
 
-export function projectQuotaPayload(project: Project, values: ProjectQuotaValues) {
+export function projectQuotaPayload(project: Project, values: ProjectQuotaValues, quota?: AdminResource) {
   return {
+    updated_at: quota?.updated_at,
     name: `${project.name || project.id} 项目额度`,
     description: "项目空间内配置的专属模型调用额度",
     status: values.status || "active",
@@ -452,7 +453,7 @@ export function projectQuotaPayload(project: Project, values: ProjectQuotaValues
 }
 
 export async function saveProjectQuota(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
-  const payload = { ...projectQuotaPayload(project, values), sync_existing_keys: syncExistingKeys };
+  const payload = { ...projectQuotaPayload(project, values, quota), sync_existing_keys: syncExistingKeys };
   const path = quota ? `/api/admin/resources/quota-policies/${quota.id}` : "/api/admin/resources/quota-policies";
   const resp = await adminFetch(ctx, path, {
     method: quota ? "PATCH" : "POST",
@@ -485,7 +486,7 @@ export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Proj
   if (!projectQuotaValuesHaveLimit(values)) {
     throw new Error("请先填写至少一项希望提升后的目标额度");
   }
-  const payload = { ...projectQuotaPayload(project, values), ...(quota?.updated_at ? { updated_at: quota.updated_at } : {}), sync_existing_keys: syncExistingKeys };
+  const payload = { ...projectQuotaPayload(project, values, quota), sync_existing_keys: syncExistingKeys };
   const resp = await adminFetch(ctx, `/api/admin/projects/${project.id}/quota-increase`, {
     method: "POST",
     body: JSON.stringify({

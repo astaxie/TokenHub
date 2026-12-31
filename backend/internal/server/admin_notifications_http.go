@@ -206,28 +206,16 @@ func approvalProjectID(request ApprovalRequest) string {
 	return strings.TrimSpace(firstStringField(fields, "scope_id", "project_id"))
 }
 
-func (s *Server) approvalRequired(user AdminUser, trigger string, resourceType string, resourceID string, payload any) (ApprovalRequest, bool) {
-	flow, ok := s.matchApprovalFlow(trigger, payload)
-	if !ok {
-		return ApprovalRequest{}, false
+func (s *Server) approvalRequired(user AdminUser, trigger, resourceType, resourceID string, payload any) (ApprovalRequest, bool, error) {
+	flow, ok, err := s.matchApprovalFlow(trigger, payload)
+	if err != nil || !ok {
+		return ApprovalRequest{}, false, err
 	}
-	return s.createApprovalRequest(user, flow.ID, trigger, resourceType, resourceID, payload), true
+	request, err := s.createApprovalRequest(user, flow.ID, trigger, resourceType, resourceID, payload)
+	return request, true, err
 }
 
-func (s *Server) approvalRequiredChecked(user AdminUser, trigger string, resourceType string, resourceID string, payload any) (ApprovalRequest, bool, error) {
-	flow, ok := s.matchApprovalFlow(trigger, payload)
-	if !ok {
-		return ApprovalRequest{}, false, nil
-	}
-	request := ApprovalRequest{
-		FlowID: flow.ID, Trigger: trigger, ResourceType: resourceType, ResourceID: resourceID,
-		RequesterID: user.ID, Requester: user.Name, Status: "pending", Payload: snapshotJSON(payload),
-	}
-	created, err := s.store.CreateApprovalRequestChecked(request)
-	return created, true, err
-}
-
-func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger string, resourceType string, resourceID string, payload any) ApprovalRequest {
+func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger string, resourceType string, resourceID string, payload any) (ApprovalRequest, error) {
 	request := ApprovalRequest{
 		FlowID:       flowID,
 		Trigger:      trigger,
@@ -238,11 +226,14 @@ func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger st
 		Status:       "pending",
 		Payload:      snapshotJSON(payload),
 	}
-	return s.store.CreateApprovalRequest(request)
+	return s.store.CreateApprovalRequestChecked(request)
 }
 
-func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, bool) {
-	flows := s.store.ListResources("approval-flows")
+func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, bool, error) {
+	flows, err := s.store.ListResourcesChecked("approval-flows")
+	if err != nil {
+		return AdminResource{}, false, err
+	}
 	payloadCost := approvalPayloadCost(payload)
 	for _, flow := range flows {
 		if flow.Status != StatusActive {
@@ -255,12 +246,12 @@ func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, 
 		if threshold > 0 && payloadCost > 0 && payloadCost < threshold {
 			continue
 		}
-		return flow, true
+		return flow, true, nil
 	}
-	return AdminResource{}, false
+	return AdminResource{}, false, nil
 }
 
-func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) (ApprovalRequest, bool) {
+func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) (ApprovalRequest, bool, error) {
 	trigger := ""
 	quotaLimitsSet := patch.LimitsSet || patch.Limits != (QuotaLimits{})
 	minuteLimitsSet := patch.RateLimitSet || patch.TokenLimitSet
@@ -271,7 +262,7 @@ func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) 
 		trigger = "model_access"
 	}
 	if trigger == "" {
-		return ApprovalRequest{}, false
+		return ApprovalRequest{}, false, nil
 	}
 	payload := map[string]any{
 		"api_key_id":        key.ID,
@@ -294,7 +285,7 @@ func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) 
 	return s.approvalRequired(user, trigger, "api_key", key.ID, payload)
 }
 
-func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID string, resource AdminResource) (ApprovalRequest, bool) {
+func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID string, resource AdminResource) (ApprovalRequest, bool, error) {
 	trigger := ""
 	switch kind {
 	case "budgets":
@@ -302,7 +293,7 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 	case "quota-policies":
 		trigger = "quota_increase"
 	default:
-		return ApprovalRequest{}, false
+		return ApprovalRequest{}, false, nil
 	}
 	syncKeys := resource.SyncExistingKeys
 	requestedRevision := resource.UpdatedAt
@@ -979,8 +970,10 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 		var saved AdminResource
 		var err error
 		if request.ResourceID == "" {
-			if request.ResourceType == "quota-policies" && !quotaApprovalTargetStillAbsent(s, payload) {
-				return nil, NewHTTPError(http.StatusConflict, "quota_policy_changed", "A quota policy was created after this request was submitted. Submit a new request.")
+			if request.ResourceType == "quota-policies" {
+				if err := s.checkInitialQuotaTarget(payload); err != nil {
+					return nil, err
+				}
 			}
 			saved, err = s.store.CreateResourceChecked(request.ResourceType, resource)
 			if err != nil {
@@ -1008,24 +1001,6 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 	default:
 		return map[string]any{"applied": false, "reason": "no runtime apply handler"}, nil
 	}
-}
-
-func quotaApprovalTargetStillAbsent(s *Server, payload map[string]any) bool {
-	projectID := strings.TrimSpace(stringFromPayload(payload, "project_id"))
-	if projectID == "" || boolFromPayload(payload, "policy_exists") {
-		return true
-	}
-	project, ok := s.store.GetProject(projectID)
-	if !ok {
-		return false
-	}
-	_, exists := s.projectQuotaPolicy(project)
-	return !exists
-}
-
-func boolFromPayload(payload map[string]any, key string) bool {
-	value, ok := payload[key].(bool)
-	return ok && value
 }
 
 type resourceExportColumn struct {

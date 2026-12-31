@@ -24,7 +24,10 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		writeError(w, r, NewHTTPError(403, "project_forbidden", "Project is not available for this user"))
 		return
 	}
-	var req AdminResource
+	var req struct {
+		AdminResource
+		ResourceID *string `json:"resource_id"`
+	}
 	if err := s.decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
@@ -46,7 +49,7 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 	fields["scope_id"] = project.ID
 	req.Fields = fields
 	if req.SyncExistingKeys {
-		if err := s.validateQuotaKeySync(user, "quota-policies", req); err != nil {
+		if err := s.validateQuotaKeySync(user, "quota-policies", req.AdminResource); err != nil {
 			writeError(w, r, err)
 			return
 		}
@@ -56,7 +59,16 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		return
 	}
 	resourceID := ""
-	quota, hasQuota := s.projectQuotaPolicy(project)
+	quota, hasQuota, err := s.projectQuotaPolicy(project)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	// An explicit empty ID means the editor opened a project without a policy.
+	if (req.ResourceID != nil && *req.ResourceID != quota.ID) || (!req.UpdatedAt.IsZero() && !req.UpdatedAt.Equal(quota.UpdatedAt)) {
+		writeError(w, r, quotaPolicyChanged())
+		return
+	}
 	if hasQuota {
 		if isDefaultUserQuotaPolicy(quota.Fields) {
 			writeError(w, r, defaultUserQuotaProjectConflict())
@@ -76,20 +88,21 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		"policy_exists":    hasQuota,
 	}
 	if hasQuota {
-		if req.UpdatedAt.IsZero() {
-			payload["policy_updated_at"] = quota.UpdatedAt.UTC()
-		} else {
-			payload["policy_updated_at"] = req.UpdatedAt.UTC()
-		}
+		payload["policy_updated_at"] = quota.UpdatedAt.UTC()
 	}
 	if req.SyncExistingKeys {
 		payload["sync_existing_keys"] = true
 	}
-	flowID := ""
-	if flow, ok := s.matchApprovalFlow("quota_increase", payload); ok {
-		flowID = flow.ID
+	flow, _, err := s.matchApprovalFlow("quota_increase", payload)
+	if err != nil {
+		writeError(w, r, err)
+		return
 	}
-	approval := s.createApprovalRequest(user, flowID, "quota_increase", "quota-policies", resourceID, payload)
+	approval, err := s.createApprovalRequest(user, flow.ID, "quota_increase", "quota-policies", resourceID, payload)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	s.recordAdminAudit(r, user, "request_approval", "quota-policies", approval.ID, "", approval)
 	writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval": approval})
 }
@@ -541,7 +554,10 @@ func (s *Server) serveAdminInvoiceAction(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	payload := invoiceDecisionPayload(invoice, action, req.InvoiceNote, req.RejectReason)
-	if approval, required := s.approvalRequired(user, "invoice_"+action, "invoices", invoiceID, payload); required {
+	if approval, required, approvalErr := s.approvalRequired(user, "invoice_"+action, "invoices", invoiceID, payload); approvalErr != nil {
+		writeError(w, r, approvalErr)
+		return
+	} else if required {
 		s.recordAdminAudit(r, user, "request_approval", "invoices", approval.ID, "", approval)
 		writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval": approval})
 		return

@@ -93,21 +93,23 @@ func (s *GormStore) UpdateResource(kind string, id string, patch AdminResource) 
 	if err := s.db.First(&resource, "kind = ? AND id = ?", kind, id).Error; err != nil {
 		return AdminResource{}, notFound(err, "resource_not_found", "Resource not found")
 	}
-	if patch.Name != "" {
-		resource.Name = patch.Name
-	}
-	resource.Description = patch.Description
-	if patch.Status != "" {
-		resource.Status = patch.Status
-	}
-	if patch.Fields != nil {
-		resource.Fields = patch.Fields
-	}
+	resource = mergedAdminResource(resource, patch)
 	resource.RoutingPolicyBindingKey = nil
 	if kind == routingPolicyResourceKind {
 		resource.RoutingPolicyBindingKey = routingPolicyBindingKey(resource.Fields)
 	}
 	resource.UpdatedAt = time.Now().UTC()
+	if kind == "quota-policies" && !patch.UpdatedAt.IsZero() {
+		// A conditional update also guards opt-out edits against concurrent saves.
+		result := s.db.Model(&resource).Where("updated_at = ?", patch.UpdatedAt.UTC()).Select("Name", "Description", "Status", "Fields", "UpdatedAt").Updates(&resource)
+		if result.Error != nil {
+			return AdminResource{}, result.Error
+		}
+		if result.RowsAffected != 1 {
+			return AdminResource{}, quotaPolicyChanged()
+		}
+		return resource, nil
+	}
 	err := s.db.Save(&resource).Error
 	if kind == routingPolicyResourceKind {
 		err = writeConflict(err, "routing_policy_binding_conflict", "A routing policy is already bound to this scope")

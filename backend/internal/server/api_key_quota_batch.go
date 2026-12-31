@@ -47,7 +47,7 @@ func (s *Server) handleKeyQuotaBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	batchID := NewID("quota_batch")
-	if approval, required, approvalErr := s.approvalRequiredChecked(user, "quota_increase", quotaBatchResource, batchID, batch); approvalErr != nil {
+	if approval, required, approvalErr := s.approvalRequired(user, "quota_increase", quotaBatchResource, batchID, batch); approvalErr != nil {
 		writeError(w, r, approvalErr)
 		return
 	} else if required {
