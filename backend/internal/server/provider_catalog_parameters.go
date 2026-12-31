@@ -56,8 +56,11 @@ func scopedRequestMetadata(metadata map[string]string, targetCatalog string) map
 	source := strings.TrimSpace(metadata["provider_catalog_id"])
 	// Old built-in snapshots predate catalog IDs. Recognize their explicit
 	// source marker, never the model name alone.
-	if source == "" && metadata["source"] == "builtin" && metadata["upstream_source"] == deepSeekBuiltinSource {
-		source = "deepseek"
+	if source == "" && metadata["source"] == "builtin" {
+		switch metadata["upstream_source"] {
+		case "deepseek-api", deepSeekBuiltinSource:
+			source = "deepseek"
+		}
 	}
 	if source == "" || source == strings.TrimSpace(targetCatalog) || !unscopedCatalogInventory(ProviderModel{Metadata: metadata}) {
 		return metadata
