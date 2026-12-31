@@ -379,8 +379,14 @@ func TestDeepSeekExplicitResourceCatalogMatchesRouting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := inventoryCatalogIDs(map[string]Provider{p.ID: p}, store.ListProviderResources())[p.ID]; !slices.Equal(got, []string{tc.catalog}) {
-				t.Errorf("inventory catalog %q", got)
+			model := ProviderModel{UpstreamModel: "deepseek-chat", Modality: "chat"}
+			index, err := s.catalogAdvisories()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, allowed := s.inventoryOffer(index, p, model, store.ListProviderResources(), time.Now())
+			if allowed == (tc.catalog == "deepseek") {
+				t.Fatalf("wrong inventory support for %s", tc.catalog)
 			}
 			for _, route := range []ModelRoute{{ProviderResourceID: r.ID}, {ResourceGroup: "pool"}, {}} {
 				route.ProviderID, route.ProviderModel = p.ID, "deepseek-chat"
