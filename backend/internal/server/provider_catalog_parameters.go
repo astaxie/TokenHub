@@ -49,11 +49,12 @@ func catalogBudgetParameters(parameters []string, endpoints string) []string {
 	return parameters
 }
 
-// A standard template preserves its source for display and retirement checks.
-// A different host can have its own request and continuation contracts.
+// Imported inventory can outlive a provider catalog switch. Keep provenance
+// for display and retirement checks without imposing the old host's request
+// and continuation contracts on the new host.
 func scopedRequestMetadata(metadata map[string]string, targetCatalog string) map[string]string {
 	source := strings.TrimSpace(metadata["provider_catalog_id"])
-	if source == "" || source == strings.TrimSpace(targetCatalog) || metadata["source"] != "tokenhub-standard-catalog" {
+	if source == "" || source == strings.TrimSpace(targetCatalog) || !unscopedCatalogInventory(ProviderModel{Metadata: metadata}) {
 		return metadata
 	}
 	scoped := cloneStringMap(metadata)

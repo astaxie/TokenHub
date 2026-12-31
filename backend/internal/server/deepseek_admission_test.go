@@ -207,3 +207,21 @@ func TestDeepSeekRetirementWithoutCatalogService(t *testing.T) {
 		}
 	}
 }
+
+func TestDeepSeekRequestScopePreservesDeclaredContracts(t *testing.T) {
+	for _, tc := range []struct{ source, target string }{
+		{providerCatalogLocalSource, "deepseek"},
+		{"builtin", "deepseek"},
+		{"tokenhub-standard-catalog", "deepseek"},
+		{"manual", "independent"},
+	} {
+		metadata := map[string]string{
+			"source": tc.source, "provider_catalog_id": "deepseek",
+			"request_parameter_profile": jevDeepSeekProfile, "responses_stateful": "false",
+		}
+		got := scopedRequestMetadata(metadata, tc.target)
+		if got["request_parameter_profile"] != jevDeepSeekProfile || got["responses_stateful"] != "false" {
+			t.Errorf("%s -> %s lost declared contract: %v", tc.source, tc.target, got)
+		}
+	}
+}
