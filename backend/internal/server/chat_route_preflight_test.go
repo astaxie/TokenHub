@@ -469,3 +469,58 @@ func TestCodexChatTransformedRejectionReleasesCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestMessagesTextOnlyRejectionDoesNotChargeResource(t *testing.T) {
+	for _, kind := range []string{ProviderDify, ProviderMock} {
+		for _, stream := range []bool{false, true} {
+			name := kind
+			if stream {
+				name += "-stream"
+			}
+			t.Run(name, func(t *testing.T) {
+				var calls atomic.Int32
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls.Add(1)
+					if stream {
+						w.Header().Set("content-type", "text/event-stream")
+						_, _ = io.WriteString(w, `data: {"event":"message","answer":"served"}
+
+data: {"event":"message_end","metadata":{"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}}
+
+`)
+						return
+					}
+					w.Header().Set("content-type", "application/json")
+					_, _ = io.WriteString(w, `{"answer":"served"}`)
+				}))
+				defer upstream.Close()
+				store, secret, id := newResourceRoutedStore(t, kind)
+				if err := store.db.Model(&ProviderResource{}).Where("id = ?", id).Updates(map[string]any{"rate_limit_rpm": 1, "base_url": upstream.URL}).Error; err != nil {
+					t.Fatal(err)
+				}
+				s := New(store)
+				t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+				payload := map[string]any{
+					"model": "gpt-4.1-mini", "stream": stream, "max_tokens": 128,
+					"messages":    []any{map[string]any{"role": "user", "content": "hello"}},
+					"tools":       []any{map[string]any{"name": "lookup", "input_schema": map[string]any{"type": "object"}}},
+					"tool_choice": map[string]any{"type": "any"},
+				}
+				bad := doJSON(t, s.Handler(), http.MethodPost, "/v1/messages", payload, secret)
+				if bad.Code != 400 || !strings.Contains(bad.Body, "unsupported_tool_choice") || calls.Load() != 0 || providerResourceRequestTotal(t, store, id) != 0 {
+					t.Errorf("rejection status=%d calls=%d requests=%d %.165s", bad.Code, calls.Load(), providerResourceRequestTotal(t, store, id), bad.Body)
+				}
+				delete(payload, "tools")
+				delete(payload, "tool_choice")
+				ok := doJSON(t, s.Handler(), http.MethodPost, "/v1/messages", payload, secret)
+				if ok.Code != 200 || providerResourceRequestTotal(t, store, id) != 1 || (kind == ProviderDify && calls.Load() != 1) {
+					t.Fatalf("valid status=%d calls=%d %.175s", ok.Code, calls.Load(), ok.Body)
+				}
+				var count int64
+				if err := store.db.Model(&RouteAttemptLog{}).Where("invoked = ?", true).Count(&count).Error; err != nil || count != 1 {
+					t.Fatalf("invoked attempts=%d: %v", count, err)
+				}
+			})
+		}
+	}
+}
