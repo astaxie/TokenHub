@@ -414,3 +414,22 @@ func TestDeepSeekMixedOriginsUsePerResourceAdmission(t *testing.T) {
 		}
 	}
 }
+
+func TestJevAdmissionReusesEquivalentResourceContracts(t *testing.T) {
+	s, routed, _, policy := jevFixture(t)
+	s.config.SemanticRoutingEnabled = false
+	first := routed.Routes[0]
+	for i := 0; i < 249; i++ {
+		additional := first
+		additional.Resource = &ProviderResource{ID: NewID("resource")}
+		routed.Routes = append(routed.Routes, additional)
+	}
+	calls := 0
+	err := s.applyJevRouting(context.Background(), &routed, "test", true, func(ProviderModel, bool) jevAdmission {
+		calls++
+		return jevAdmission{}
+	})
+	if err != nil || calls != len(policy.SemanticRouting.Candidates) || len(routed.Routes) != len(policy.SemanticRouting.Candidates)+249 {
+		t.Fatalf("equivalent resources: checks=%d routes=%d err=%v", calls, len(routed.Routes), err)
+	}
+}
