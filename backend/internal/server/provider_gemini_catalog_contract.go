@@ -53,32 +53,3 @@ func (c geminiCatalogContract) validate(modelID string, req ChatCompletionReques
 	}
 	return nil
 }
-
-// Fast admission avoids acquiring provider capacity for a request the native
-// adapter will reject. A matching plugin can change or handle that request.
-func (s *Server) geminiChatRouteCompatibility(call CallContext, route RouteSelection, req ChatCompletionRequest) error {
-	modelID := geminiModelID(route.ProviderModel)
-	contract := geminiContractFor(modelID)
-	if contract.nonStreamLimit == 0 {
-		return nil
-	}
-	adapter, err := s.adapterForRoute(route)
-	if err != nil {
-		return nil
-	}
-	stream := req.Stream
-	switch adapter.(type) {
-	case GeminiAdapter, *GeminiAdapter:
-	case *GoogleSubscriptionAdapter:
-		// The subscription transport always uses streamGenerateContent.
-		stream = true
-	default:
-		return nil
-	}
-	const protocol = providerRouteProtocolChatCompletions
-	if len(s.gatewayRequestTransformHooksForRoute(route, protocol)) > 0 ||
-		len(s.gatewayProviderCallHooksForRoute(call, route, protocol, req.Stream)) > 0 {
-		return nil
-	}
-	return contract.validate(modelID, req, contract.outputLimit(stream))
-}

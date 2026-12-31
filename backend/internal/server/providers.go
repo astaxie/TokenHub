@@ -543,6 +543,14 @@ func applyAnthropicProviderAuth(req *http.Request, provider Provider) {
 }
 
 func (a AnthropicAdapter) buildRequest(providerModel string, req ChatCompletionRequest) (map[string]any, error) {
+	reasoningEffort, err := a.chatReasoningEffort(providerModel, req)
+	if err != nil {
+		return nil, err
+	}
+	return buildAnthropicRequest(providerModel, req, reasoningEffort)
+}
+
+func (a AnthropicAdapter) chatReasoningEffort(providerModel string, req ChatCompletionRequest) (*string, error) {
 	reasoningEffort := normalizedReasoningEffort(req.ReasoningEffort)
 	if reasoningEffort != nil && !a.reasoningEfforts[*reasoningEffort] && !anthropicReasoningEffortSupported(providerModel, *reasoningEffort) {
 		if currentAnthropicModelContract(providerModel) != "" {
@@ -550,7 +558,7 @@ func (a AnthropicAdapter) buildRequest(providerModel string, req ChatCompletionR
 		}
 		reasoningEffort = nil
 	}
-	return buildAnthropicRequest(providerModel, req, reasoningEffort)
+	return reasoningEffort, nil
 }
 
 func (a AnthropicAdapter) Chat(ctx context.Context, provider Provider, providerModel string, req ChatCompletionRequest) (any, Usage, error) {

@@ -58,12 +58,14 @@ func catalogModelPublicationError(metadata map[string]string, now time.Time) err
 	return nil
 }
 
-var catalogAdvisoryMetadataKeys = []string{
+var catalogLifecycleKeys = []string{
 	"availability", "lifecycle_status", "shutdown_at", "replacement_model",
-	"lifecycle_source", "verified_at", "call_support", "support_note",
+	"lifecycle_source", "planned_shutdown_date",
 	"shutdown_date", "redirect_date", "redirect_at", "new_user_restriction_date",
 	"lifecycle_note", "regional_lifecycle_status", "regional_legacy_date", "regional_eol_date", "lifecycle_regions",
 }
+
+var catalogAdvisoryMetadataKeys = append([]string{"verified_at", "call_support", "call_support_scope", "support_note"}, catalogLifecycleKeys...)
 
 type catalogAdvisoryIndex map[string]map[string]map[string]string
 
@@ -99,7 +101,7 @@ func (index catalogAdvisoryIndex) apply(provider Provider, model ProviderModel) 
 	legacy := sourceCatalogID == "" && unscopedCatalogInventory(model)
 	if !matched && (foreign || legacy) {
 		model.Metadata = cloneStringMap(model.Metadata)
-		for _, key := range []string{"availability", "lifecycle_status", "shutdown_at", "shutdown_date", "redirect_date", "redirect_at", "replacement_model", "lifecycle_source", "lifecycle_note", "new_user_restriction_date", "regional_lifecycle_status", "regional_legacy_date", "regional_eol_date", "lifecycle_regions"} {
+		for _, key := range catalogLifecycleKeys {
 			delete(model.Metadata, key)
 		}
 	}

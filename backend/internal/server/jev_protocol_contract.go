@@ -194,7 +194,7 @@ func jevCheckAdmission(model ProviderModel, endpoint string, raw map[string]json
 		if jevSharedProtocolControl(key) && nativeControls {
 			continue
 		}
-		if allowed := model.Metadata["tool_choice_allowed"]; endpoint == "chat/completions" && key == "tool_choice" && allowed != "" {
+		if allowed := model.Metadata["tool_choice_allowed"]; key == "tool_choice" && allowed != "" {
 			var choice string
 			if json.Unmarshal(raw[key], &choice) != nil || !jevCSVContains(allowed, choice) {
 				reject("unsupported_tool_choice")

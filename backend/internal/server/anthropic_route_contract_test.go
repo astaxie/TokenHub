@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	pluginmeta "tokenhub/backend/internal/plugin"
 )
 
 func TestAnthropicLocalContractSkipsRoute(t *testing.T) {
@@ -18,6 +20,10 @@ func TestAnthropicLocalContractSkipsRoute(t *testing.T) {
 		{`"thinking":{"type":"disabled"}`, "unsupported_reasoning_effort"},
 		{`"reasoning":{"effort":"low"}`, "unsupported_reasoning_effort"},
 		{`"reasoning_effort":"none"`, "unsupported_reasoning_effort"},
+		{`"temperature":0.5`, "unsupported_sampling"},
+		{`"temperature":1,"top_p":0.99`, "unsupported_sampling"},
+		{`"top_p":1`, "unsupported_sampling"},
+		{`"top_k":1`, "unsupported_sampling"},
 		{`"tool_choice":"required"`, "unsupported_tool_choice"},
 		{`"tool_choice":{"type":"function","function":{"name":"lookup"}}`, "unsupported_tool_choice"},
 	} {
@@ -82,21 +88,20 @@ data: {"type":"message_stop"}
 			}
 			store.AddModel(Model{Name: "claude-alias", Modality: "chat", Status: StatusActive})
 			provider := store.AddProvider(Provider{ID: "fixture", Name: "Synthetic Claude", Type: ProviderAnthropic, Status: StatusActive, Healthy: true, BaseURL: upstream.URL})
-			addRoute := func(model string, priority int) string {
-				t.Helper()
-				resource, err := store.AddProviderResource(ProviderResource{ID: model, Name: model, ProviderID: provider.ID, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Healthy: true, Status: StatusActive})
-				if err != nil {
-					t.Fatal(err)
-				}
-				store.AddRoute(ModelRoute{ModelName: "claude-alias", ProviderID: provider.ID, ProviderResourceID: resource.ID, ProviderModel: model, Status: StatusActive, Priority: priority, Weight: 100, Strategy: RouteStrategyPriorityOnly})
-				return resource.ID
+			// Even one local rejection charged to this resource would starve Haiku.
+			resource, err := store.AddProviderResource(ProviderResource{ID: "shared", Name: "shared", ProviderID: provider.ID, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Healthy: true, Status: StatusActive, RateLimitRPM: 1})
+			if err != nil {
+				t.Fatal(err)
 			}
-			primary := addRoute("claude-opus-5-6", 1)
+			addRoute := func(model string, priority int) {
+				store.AddRoute(ModelRoute{ModelName: "claude-alias", ProviderID: provider.ID, ProviderResourceID: resource.ID, ProviderModel: model, Status: StatusActive, Priority: priority, Weight: 100, Strategy: RouteStrategyPriorityOnly})
+			}
+			addRoute("claude-opus-5-6", 1)
 			s := NewWithConfig(store, Config{})
 			t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
 			checkHealth := func() {
 				t.Helper()
-				if after, ok := store.GetProviderResource(primary); !ok || !after.Healthy || after.FailureCount != 0 {
+				if after, ok := store.GetProviderResource(resource.ID); !ok || !after.Healthy || after.FailureCount != 0 {
 					t.Errorf("local validation changed primary health: healthy=%t failures=%d", after.Healthy, after.FailureCount)
 				}
 			}
@@ -106,15 +111,103 @@ data: {"type":"message_stop"}
 				t.Fatalf("expected local rejection without dispatch: %d %s calls=%d", rejected.Code, rejected.Body, calls.Load())
 			}
 			checkHealth()
-			addRoute("claude-haiku-5-5", 2)
 			req.MaxTokens = 512
+			temp := 0.5
+			req.Temperature = &temp
+			sampling := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", req, token)
+			if sampling.Code != http.StatusBadRequest || !strings.Contains(sampling.Body, "unsupported_sampling") || calls.Load() != 0 {
+				t.Errorf("sampling: %d %s calls=%d", sampling.Code, sampling.Body, calls.Load())
+			}
+			req.Temperature = nil
+			addRoute("claude-haiku-5-5", 2)
 			req.ToolChoice = "required"
+			for _, tools := range []any{nil, []any{}} {
+				req.Tools = tools
+				empty := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", req, token)
+				if empty.Code != http.StatusBadRequest || !strings.Contains(empty.Body, "unsupported_tool_choice") || calls.Load() != 0 {
+					t.Errorf("forced choice lost without tools: %d %s calls=%d", empty.Code, empty.Body, calls.Load())
+				}
+			}
 			req.Tools = []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup", "parameters": map[string]any{"type": "object"}}}}
 			ok := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", req, token)
 			checkHealth()
 			if ok.Code != http.StatusOK || !strings.Contains(ok.Body, "fallback") || calls.Load() != 1 || (stream && !strings.Contains(ok.Body, "[DONE]")) {
 				t.Fatalf("expected one compatible fallback: %d %s calls=%d", ok.Code, ok.Body, calls.Load())
 			}
+			var attempts []RouteAttemptLog
+			if err := store.db.Find(&attempts).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(attempts) != 1 || attempts[0].ProviderModel != "claude-haiku-5-5" || !attempts[0].Invoked {
+				t.Fatalf("unexpected attempts: %+v", attempts)
+			}
 		})
+	}
+}
+
+func TestClaudePreflightRespectsRewritesAndOtherAdapters(t *testing.T) {
+	s := New(NewMemoryStore())
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	primary := RouteSelection{Provider: Provider{ID: "primary", Type: ProviderAnthropic}, ProviderModel: "claude-sonnet-5-6"}
+	other := RouteSelection{Provider: Provider{ID: "other", Type: ProviderOpenAICompatible}, ProviderModel: "unrelated"}
+	temp := 0.5
+	req := ChatCompletionRequest{Temperature: &temp, Messages: []ChatMessage{{Role: "user", Content: "hello"}}}
+	routed := RoutedCall{Routes: []RouteSelection{primary, other}}
+	for _, stream := range []bool{false, true} {
+		req.Stream = stream
+		got, err := s.compatibleChatRoutes(routed, req)
+		if err != nil || len(got.Routes) != 1 || got.Routes[0].Provider.ID != "other" {
+			t.Fatalf("sampling fallback: routes=%d err=%v", len(got.Routes), err)
+		}
+	}
+	hook := pluginmeta.GatewayHookDescriptor{PluginID: "test.claude", HookID: "adapt", Stage: pluginmeta.StageRequestTransform, Scope: pluginmeta.GatewayHookScope{ProviderIDs: []string{primary.Provider.ID}}, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}}
+	if err := s.gatewayChain.RegisterHook(hook); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.compatibleChatRoutes(routed, req)
+	if err != nil || len(got.Routes) != 2 {
+		t.Fatalf("plugin cannot repair the request: routes=%d err=%v", len(got.Routes), err)
+	}
+}
+
+func TestClaudeResponsesToolChoicePolicy(t *testing.T) {
+	entries, err := loadLocalProviderCatalog("../../../data/provider-catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.ID != "anthropic" {
+			continue
+		}
+		m := providerModelFromCatalog("example", providerModelsByID(entry.Models)["claude-opus-5-6"])
+		for _, choice := range []string{`"auto"`, `"none"`, `"required"`, `{"type":"function","name":"lookup"}`} {
+			var req ResponsesRequest
+			if err := json.Unmarshal([]byte(`{"input":"test","tools":[{"type":"function","name":"lookup"}],"tool_choice":`+choice+`}`), &req); err != nil {
+				t.Fatal(err)
+			}
+			reject := choice != `"auto"` && choice != `"none"`
+			if got := jevResponsesAdmission(m, req, true); got.rejected() != reject {
+				t.Errorf("choice %s: %+v", choice, got)
+			}
+		}
+		return
+	}
+	t.Fatal("missing Anthropic catalog")
+}
+
+func TestClaudeSamplingDefaultsRemainLocalToAdapter(t *testing.T) {
+	temperature, topP := 1.0, 0.99
+	for _, req := range []ChatCompletionRequest{{Temperature: &temperature}, {TopP: &topP}} {
+		req.Messages = []ChatMessage{{Role: "user", Content: "test"}}
+		for _, id := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"} {
+			body, err := (AnthropicAdapter{}).buildRequest(id, req)
+			if err != nil || body["temperature"] != nil || body["top_p"] != nil {
+				t.Fatalf("%s: defaults not omitted: %v, %v", id, body, err)
+			}
+		}
+		body, err := (AnthropicAdapter{}).buildRequest("claude-sonnet-4-6", req)
+		if err != nil || (req.Temperature != nil && body["temperature"] != temperature) || (req.TopP != nil && body["top_p"] != topP) {
+			t.Fatalf("legacy controls changed: %v, %v", body, err)
+		}
 	}
 }

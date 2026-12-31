@@ -10,6 +10,8 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 **Claude の直接接続。** `claude-opus-5-6`、`claude-sonnet-5-6`、`claude-fable-5-2` はコンテキスト 1M、出力上限 128K です。思考は常に有効で、`reasoning_effort` で調整します。ツール選択は `auto` または `none` とし、サンプリングパラメーターは省略してください。履歴、システムプロンプト、ツール定義を変更しないでください。Opus 5.6 と Fable 5.2 では、30 日間のデータ保持要件とゼロ保持の適用条件を確認してください。スキーマ検証に失敗した場合は部分出力を破棄してください。
 
+ネイティブの Claude ルートはプロバイダーの枠を確保する前に確認します。プラグインがリクエストを変換または処理できる場合は確認を後に行います。ツールを強制するには空でないツールリストが必要です。事前確認で除外されたルートは共有リソースの毎分リクエスト枠を消費しません。
+
 Claude アダプターが出力上限、思考設定、ツール選択をモデルに適合しないとローカルで判定した場合、ゲートウェイは別の対応ルートを試行できます。この拒否はプロバイダーの失敗回数に含まれません。
 
 **公開前の確認。** Kimi Code の `k3.2-flash`、Ark プランの `kimi-k3.2-flash`、OpenRouter の `moonshotai/kimi-k3.2-flash` は別の項目です。公式の従量課金 API の権限は別途確認してください。新しい制限付きモデル、ホスト型モデル、メディアモデルはエンドポイントと課金条件の検証が必要です。2027 年 1 月 12 日から、Gemini 4 の対象キャッシュ書き込みは各サービスの入力料金の 1.25 倍、読み取りは 0.05 倍です。今回は条件のみを記録します。更新後は取り込み済みの機能、原価と既存ルートを確認してください。設定済み料金は変更されません。 [Claude](https://platform.claude.com/docs/en/release-notes/overview) · [Gemini](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) · [Tencent](https://cloud.tencent.com/document/product/1823/130060) · [Together](https://docs.together.ai/docs/deprecations) · [SiliconFlow](https://docs.siliconflow.cn/docs/release-notes/overview) · [OpenRouter](https://openrouter.ai/api/v1/models)

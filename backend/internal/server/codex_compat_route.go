@@ -141,6 +141,36 @@ func (s *Server) streamChatRoute(
 	return adapter.ChatStream(ctx, route.Provider, route.ProviderModel, req, writer)
 }
 
+// Filter incompatible native routes before reserving capacity or recording
+// an attempt. A matching plugin can change or handle the request itself.
+func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelection, req ChatCompletionRequest) error {
+	adapter, err := s.adapterForRoute(route)
+	if err != nil {
+		return nil
+	}
+	const protocol = providerRouteProtocolChatCompletions
+	if len(s.gatewayRequestTransformHooksForRoute(route, protocol)) > 0 ||
+		len(s.gatewayProviderCallHooksForRoute(call, route, protocol, req.Stream)) > 0 {
+		return nil
+	}
+	stream := req.Stream
+	switch a := adapter.(type) {
+	case AnthropicAdapter:
+		return a.chatRouteCompatibility(route.ProviderModel, req)
+	case *AnthropicAdapter:
+		return a.chatRouteCompatibility(route.ProviderModel, req)
+	case GeminiAdapter, *GeminiAdapter:
+	case *GoogleSubscriptionAdapter:
+		// The subscription transport always uses streamGenerateContent.
+		stream = true
+	default:
+		return nil
+	}
+	modelID := geminiModelID(route.ProviderModel)
+	contract := geminiContractFor(modelID)
+	return contract.validate(modelID, req, contract.outputLimit(stream))
+}
+
 func (s *Server) compatibleChatRoutes(routed RoutedCall, req ChatCompletionRequest) (RoutedCall, error) {
 	compatible := routed
 	compatible.Routes = make([]RouteSelection, 0, len(routed.Routes))
@@ -160,7 +190,7 @@ func (s *Server) compatibleChatRoutes(routed RoutedCall, req ChatCompletionReque
 		} else if !ok && !s.routeSupportsAdapterCapabilityOrProviderCall(routed.Call, route, capability, providerRouteProtocolChatCompletions) {
 			err = NewHTTPError(http.StatusNotImplemented, "provider_capability_not_supported", "Provider does not support the requested Chat Completions mode")
 		} else if !ok {
-			err = s.geminiChatRouteCompatibility(routed.Call, route, req)
+			err = s.nativeChatRouteCompatibility(routed.Call, route, req)
 		}
 		if err != nil {
 			if firstErr == nil {
