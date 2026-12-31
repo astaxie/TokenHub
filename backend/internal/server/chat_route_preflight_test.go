@@ -309,7 +309,7 @@ func TestPlaygroundRejectsForcedToolsOnMessageOnlyCodexBridge(t *testing.T) {
 }
 
 func TestChatHookCapacityOrdering(t *testing.T) {
-	for _, mode := range []string{"decline", "rpm", "concurrency"} {
+	for _, mode := range []string{"decline", "skip", "rpm", "concurrency"} {
 		for _, stream := range []bool{false, true} {
 			name := mode
 			if stream {
@@ -350,8 +350,9 @@ data: {"type":"message_stop"}
 				}
 				store.AddModel(Model{Name: "alias", Modality: "chat", Status: StatusActive})
 				provider := store.AddProvider(Provider{ID: "fixture", Name: "Fixture", Type: ProviderAnthropic, BaseURL: upstream.URL, Status: StatusActive, Healthy: true})
+				shared := mode == "decline" || mode == "skip"
 				for i, id := range []string{"first", "second"} {
-					if i == 0 || mode != "decline" {
+					if i == 0 || !shared {
 						resource := ProviderResource{ID: id, Name: id, ProviderID: provider.ID, ResourceType: ProviderResourceAPIKey, APIKey: "fake", Status: StatusActive, Healthy: true, RateLimitRPM: 1, MaxConcurrency: 1}
 						if mode == "concurrency" {
 							resource.RateLimitRPM = 0
@@ -376,6 +377,8 @@ data: {"type":"message_stop"}
 					if stream {
 						hook.Writes = []pluginmeta.GatewayDataClass{pluginmeta.DataStreamEvents}
 					}
+				} else if mode == "skip" {
+					hook.FailurePolicy = pluginmeta.FailurePolicySkipRoute
 				} else {
 					lease, _, err := store.CheckProviderResourceCapacity(context.Background(), "first")
 					if err != nil {
@@ -391,8 +394,11 @@ data: {"type":"message_stop"}
 					t.Fatal(err)
 				}
 				if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
-					hooks.Add(1)
-					if mode != "decline" {
+					n := hooks.Add(1)
+					if mode == "skip" && n == 1 {
+						return pluginmeta.GatewayHookResult{}, NewHTTPError(502, "skip", "Skip first transform")
+					}
+					if !shared {
 						return pluginmeta.GatewayHookResult{}, NewHTTPError(502, "unexpected_hook", "Unavailable resource reached the hook")
 					}
 					return pluginmeta.GatewayHookResult{Decision: pluginmeta.HookDecisionContinue}, nil
@@ -401,7 +407,7 @@ data: {"type":"message_stop"}
 				}
 				res := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hello"}}, "temperature": 0.5, "stream": stream}, secret)
 				wantHooks := int32(0)
-				if mode == "decline" {
+				if shared {
 					wantHooks = 2
 				}
 				if res.Code != 200 || !strings.Contains(res.Body, "served") || calls.Load() != 1 || hooks.Load() != wantHooks {

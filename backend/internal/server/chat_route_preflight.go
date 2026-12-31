@@ -100,6 +100,11 @@ func executeChatWithPreflight[T any](
 			}
 			if !responses {
 				if err := s.runGatewayChatRequestTransformHooks(ctx, routed.Call, prepared, &upstream); err != nil {
+					// A transform can explicitly skip this candidate before any
+					// provider hook or native adapter has been invoked.
+					if providerErrorDisposition(err) == ProviderErrorRouteSkipped {
+						return zero, Usage{}, &unsentChatRequest{err}
+					}
 					return zero, Usage{}, err
 				}
 			}
