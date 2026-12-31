@@ -128,7 +128,11 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 		key := semanticKey(route)
 		providerTypes[key] = route.Provider.Type
 		// Carry this through both normal selection and the affinity-preserving path.
-		routed.Routes[i].responsesStateless = metadata[key].Metadata["responses_stateful"] == "false"
+		if model, ok := metadata[key]; ok {
+			model = scopedJevModel(model, route.Provider)
+			metadata[key] = model
+			routed.Routes[i].responsesStateless = model.Metadata["responses_stateful"] == "false"
+		}
 	}
 	groups := map[string][]RouteSelection{}
 	candidates := []semanticCandidate{}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -92,15 +93,25 @@ func newDeepSeekJevGateway(t *testing.T, url string, ids ...string) *Server {
 	server.config.SemanticRoutingEnabled = false
 	store := server.store.(*GormStore)
 	models := providerModelsByID(deepSeekCatalogSources(t)["package"].Models)
+	var rows []ProviderCatalogModel
+	for _, id := range ids {
+		rows = append(rows, models[id])
+	}
+	configureJevCandidates(t, store, policy, url, "deepseek", `{"catalog_id":"deepseek","responses_store":"on"}`, rows)
+	return server
+}
+
+func configureJevCandidates(t *testing.T, store *GormStore, policy ModelRoutePolicy, url, providerType, options string, rows []ProviderCatalogModel) {
+	t.Helper()
 	for i, candidate := range policy.SemanticRouting.Candidates {
-		id := ids[i%len(ids)]
-		model := models[id]
+		model := rows[i%len(rows)]
+		id := model.ID
 		if model.ID == "" {
-			t.Fatalf("missing DeepSeek model %s", id)
+			t.Fatal("missing test model")
 		}
 		model.InputPriceUSDPer1M = 1
 		store.AddProviderModel(providerModelFromCatalog(candidate.ProviderID, model))
-		if err := store.db.Model(&Provider{}).Where("id = ?", candidate.ProviderID).Updates(map[string]any{"type": "deepseek", "base_url": url, "options": `{"catalog_id":"deepseek","responses_store":"on"}`}).Error; err != nil {
+		if err := store.db.Model(&Provider{}).Where("id = ?", candidate.ProviderID).Updates(map[string]any{"type": providerType, "base_url": url, "options": options}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := store.db.Model(&ModelRoute{}).Where("id = ?", policy.Routes[i].RouteID).Update("provider_model", id).Error; err != nil {
@@ -111,7 +122,6 @@ func newDeepSeekJevGateway(t *testing.T, url string, ids ...string) *Server {
 	if _, err := store.UpdateModelRoutePolicy("auto-chat", policy); err != nil {
 		t.Fatal(err)
 	}
-	return server
 }
 
 func TestDeepSeekJevPreservesStatelessImageHistory(t *testing.T) {
@@ -150,5 +160,50 @@ func TestDeepSeekJevChoosesCompatibleSearchModel(t *testing.T) {
 		if got := upstreamObject(t, recorded.last())["model"]; got != tc.want {
 			t.Errorf("%s reached %v, want %s", tc.tool, got, tc.want)
 		}
+	}
+}
+
+func TestIndependentHostDoesNotInheritDeepSeekProfile(t *testing.T) {
+	var recorded recordedResponses
+	upstream := httptest.NewServer(recorded.handler("resp_independent"))
+	defer upstream.Close()
+	s, _, _, policy := jevFixture(t)
+	s.config.SemanticRoutingEnabled = false
+	store := s.store.(*GormStore)
+	models, err := defaultModelCatalog("../../../data/model-catalog.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "deepseek-flash"
+	for _, m := range models {
+		if m.Name == id {
+			store.AddModel(m)
+		}
+	}
+	provider, entry, _, err := s.providerFromCreateRequest(context.Background(), ProviderCreateRequest{CatalogID: "ollama-cloud", BaseURL: "https://example.com", SelectedModels: []string{id}})
+	if err != nil || len(entry.Models) != 1 {
+		t.Fatalf("independent import: %v models=%d", err, len(entry.Models))
+	}
+	fresh := entry.Models[0].Metadata
+	if fresh["provider_catalog_id"] != "deepseek" || fresh["request_parameter_profile"] != "" || fresh["responses_stateful"] != "" {
+		t.Errorf("foreign template contract leaked or provenance lost: %v", fresh)
+	}
+	// Simulate inventory saved before template scoping. The effective route
+	// must ignore the foreign contract without changing the stored template.
+	legacy := s.providerCatalogEntryWithSelectedStandardModels(ProviderCatalogEntry{ID: "deepseek"}, []string{id}, "")
+	options, err := json.Marshal(provider.Options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureJevCandidates(t, store, policy, upstream.URL, provider.Type, string(options), legacy.Models)
+	body := map[string]any{"model": "auto-chat", "input": "test"}
+	first := doJSON(t, s.Handler(), http.MethodPost, "/v1/responses", body, "thk_semantic_test")
+	if first.Code != 200 {
+		t.Fatal(first.Body)
+	}
+	body["previous_response_id"] = upstreamObject(t, []byte(first.Body))["id"]
+	next := doJSON(t, s.Handler(), http.MethodPost, "/v1/responses", body, "thk_semantic_test")
+	if next.Code != 200 || recorded.calls() != 2 || previousResponseID(t, recorded.last()) != "resp_independent" {
+		t.Fatalf("independent continuation: %d %s calls=%d", next.Code, next.Body, recorded.calls())
 	}
 }
