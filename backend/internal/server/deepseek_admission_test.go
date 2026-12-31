@@ -94,6 +94,8 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		{`"logprobs":true,"top_logprobs":20`, false},
 		{`"top_p":0.7`, false},
 		{tools + `"tool_choice":"required","reasoning_effort":"none"`, false},
+		{tools + `"tool_choice":"required","reasoning_effort":" none "`, false},
+		{tools + `"tool_choice":"required","reasoning_effort":"n\u006fne"`, false},
 		{tools + `"tool_choice":{"type":"function","function":{"name":"find"}},"thinking":{"type":"disabled"}`, false},
 		{`"tools":[{"type":"deepseek_web_search"}],"tool_choice":"required"`, false},
 		{tools + `"tool_choice":"required"`, true},

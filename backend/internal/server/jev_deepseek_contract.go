@@ -82,7 +82,9 @@ func jevDeepSeekChatControls(raw map[string]json.RawMessage) jevCompatibility {
 		}
 	}
 	// An explicit thinking switch takes precedence over reasoning_effort.
-	thinking := string(raw["reasoning_effort"]) != `"none"`
+	// Match the effort normalization used when forwarding Chat requests.
+	var effort string
+	thinking := json.Unmarshal(raw["reasoning_effort"], &effort) != nil || strings.TrimSpace(effort) != "none"
 	if v := raw["thinking"]; len(v) > 0 && string(v) != "null" {
 		var mode struct {
 			Type string `json:"type"`
