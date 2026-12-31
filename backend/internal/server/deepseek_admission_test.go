@@ -395,3 +395,41 @@ func TestDeepSeekExplicitResourceCatalogMatchesRouting(t *testing.T) {
 		})
 	}
 }
+
+func TestExplicitDeepSeekPublicationProtectsProviderFallback(t *testing.T) {
+	for _, kind := range []string{"deepseek", ProviderOpenAICompatible} {
+		t.Run(kind, func(t *testing.T) {
+			store := NewMemoryStore()
+			s := New(store)
+			t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+			p := store.AddProvider(Provider{ID: "manual", Name: "Manual", Type: kind, Options: map[string]string{"catalog_id": "deepseek"}, BaseURL: "https://api.deepseek.com", Status: StatusActive, Healthy: true})
+			r, err := store.AddProviderResource(ProviderResource{
+				ID: "independent", ProviderID: p.ID, Name: "Independent", Group: "pool", BaseURL: "https://example.org/v1",
+				Options: map[string]string{"catalog_id": "independent"}, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Status: StatusActive, Healthy: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			route := ModelRoute{ProviderID: p.ID, ProviderModel: "deepseek-chat", ResourceGroup: "pool"}
+			if err := s.validateCatalogModelPublication(p, route); err == nil || AsHTTPError(err).Code != "provider_model_retired" {
+				t.Fatalf("official provider fallback not protected: %v", err)
+			}
+			route.ProviderResourceID = r.ID
+			if err := s.validateCatalogModelPublication(p, route); err != nil {
+				t.Fatalf("independent pin: %v", err)
+			}
+			p.Options["catalog_id"] = "independent"
+			_, err = store.AddProviderResource(ProviderResource{
+				ID: "official", ProviderID: p.ID, Name: "Direct", Group: "direct", BaseURL: "https://api.deepseek.com",
+				Options: map[string]string{"catalog_id": "deepseek"}, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Status: StatusActive, Healthy: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			route.ResourceGroup, route.ProviderResourceID = "direct", ""
+			if err := s.validateCatalogModelPublication(p, route); err == nil || AsHTTPError(err).Code != "provider_model_retired" {
+				t.Fatalf("official resource override not protected: %v", err)
+			}
+		})
+	}
+}
