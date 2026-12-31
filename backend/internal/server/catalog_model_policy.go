@@ -126,8 +126,7 @@ func (s *Server) routePublicationCatalogIDs(provider Provider, route ModelRoute)
 			seen[id] = true
 		}
 	}
-	required, eligible := providerRouteRequiresResource(provider), false
-	now := time.Now()
+	required := providerRouteRequiresResource(provider)
 	for _, r := range s.store.ListProviderResources() {
 		if r.ProviderID != provider.ID {
 			continue
@@ -139,11 +138,10 @@ func (s *Server) routePublicationCatalogIDs(provider Provider, route ModelRoute)
 		// Active resources can recover from cooldown. Check every catalog
 		// the group can reach, regardless of the current order or health.
 		include(effectiveProviderResourceConfig(provider, &r))
-		eligible = eligible || halfOpenEligible(r, now)
 	}
-	// Preserve explicit provider policy when a pool may fall back to its
-	// provider. A pinned independent resource never uses this fallback.
-	if len(ids) == 0 || !required && (!eligible || strings.TrimSpace(provider.Options["catalog_id"]) != "") {
+	// An eligible resource can enter cooldown after publication. Always
+	// check a possible provider fallback, including an inferred catalog.
+	if len(ids) == 0 || !required {
 		include(provider)
 	}
 	return ids
