@@ -68,7 +68,7 @@ func subscriptionMessagesFixture(t *testing.T, kind string, stream bool, calls *
 	worker.Pool.start = func(_ *http.Client, auth string, _ func(context.Context, string, string) error) (*subscriptionWorkerProcess, error) {
 		return fakeSubscriptionProcess(auth, func(cmd map[string]any) []subscriptionWorkerEvent {
 			if cmd["operation"] == "models" {
-				return []subscriptionWorkerEvent{{Event: "result", Result: json.RawMessage(`{"models":[{"id":"claude-opus-5-6","protocol":"anthropic"},{"id":"claude-sonnet-4-6","protocol":"anthropic"}]}`)}}
+				return []subscriptionWorkerEvent{{Event: "result", Result: json.RawMessage(`{"models":[{"id":"claude-opus-5-6","protocol":"anthropic"},{"id":"claude-opus-4-5","protocol":"anthropic"},{"id":"claude-sonnet-4-6","protocol":"anthropic"}]}`)}}
 			}
 			check(cmd["model"])
 			return []subscriptionWorkerEvent{
@@ -81,7 +81,7 @@ func subscriptionMessagesFixture(t *testing.T, kind string, stream bool, calls *
 }
 
 func TestSubscriptionMessagesLocalRejectionKeepsSharedCapacity(t *testing.T) {
-	for _, kind := range []string{"copilot", "worker"} {
+	for _, kind := range []string{"copilot", "worker", "worker-effort"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%t", kind, stream), func(t *testing.T) {
 				var calls atomic.Int32
@@ -99,14 +99,19 @@ func TestSubscriptionMessagesLocalRejectionKeepsSharedCapacity(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for i, m := range []string{"claude-opus-5-6", "claude-sonnet-4-6"} {
+				first := "claude-opus-5-6"
+				control, value := "temperature", any(0.5)
+				if kind == "worker-effort" {
+					first, control, value = "claude-opus-4-5", "reasoning_effort", "max"
+				}
+				for i, m := range []string{first, "claude-sonnet-4-6"} {
 					store.AddRoute(ModelRoute{ModelName: "alias", ProviderID: provider.ID, ProviderResourceID: resource.ID, ProviderModel: m, Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
 				}
 				s := New(store)
 				t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
 				s.adapterRegistry.Register(provider.Type, adapter, AdapterCapabilityChat, AdapterCapabilityChatStream)
 				result := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{
-					"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hello"}}, "stream": stream, "temperature": 0.5,
+					"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hello"}}, "stream": stream, control: value,
 				}, token)
 				if result.Code != 200 || !strings.Contains(result.Body, "served") || calls.Load() != 1 || providerResourceRequestTotal(t, store, resource.ID) != 1 {
 					t.Fatalf("result=%d inference calls=%d %.215s", result.Code, calls.Load(), result.Body)
@@ -147,5 +152,19 @@ func TestSubscriptionLocalRejectionKeepsReportedHookUsage(t *testing.T) {
 	_, _, _, attempts, err := s.executeRoutedChat(httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil), routed, req)
 	if err == nil || calls.Load() != 0 || len(attempts) != 1 || attempts[0].Usage.TotalTokens != 7 || providerResourceRequestTotal(t, store, id) != 1 {
 		t.Fatalf("hook usage lost: calls=%d attempts=%d requests=%d err=%v", calls.Load(), len(attempts), providerResourceRequestTotal(t, store, id), err)
+	}
+}
+
+func TestSubscriptionResponsesConversionAllowsNativeChatFallback(t *testing.T) {
+	tool := map[string]any{"type": "custom", "custom": map[string]any{"name": "lookup"}}
+	for _, choice := range []any{nil, "required", tool} {
+		req := ChatCompletionRequest{Model: "alias", Messages: []ChatMessage{{Role: "user", Content: "hello"}}, Tools: []any{tool}, ToolChoice: choice}
+		if _, err := chatToSubscriptionResponsesRequest(req); providerErrorDisposition(err) != ProviderErrorRouteSkipped {
+			t.Fatalf("valid custom tool did not allow fallback: %v", err)
+		}
+	}
+	bad := ChatCompletionRequest{Tools: []any{map[string]any{"type": "custom"}}, ToolChoice: "required"}
+	if _, err := chatToSubscriptionResponsesRequest(bad); err == nil || providerErrorDisposition(err) == ProviderErrorRouteSkipped {
+		t.Fatalf("malformed declaration treated as route-specific: %v", err)
 	}
 }

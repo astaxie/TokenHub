@@ -30,6 +30,13 @@ func anthropicToBridgedResponsesRequest(providerType string, request anthropicMe
 func chatToSubscriptionResponsesRequest(request ChatCompletionRequest) (ResponsesRequest, error) {
 	upstream, err := chatToCodexResponsesRequest(request)
 	if err != nil {
+		// A valid Chat tool can be unrepresentable on this account's
+		// Responses bridge. A different model may offer native Chat.
+		if failure := AsHTTPError(err); failure.Code == "unsupported_tool" || failure.Code == "unsupported_tool_choice" {
+			if _, parseErr := parseChatToolsWithCustom(request.Tools, true); parseErr == nil && validateDelegatedChatTools(request) == nil {
+				return ResponsesRequest{}, modelRouteIncompatible(failure.Code, failure.Message)
+			}
+		}
 		return ResponsesRequest{}, err
 	}
 	// Codex supplies its own medium default, but other Responses providers may
