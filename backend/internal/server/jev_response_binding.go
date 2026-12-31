@@ -215,7 +215,7 @@ func (s *Server) validateJevBoundModel(ctx context.Context, requestID string, ro
 	}
 	for _, model := range models {
 		if model.ProviderID == route.Provider.ID && model.UpstreamModel == route.ProviderModel {
-			result := jevResponsesAdmission(model, req, s.forwardsProtocolControls(route.Provider.Type)).first()
+			result := jevResponsesAdmission(scopedJevModel(model, route.Provider), req, s.forwardsProtocolControls(route.Provider.Type)).first()
 			if result.Reason == "" {
 				return nil
 			}

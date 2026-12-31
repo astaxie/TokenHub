@@ -48,3 +48,28 @@ func catalogBudgetParameters(parameters []string, endpoints string) []string {
 	}
 	return parameters
 }
+
+// A standard template preserves its source for display and retirement checks.
+// A different host can have its own request and continuation contracts.
+func scopedRequestMetadata(metadata map[string]string, targetCatalog string) map[string]string {
+	source := strings.TrimSpace(metadata["provider_catalog_id"])
+	if source == "" || source == strings.TrimSpace(targetCatalog) || metadata["source"] != "tokenhub-standard-catalog" {
+		return metadata
+	}
+	if metadata["request_parameter_profile"] != jevDeepSeekProfile && metadata["tool_choice_allowed"] == "" {
+		return metadata
+	}
+	scoped := cloneStringMap(metadata)
+	if scoped["request_parameter_profile"] == jevDeepSeekProfile {
+		delete(scoped, "request_parameter_profile")
+		delete(scoped, "responses_stateful")
+	}
+	delete(scoped, "tool_choice_allowed")
+	return scoped
+}
+
+func scopedJevModel(model ProviderModel, provider Provider) ProviderModel {
+	target := firstNonEmpty(provider.Options["catalog_id"], provider.Type)
+	model.Metadata = scopedRequestMetadata(model.Metadata, target)
+	return model
+}
