@@ -77,6 +77,11 @@ func scopedRequestMetadata(metadata map[string]string, targetCatalog string) map
 
 func scopedJevModel(model ProviderModel, provider Provider) ProviderModel {
 	target := firstNonEmpty(provider.Options["catalog_id"], provider.Type)
+	if provider.Type == "deepseek" && strings.TrimSpace(provider.BaseURL) != "" {
+		// Routing has already applied the resource's URL override. Sharing
+		// the adapter alone does not imply an official DeepSeek deployment.
+		target = providerOfferCatalogID(provider)
+	}
 	model.Metadata = scopedRequestMetadata(model.Metadata, target)
 	return model
 }

@@ -304,3 +304,49 @@ func TestDeepSeekPublicationUsesPinnedResourceOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestDeepSeekGroupPublicationFollowsResourceHosts(t *testing.T) {
+	const official, independent = "https://api.deepseek.com", "https://example.org/v1"
+	for _, tc := range []struct {
+		name, base, override, group string
+		healthy, retired            bool
+	}{
+		{"independent-group", official, independent, "pool", true, false},
+		{"official-group", independent, official, "pool", true, true},
+		{"implicit-independent", official, independent, "", true, false},
+		{"implicit-official", independent, official, "", true, true},
+		{"inherits-official", official, "", "pool", true, true},
+		{"unavailable-falls-back", official, independent, "pool", false, true},
+		{"other-group", independent, official, "other", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewMemoryStore()
+			s := New(store)
+			t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+			provider := store.AddProvider(Provider{ID: "manual", Name: "Manual", Type: "deepseek", BaseURL: tc.base, Status: StatusActive, Healthy: true})
+			r, err := store.AddProviderResource(ProviderResource{ID: "r", ProviderID: provider.ID, Name: "Resource", Group: "pool", BaseURL: tc.override, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Status: StatusActive, Healthy: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.healthy {
+				if err := store.db.Model(&ProviderResource{}).Where("id = ?", r.ID).Update("healthy", false).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			route := ModelRoute{ModelName: "alias", ProviderID: provider.ID, ProviderModel: "deepseek-chat", ResourceGroup: tc.group, Status: StatusActive}
+			store.AddModel(Model{Name: route.ModelName, Modality: "chat", Status: StatusActive})
+			row := ProviderCatalogModel{ID: route.ProviderModel, Type: "chat", InputPriceUSDPer1M: 1, OutputPriceUSDPer1M: 2}
+			store.AddProviderModel(providerModelFromCatalog(provider.ID, row))
+			res := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/routing-rules", route, "")
+			if tc.retired && (res.Code != 400 || !strings.Contains(res.Body, "provider_model_retired")) || !tc.retired && res.Code != http.StatusCreated {
+				t.Fatalf("publication status=%d %.180s", res.Code, res.Body)
+			}
+			if !tc.retired {
+				routes, err := store.SelectRouteCandidates(route.ModelName)
+				if err != nil || len(routes) != 1 || routes[0].Provider.BaseURL != independent {
+					t.Fatalf("expected one independent host: candidates=%d err=%v", len(routes), err)
+				}
+			}
+		})
+	}
+}

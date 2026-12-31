@@ -93,7 +93,7 @@ func (s *Server) catalogAdvisories() (catalogAdvisoryIndex, error) {
 
 // Manual providers may have no catalog ID. Infer the official offer only
 // from a matching adapter and HTTPS origin, never from the model name.
-func publicationCatalogID(provider Provider) string {
+func providerOfferCatalogID(provider Provider) string {
 	id := strings.TrimSpace(provider.Options["catalog_id"])
 	if id != "" || provider.Type != "deepseek" {
 		return id
@@ -106,8 +106,52 @@ func publicationCatalogID(provider Provider) string {
 	return ""
 }
 
+// Only infer a catalog for an uncatalogued direct provider. Match the
+// resource selection rules used by loadRouteCandidates, including groups
+// and the provider-level fallback when no eligible resource remains.
+func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) string {
+	if provider.Type != "deepseek" || strings.TrimSpace(provider.Options["catalog_id"]) != "" {
+		return providerOfferCatalogID(provider)
+	}
+	if route.ProviderResourceID != "" {
+		if r, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && r.ProviderID == provider.ID && r.BaseURL != "" {
+			provider.BaseURL = r.BaseURL
+		}
+		return providerOfferCatalogID(provider)
+	}
+	group := strings.TrimSpace(route.ResourceGroup)
+	required, eligible := providerRouteRequiresResource(provider), false
+	now := time.Now()
+	for _, r := range s.store.ListProviderResources() {
+		if r.ProviderID != provider.ID {
+			continue
+		}
+		required = required || s.store.IsProviderAccountResourceType(provider.Type, r.ResourceType)
+		if r.Status != StatusActive || (group != "" && r.Group != group) {
+			continue
+		}
+		target := provider
+		if r.BaseURL != "" {
+			target.BaseURL = r.BaseURL
+		}
+		// An active official member can recover from cooldown. Do not let
+		// transient health hide it in an otherwise independent pool.
+		if id := providerOfferCatalogID(target); id != "" {
+			return id
+		}
+		eligible = eligible || halfOpenEligible(r, now)
+	}
+	if !eligible && !required {
+		return providerOfferCatalogID(provider)
+	}
+	return ""
+}
+
 func (index catalogAdvisoryIndex) apply(provider Provider, model ProviderModel) ProviderModel {
-	catalogID := publicationCatalogID(provider)
+	return index.applyCatalog(providerOfferCatalogID(provider), model)
+}
+
+func (index catalogAdvisoryIndex) applyCatalog(catalogID string, model ProviderModel) ProviderModel {
 	// Standard templates retain the source offer's provenance. Its retirement
 	// notice does not govern an independently hosted catalog or deployment ID.
 	sourceCatalogID := strings.TrimSpace(model.Metadata["provider_catalog_id"])
@@ -147,15 +191,10 @@ func (s *Server) validateCatalogModelPublication(provider Provider, route ModelR
 	if err != nil {
 		return err
 	}
-	// A route pinned to a resource can override the provider's default host.
-	if route.ProviderResourceID != "" && provider.Type == "deepseek" && strings.TrimSpace(provider.Options["catalog_id"]) == "" {
-		if resource, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && resource.ProviderID == provider.ID && resource.BaseURL != "" {
-			provider.BaseURL = resource.BaseURL
-		}
-	}
+	catalogID := s.routePublicationCatalogID(provider, route)
 	for _, model := range s.store.ListProviderModels() {
 		if model.ProviderID == provider.ID && model.UpstreamModel == route.ProviderModel {
-			model = index.apply(provider, model)
+			model = index.applyCatalog(catalogID, model)
 			if err := catalogModelPublicationError(model.Metadata, time.Now()); err != nil {
 				return err
 			}
@@ -164,7 +203,7 @@ func (s *Server) validateCatalogModelPublication(provider Provider, route ModelR
 	}
 	// Custom routes can name an upstream before importing its inventory. Apply
 	// the same exact catalog/provider rule, without matching a model globally.
-	metadata := index[publicationCatalogID(provider)][route.ProviderModel]
+	metadata := index[catalogID][route.ProviderModel]
 	if err := catalogModelPublicationError(metadata, time.Now()); err != nil {
 		return err
 	}
