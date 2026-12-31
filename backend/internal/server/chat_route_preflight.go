@@ -108,3 +108,22 @@ func executeChatWithPreflight[T any](
 	}
 	return executeRoutedWithPreflight(ctx, s.store, routed, allowFallback, prepare)
 }
+
+func (s *Server) validateChatAfterHooks(call CallContext, route RouteSelection, req ChatCompletionRequest, stream bool) error {
+	// The public bridge has already checked the original input. Recheck
+	// only when a scoped writer could have changed the conversion.
+	if s.canTransformProviderRequest(call, route, providerRouteProtocolChatCompletions) {
+		bridge, ok := s.chatRouteBridge(route)
+		if stream {
+			bridge, ok = s.streamChatRouteBridge(route)
+		}
+		if ok && bridge.ChatCompatible != nil {
+			return bridge.ChatCompatible(req)
+		}
+	}
+	adapter, err := s.adapterForRoute(route)
+	if err != nil || !hasNativeChatContract(adapter) {
+		return nil
+	}
+	return validateNativeChatRoute(adapter, route, req)
+}

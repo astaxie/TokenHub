@@ -419,3 +419,47 @@ data: {"type":"message_stop"}
 		}
 	}
 }
+
+func TestCodexChatTransformedRejectionReleasesCapacity(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		var calls, rewrites atomic.Int32
+		s, store, key := newCodexCompatibilityRouteTestServer(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			calls.Add(1)
+			return codexCompatibilityRouteResponse(t, r)
+		}))
+		t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+		const id = "rsrc_codex_bridge_route"
+		if err := store.db.Model(&ProviderResource{}).Where("id = ?", id).Update("rate_limit_rpm", 1).Error; err != nil {
+			t.Fatal(err)
+		}
+		hook := pluginmeta.GatewayHookDescriptor{
+			PluginID: "test.codex", HookID: "omit", Stage: pluginmeta.StageRequestTransform,
+			Reads:  []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+			Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+		}
+		if err := s.gatewayChain.RegisterHook(hook); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(_ context.Context, in pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+			if rewrites.Add(1) > 1 {
+				return pluginmeta.GatewayHookResult{Decision: pluginmeta.HookDecisionContinue}, nil
+			}
+			var body map[string]any
+			if err := json.Unmarshal(in.Data[pluginmeta.DataProviderRequest], &body); err != nil {
+				return pluginmeta.GatewayHookResult{}, err
+			}
+			delete(body, "tools")
+			return rawProviderRequestPatch(t, body), nil
+		})); err != nil {
+			t.Fatal(err)
+		}
+		payload := codexCompatibilityChatPayload(stream)
+		payload["tool_choice"] = "required"
+		for i, want := range []int{400, 200} {
+			resp := doCodexCompatibilityRouteJSON(t, s.Handler(), "/v1/chat/completions", payload, key, "codex-capacity")
+			if resp.Code != want || int(calls.Load()) != i || providerResourceRequestTotal(t, store, id) != int64(i) {
+				t.Fatalf("stream=%v request=%d status=%d calls=%d body=%.190s", stream, i, resp.Code, calls.Load(), resp.Body.String())
+			}
+		}
+	}
+}

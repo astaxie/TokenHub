@@ -23,13 +23,11 @@ func (s *Server) runGatewayProviderCallHooksOutput(ctx context.Context, call Cal
 	// A response-capable hook can decline. Check the actual transformed
 	// request before dispatching it to the native adapter.
 	if req, ok := payload.(ChatCompletionRequest); ok {
-		if adapter, resolveErr := s.adapterForRoute(route); resolveErr == nil && hasNativeChatContract(adapter) {
-			if invalid := validateNativeChatRoute(adapter, route, req); invalid != nil {
-				if !reported {
-					invalid = &unsentChatRequest{invalid}
-				}
-				return nil, usage, false, invalid
+		if invalid := s.validateChatAfterHooks(call, route, req, stream != nil); invalid != nil {
+			if !reported {
+				invalid = &unsentChatRequest{invalid}
 			}
+			return nil, usage, false, invalid
 		}
 	}
 	return resp, usage, false, nil
