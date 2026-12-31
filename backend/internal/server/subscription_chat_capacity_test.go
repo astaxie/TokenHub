@@ -81,7 +81,7 @@ func subscriptionMessagesFixture(t *testing.T, kind string, stream bool, calls *
 }
 
 func TestSubscriptionMessagesLocalRejectionKeepsSharedCapacity(t *testing.T) {
-	for _, kind := range []string{"copilot", "worker", "worker-effort"} {
+	for _, kind := range []string{"copilot", "worker", "worker-effort", "worker-messages-usage"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%t", kind, stream), func(t *testing.T) {
 				var calls atomic.Int32
@@ -109,6 +109,22 @@ func TestSubscriptionMessagesLocalRejectionKeepsSharedCapacity(t *testing.T) {
 				}
 				s := New(store)
 				t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+				if kind == "worker-messages-usage" {
+					descriptor := providerPluginDescriptorWithRouteProtocol("test.subscription.usage", "Subscription test", provider.Type, AdapterCapabilityChat, providerRouteProtocolChatCompletions)
+					if err := s.adapterRegistry.RegisterPlugin(descriptor, AdapterRegistration{Type: provider.Type, Adapter: adapter, Capabilities: []AdapterCapability{AdapterCapabilityChat, AdapterCapabilityChatStream}}); err != nil {
+						t.Fatal(err)
+					}
+					registerSubscriptionUsageHook(t, s)
+					resp := doJSON(t, s.Handler(), http.MethodPost, "/v1/messages", map[string]any{
+						"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hello"}},
+						"stream": stream, "temperature": 0.5, "max_tokens": 64,
+					}, token)
+					var attempts []RouteAttemptLog
+					if err := store.db.Where("invoked = ?", true).Find(&attempts).Error; err != nil || len(attempts) != 1 || attempts[0].TotalTokens != 7 || calls.Load() != 0 || providerResourceRequestTotal(t, store, resource.ID) != 1 {
+						t.Fatalf("usage lost: attempts=%d calls=%d status=%d body=%.210s err=%v", len(attempts), calls.Load(), resp.Code, resp.Body, err)
+					}
+					return
+				}
 				s.adapterRegistry.Register(provider.Type, adapter, AdapterCapabilityChat, AdapterCapabilityChatStream)
 				result := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{
 					"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hello"}}, "stream": stream, control: value,
@@ -134,18 +150,7 @@ func TestSubscriptionLocalRejectionKeepsReportedHookUsage(t *testing.T) {
 	s := New(store)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
 	s.adapterRegistry.Register(provider.Type, adapter, AdapterCapabilityChat)
-	hook := pluginmeta.GatewayHookDescriptor{
-		PluginID: "test.usage", HookID: "report", Stage: pluginmeta.StageProviderCall,
-		Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataUsage},
-	}
-	if err := s.gatewayChain.RegisterHook(hook); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
-		return rawUsagePatch(t, Usage{PromptTokens: 7, TotalTokens: 7}), nil
-	})); err != nil {
-		t.Fatal(err)
-	}
+	registerSubscriptionUsageHook(t, s)
 	routed := RoutedCall{Routes: []RouteSelection{{Provider: provider, Resource: &resource, ProviderModel: "claude-opus-5-6"}}}
 	temperature := 0.5
 	req := ChatCompletionRequest{Model: "alias", Messages: []ChatMessage{{Role: "user", Content: "hello"}}, Temperature: &temperature}
@@ -163,8 +168,31 @@ func TestSubscriptionResponsesConversionAllowsNativeChatFallback(t *testing.T) {
 			t.Fatalf("valid custom tool did not allow fallback: %v", err)
 		}
 	}
-	bad := ChatCompletionRequest{Tools: []any{map[string]any{"type": "custom"}}, ToolChoice: "required"}
-	if _, err := chatToSubscriptionResponsesRequest(bad); err == nil || providerErrorDisposition(err) == ProviderErrorRouteSkipped {
-		t.Fatalf("malformed declaration treated as route-specific: %v", err)
+	for _, invalid := range []any{
+		map[string]any{"type": "custom"},
+		map[string]any{"type": false, "function": map[string]any{"name": "lookup"}},
+		map[string]any{"function": map[string]any{"name": "lookup"}},
+		map[string]any{"type": nil, "function": map[string]any{"name": "lookup"}},
+	} {
+		bad := ChatCompletionRequest{Tools: []any{invalid}, ToolChoice: "required"}
+		if _, err := chatToSubscriptionResponsesRequest(bad); err == nil || providerErrorDisposition(err) == ProviderErrorRouteSkipped {
+			t.Errorf("malformed declaration treated as route-specific: %v %v", invalid, err)
+		}
+	}
+}
+
+func registerSubscriptionUsageHook(t *testing.T, s *Server) {
+	t.Helper()
+	hook := pluginmeta.GatewayHookDescriptor{
+		PluginID: "test.usage", HookID: "report", Stage: pluginmeta.StageProviderCall,
+		Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataUsage},
+	}
+	if err := s.gatewayChain.RegisterHook(hook); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+		return rawUsagePatch(t, Usage{PromptTokens: 7, TotalTokens: 7}), nil
+	})); err != nil {
+		t.Fatal(err)
 	}
 }

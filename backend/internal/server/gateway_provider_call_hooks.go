@@ -17,13 +17,16 @@ func (s *Server) runGatewayProviderCallHooks(ctx context.Context, call CallConte
 func (s *Server) runGatewayProviderCallHooksOutput(ctx context.Context, call CallContext, route RouteSelection, payload any, protocol string, stream io.Writer) (any, Usage, bool, error) {
 	var reported bool
 	resp, usage, handled, err := s.runGatewayProviderCallHooksOutputWithUsagePresence(ctx, call, route, payload, protocol, stream, &reported)
-	if err != nil || handled || protocol != providerRouteProtocolChatCompletions {
+	if err != nil || handled {
 		return resp, usage, handled, err
 	}
 	if reported {
 		if evidence, ok := ctx.Value(chatHookUsageKey{}).(*chatHookUsage); ok {
 			evidence.reported, evidence.usage = true, usage
 		}
+	}
+	if protocol != providerRouteProtocolChatCompletions {
+		return resp, usage, false, nil
 	}
 	// A response-capable hook can decline. Check the actual transformed
 	// request before dispatching it to the native adapter.

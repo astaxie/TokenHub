@@ -777,9 +777,17 @@ func executeRoutedWithPreflight[T any](
 				}
 				route = prepared
 			}
-			resp, usage, err := call(leaseCtx, route, omitReasoningEffort, len(attempts)+1)
+			// The Messages and Chat endpoints can both resolve to a subscription
+			// Chat converter. Keep evidence local to this attempt on every path.
+			var evidence chatHookUsage
+			attemptCtx := context.WithValue(leaseCtx, chatHookUsageKey{}, &evidence)
+			resp, usage, err := call(attemptCtx, route, omitReasoningEffort, len(attempts)+1)
 			var unsent *unsentChatRequest
-			if errors.As(err, &unsent) {
+			if errors.As(err, &unsent) && evidence.reported {
+				usage, err = evidence.usage, unsent.error
+				unsent = nil
+			}
+			if unsent != nil {
 				err = classifyCallerCancellation(callerCtx, leaseCtx, unsent.error)
 				if releaseErr := cancelUnsentChatAttempt(store, leaseCtx, route, leaseID); releaseErr != nil {
 					return zero, route, Usage{RateLimitTokens: cumulativeTokens}, attempts, releaseErr

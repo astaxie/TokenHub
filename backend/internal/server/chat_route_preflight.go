@@ -1,9 +1,6 @@
 package server
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // A plugin may implement custom tools even when the native converter cannot.
 // Check forced references against the original declarations before a transform
@@ -118,15 +115,6 @@ func executeChatWithPreflight[T any](
 					}
 					return zero, Usage{}, err
 				}
-			}
-			if !responses && len(s.gatewayProviderCallHooksForRoute(routed.Call, prepared, providerRouteProtocolChatCompletions, upstream.Stream)) > 0 {
-				var evidence chatHookUsage
-				result, usage, err := invoke(context.WithValue(ctx, chatHookUsageKey{}, &evidence), prepared, upstream, omit, attempt)
-				var local *unsentChatRequest
-				if evidence.reported && errors.As(err, &local) {
-					return result, evidence.usage, local.error
-				}
-				return result, usage, err
 			}
 			return invoke(ctx, prepared, upstream, omit, attempt)
 		}, nil
