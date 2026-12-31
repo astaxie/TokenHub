@@ -115,6 +115,15 @@ func TestClaudeProviderCallCanServeCustomTools(t *testing.T) {
 	}
 }
 
+func TestClaudeProviderCallCanServeAllowedTools(t *testing.T) {
+	lookup := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	other := map[string]any{"type": "function", "function": map[string]any{"name": "other"}}
+	for _, mode := range []string{"auto", "required"} {
+		choice := map[string]any{"type": "allowed_tools", "allowed_tools": map[string]any{"mode": mode, "tools": []any{lookup}}}
+		checkChatProviderPlugin(t, ProviderAnthropic, "claude-sonnet-4-6", []any{lookup, other}, choice)
+	}
+}
+
 func checkChatProviderPlugin(t *testing.T, providerType, model string, tools, choice any) {
 	t.Helper()
 	store := NewMemoryStore()

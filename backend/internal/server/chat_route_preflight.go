@@ -6,11 +6,40 @@ import "context"
 // Check forced references against the original declarations before a transform
 // can remove them. Tool type is part of the identity.
 func validateDelegatedChatTools(req ChatCompletionRequest) error {
+	if choice, ok := req.ToolChoice.(map[string]any); ok && choice["type"] == "allowed_tools" {
+		return validateAllowedChatTools(req.Tools, choice["allowed_tools"])
+	}
 	choice, err := parseChatToolChoiceWithCustom(req.ToolChoice, true)
 	if err != nil {
 		return err
 	}
 	return validateForcedChatTools(choice, req.Tools, true)
+}
+
+// Chat Completions represents an allowed subset with nested tool references.
+// Validate it without changing the original payload passed to the plugin.
+func validateAllowedChatTools(raw, subset any) error {
+	allowed, _ := subset.(map[string]any)
+	mode, _ := allowed["mode"].(string)
+	refs, _ := allowed["tools"].([]any)
+	if (mode != "auto" && mode != "required") || len(refs) == 0 {
+		return modelRouteIncompatible("unsupported_tool_choice", "allowed_tools requires mode auto or required and a nonempty tools array")
+	}
+	tools, err := parseChatToolsWithCustom(raw, true)
+	if err != nil {
+		return err
+	}
+	declared := make(map[chatToolChoice]bool, len(tools))
+	for _, tool := range tools {
+		declared[chatToolChoice{Mode: tool.Kind, Name: tool.Name}] = true
+	}
+	for _, ref := range refs {
+		choice, err := parseChatToolChoiceWithCustom(ref, true)
+		if err != nil || !declared[choice] {
+			return modelRouteIncompatible("unsupported_tool_choice", "Every allowed tool must be declared in tools")
+		}
+	}
+	return nil
 }
 
 // Only a candidate whose native contract depends on a request rewrite needs

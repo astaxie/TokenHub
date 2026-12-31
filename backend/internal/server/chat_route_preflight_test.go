@@ -151,3 +151,21 @@ func TestDelegatedChoiceRequiresMatchingToolTypeAndName(t *testing.T) {
 		}
 	}
 }
+
+func TestDelegatedAllowedToolsChecksEveryReference(t *testing.T) {
+	lookup := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	custom := map[string]any{"type": "custom", "custom": map[string]any{"name": "lookup"}}
+	absent := map[string]any{"type": "function", "function": map[string]any{"name": "absent"}}
+	for _, subset := range []any{
+		nil, map[string]any{"mode": "none", "tools": []any{lookup}},
+		map[string]any{"mode": "required", "tools": []any{}},
+		map[string]any{"mode": "required", "tools": []any{lookup, absent}},
+		map[string]any{"mode": "auto", "tools": []any{custom}},
+		map[string]any{"mode": "auto", "tools": []any{"auto"}},
+	} {
+		req := ChatCompletionRequest{Tools: []any{lookup}, ToolChoice: map[string]any{"type": "allowed_tools", "allowed_tools": subset}}
+		if err := validateDelegatedChatTools(req); err == nil {
+			t.Errorf("accepted invalid allowed_tools value: %+v", subset)
+		}
+	}
+}
