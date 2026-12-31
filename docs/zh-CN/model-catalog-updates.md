@@ -6,9 +6,11 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 ## 2026 年 12 月 20 日 · DeepSeek 官方直连
 
-V4.1 Flash 1214 请用 `deepseek-flash`。官方仍接受 `deepseek-v4-flash` 和 `deepseek-v4-flash-vision-exp`，按当前 Flash 费率计费。`deepseek-chat` 和 `deepseek-reasoner` 已于 7 月 24 日停用，官方目录会阻止用这两个 ID 发布新路由。请手动迁移已有路由。使用 Chat 时，前者将 `reasoning_effort` 设为 `none`，后者设为 `high`。独立托管渠道沿用各自的规则。
+V4.1 Flash 1214 请用 `deepseek-flash`。官方仍接受 `deepseek-v4-flash` 和 `deepseek-v4-flash-vision-exp`，按当前 Flash 费率计费。`deepseek-chat` 和 `deepseek-reasoner` 已于 7 月 24 日停用，官方目录会阻止用这两个 ID 发布新路由。使用 `deepseek` 类型直连 `https://api.deepseek.com` 时，即使未填写目录 ID，也会执行此检查。请手动迁移已有路由。使用 Chat 时，前者将 `reasoning_effort` 设为 `none`，后者设为 `high`。独立托管渠道沿用各自的规则。
 
 刷新目录后请核对已有库存。重新导入参数声明可能覆盖已配置的成本，请先记录费率并在导入后复核。Jev 支持 JSON 输出和自动选择工具。Chat 用 `response_format`，指定 `top_logprobs`（0–20）时需设置 `logprobs: true`。强制调用某个函数前请关闭思考。Responses 用 `text.format`，可单独设置 `top_logprobs`。
+
+在 Chat 和 Responses 中，同时指定 `tool_choice` 为 `required` 并声明 `deepseek_web_search` 或 `deepseek_read_url` 时，Jev 会跳过 DeepSeek。原因是[联网工具接口](https://api-docs.deepseek.com/guides/web_tools/)会把该选项视为 `auto`。
 
 使用 Jev 路由直连 DeepSeek 时，Chat 用 `max_tokens`，不接受 `max_completion_tokens`。Responses 用 `max_output_tokens`，上游不保存会话。绑定原路由后若传入 `previous_response_id`，网关会在转发前返回 HTTP 409。请去掉该字段，并通过 `input` 重发完整历史。
 

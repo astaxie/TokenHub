@@ -6,9 +6,11 @@ Language: [English](../model-catalog-updates.md) | [简体中文](../zh-CN/model
 
 ## 2026 年 12 月 20 日 · DeepSeek 公式 API
 
-V4.1 Flash 1214 には `deepseek-flash` を使用してください。公式 API は引き続き `deepseek-v4-flash` と `deepseek-v4-flash-vision-exp` を受け付け、現在の Flash 料金を適用します。7 月 24 日に提供を終了した `deepseek-chat` と `deepseek-reasoner` は公式カタログで新規ルートを公開できません。既存のルートは手動で移行してください。Chat の `reasoning_effort` は前者が `none`、後者が `high` です。独立したホストにはそれぞれの規則が適用されます。
+V4.1 Flash 1214 には `deepseek-flash` を使用してください。公式 API は引き続き `deepseek-v4-flash` と `deepseek-v4-flash-vision-exp` を受け付け、現在の Flash 料金を適用します。7 月 24 日に提供を終了した `deepseek-chat` と `deepseek-reasoner` は公式カタログで新規ルートを公開できません。`deepseek` タイプで `https://api.deepseek.com` に直接接続する場合は、カタログ ID を省略しても同じ制限が適用されます。既存のルートは手動で移行してください。Chat の `reasoning_effort` は前者が `none`、後者が `high` です。独立したホストにはそれぞれの規則が適用されます。
 
 カタログ更新後に既存の登録内容を確認してください。再取り込みで設定済みの原価が上書きされる場合があるので、料金を事前に記録し、取り込み後に再確認してください。Jev は JSON 出力とツールの自動選択に対応します。Chat は `response_format` を使い、`top_logprobs`（0–20）を指定するときは `logprobs: true` が必要です。特定の関数を強制する場合は思考を無効にします。Responses は `text.format` を使い、`top_logprobs` を単独で指定できます。
+
+Chat と Responses で `tool_choice` を `required` に設定し、`deepseek_web_search` または `deepseek_read_url` を宣言すると、Jev は DeepSeek を候補から除外します。[ウェブツール API](https://api-docs.deepseek.com/guides/web_tools/) がこの指定を `auto` として扱うためです。
 
 Jev で DeepSeek に直接接続する場合、Chat では `max_tokens` を使用します。`max_completion_tokens` は使えません。Responses では `max_output_tokens` を使用します。上流は会話を保存しないため、ルートに紐付いた `previous_response_id` を送ると転送前に HTTP 409 が返ります。この ID を省き、`input` に全履歴を含めて再送してください。
 
