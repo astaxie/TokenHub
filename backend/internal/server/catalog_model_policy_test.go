@@ -173,3 +173,22 @@ func TestCatalogAdvisoriesKeepPlannedRetirementsProviderScoped(t *testing.T) {
 		t.Error("overlay mutated inventory")
 	}
 }
+
+func TestInventoryNeedsOneResourceWithBothCatalogAndProtocolSupport(t *testing.T) {
+	s := New(NewMemoryStore())
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	p := Provider{ID: "provider", Type: ProviderOpenAICompatible, Options: map[string]string{"catalog_id": "voyage"}}
+	model := ProviderModel{ProviderID: p.ID, UpstreamModel: "voyage-context-4", Modality: "embedding"}
+	index := catalogAdvisoryIndex{"voyage": {model.UpstreamModel: {"call_support": "unsupported"}}}
+	resources := []ProviderResource{
+		{ProviderID: p.ID, Status: StatusActive, Options: map[string]string{"catalog_id": "voyage", "embedding_protocol": "voyage"}},
+		{ProviderID: p.ID, Status: StatusActive, Options: map[string]string{"catalog_id": "custom", "embedding_protocol": "gemini"}},
+	}
+	if _, supported := s.inventoryOffer(index, p, model, resources, time.Now()); supported {
+		t.Fatal("combined capabilities from different resources")
+	}
+	resources[1].Options["embedding_protocol"] = "openai"
+	if _, supported := s.inventoryOffer(index, p, model, resources, time.Now()); !supported {
+		t.Fatal("missed compatible resource")
+	}
+}

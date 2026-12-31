@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 )
@@ -150,37 +149,40 @@ func (s *Server) routePublicationCatalogIDs(provider Provider, route ModelRoute)
 	return ids
 }
 
-// Inventory precedes resource selection. Keep a model selectable when
-// an active resource offers it. Publication separately checks every target
-// of the requested route, including its fallback.
-func inventoryCatalogIDs(providers map[string]Provider, resources []ProviderResource) map[string][]string {
-	ids := make(map[string][]string)
+// Inventory precedes resource selection. A single active resource must
+// satisfy both its catalog policy and the requested operation. Combining
+// permission from one resource with protocol support from another would
+// advertise a model that cannot be published on either.
+func (s *Server) inventoryOffer(index catalogAdvisoryIndex, provider Provider, model ProviderModel, resources []ProviderResource, now time.Time) (ProviderModel, bool) {
+	var first ProviderModel
+	active := false
 	for i := range resources {
-		r := &resources[i]
-		provider, ok := providers[r.ProviderID]
-		if !ok || r.Status != StatusActive {
+		resource := &resources[i]
+		if resource.Status != StatusActive {
 			continue
 		}
-		id := providerOfferCatalogID(effectiveProviderResourceConfig(provider, r))
-		if !slices.Contains(ids[provider.ID], id) {
-			ids[provider.ID] = append(ids[provider.ID], id)
+		target := effectiveProviderResourceConfig(provider, resource)
+		offer := index.apply(target, model)
+		if !active {
+			first, active = offer, true
+		}
+		if catalogModelPublicationError(offer.Metadata, now) != nil || !retrievalTextInputSupported(offer) {
+			continue
+		}
+		modality := canonicalProviderModality(offer.Modality)
+		if modality == "audio" {
+			if s.providerAudioSupport(target, offer.Metadata["endpoints"]) {
+				return offer, true
+			}
+		} else if s.providerRetrievalSupport(target, modality) {
+			return offer, true
 		}
 	}
-	return ids
-}
-
-func (index catalogAdvisoryIndex) inventoryOffer(provider Provider, model ProviderModel, ids []string, now time.Time) ProviderModel {
-	if len(ids) == 0 {
-		return index.apply(provider, model)
+	if active {
+		return first, false
 	}
-	var offer ProviderModel
-	for _, id := range ids {
-		offer = index.applyCatalog(id, model)
-		if catalogModelPublicationError(offer.Metadata, now) == nil {
-			break
-		}
-	}
-	return offer
+	offer := index.apply(provider, model)
+	return offer, catalogModelPublicationError(offer.Metadata, now) == nil && s.providerInventoryRetrievalSupport(provider, offer, resources)
 }
 
 func (index catalogAdvisoryIndex) apply(provider Provider, model ProviderModel) ProviderModel {
