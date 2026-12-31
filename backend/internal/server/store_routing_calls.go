@@ -56,7 +56,7 @@ func (s *GormStore) TestProviderResource(id string) (ProviderResource, error) {
 		updates["failure_count"] = 0
 		updates["cooldown_until"] = nil
 	}
-	if err := s.db.Model(&ProviderResource{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+	if err := s.updateResourceHealth(id, updates); err != nil {
 		return ProviderResource{}, err
 	}
 	resource.Healthy = healthy
@@ -162,6 +162,10 @@ func (s *GormStore) UpdateModel(name string, patch Model) (Model, error) {
 }
 
 func (s *GormStore) DeleteModel(name string) error {
+	return s.DeleteModelWithTemplate(name, nil)
+}
+
+func (s *GormStore) DeleteModelWithTemplate(name string, template *Model) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -173,7 +177,18 @@ func (s *GormStore) DeleteModel(name string) error {
 		if err := tx.Where("model_name = ?", name).Delete(&ModelRoute{}).Error; err != nil {
 			return err
 		}
-		return tx.Delete(&model).Error
+		if err := tx.Delete(&model).Error; err != nil {
+			return err
+		}
+		if template == nil {
+			return nil
+		}
+		if template.Name != name {
+			return errors.New("model template name does not match deleted model")
+		}
+		// Insert a fresh reference so no external role or pricing overrides survive.
+		_, err := insertModelTemplate(tx, *template, false)
+		return err
 	})
 	if err == nil {
 		s.modelLabels.invalidate()

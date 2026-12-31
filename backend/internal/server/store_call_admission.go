@@ -54,6 +54,9 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 	if privateKey.ExpiresAt != nil && authorizationNow.After(*privateKey.ExpiresAt) {
 		return admission, ErrAPIKeyExpired
 	}
+	if err := requireActiveAPIKeyOwner(tx, privateKey); err != nil {
+		return admission, err
+	}
 	var model Model
 	if err := tx.First(&model, "name = ? AND status = ?", modelName, StatusActive).Error; err != nil {
 		return admission, ErrModelNotAllowed

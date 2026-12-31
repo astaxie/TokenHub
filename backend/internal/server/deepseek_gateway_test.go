@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -24,9 +25,14 @@ func TestDeepSeekJevForwardsDeclaredControls(t *testing.T) {
 				t.Fatal(err)
 			}
 			body["model"] = "auto-chat"
+			history := []any{
+				map[string]any{"role": "user", "content": "Return json"},
+				map[string]any{"role": "assistant", "content": "{}"},
+				map[string]any{"role": "user", "content": "Continue"},
+			}
 			var calls atomic.Int32
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				calls.Add(1)
+				call := calls.Add(1)
 				var got map[string]any
 				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 					t.Error(err)
@@ -36,7 +42,14 @@ func TestDeepSeekJevForwardsDeclaredControls(t *testing.T) {
 				if r.URL.Path != tc.path || got["model"] != tc.model {
 					t.Errorf("unexpected upstream request %s %v", r.URL.Path, got)
 				}
-				for key, want := range body {
+				expected := body
+				if tc.path == "/responses" && call > 1 {
+					expected = map[string]any{"input": history}
+					if _, ok := got["previous_response_id"]; ok {
+						t.Error("stateless provider received a previous response ID")
+					}
+				}
+				for key, want := range expected {
 					if key != "model" && !reflect.DeepEqual(got[key], want) {
 						t.Errorf("%s changed: got %v want %v", key, got[key], want)
 					}
@@ -68,6 +81,24 @@ func TestDeepSeekJevForwardsDeclaredControls(t *testing.T) {
 			result := doJSON(t, server.Handler(), http.MethodPost, "/v1"+tc.path, body, "thk_semantic_test")
 			if result.Code != 200 || calls.Load() != 1 {
 				t.Fatalf("expected one successful call: %d %s calls=%d", result.Code, result.Body, calls.Load())
+			}
+			if tc.path != "/responses" {
+				return
+			}
+			var first struct {
+				ID string `json:"id"`
+			}
+			if err := json.Unmarshal([]byte(result.Body), &first); err != nil || first.ID == "" {
+				t.Fatalf("missing response ID: %s", result.Body)
+			}
+			follow := map[string]any{"model": "auto-chat", "input": "Continue", "previous_response_id": first.ID}
+			denied := doJSON(t, server.Handler(), http.MethodPost, "/v1/responses", follow, "thk_semantic_test")
+			if denied.Code != http.StatusConflict || !strings.Contains(denied.Body, "jev_previous_route_unavailable") || calls.Load() != 1 {
+				t.Fatalf("bound continuation: %d %s calls=%d", denied.Code, denied.Body, calls.Load())
+			}
+			fresh := doJSON(t, server.Handler(), http.MethodPost, "/v1/responses", map[string]any{"model": "auto-chat", "input": history}, "thk_semantic_test")
+			if fresh.Code != http.StatusOK || calls.Load() != 2 {
+				t.Fatalf("full history: %d %s calls=%d", fresh.Code, fresh.Body, calls.Load())
 			}
 		})
 	}

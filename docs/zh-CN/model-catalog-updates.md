@@ -18,6 +18,8 @@ V4.1 Flash 1214 请用 `deepseek-flash`。官方仍接受 `deepseek-v4-flash` �
 
 刷新目录后请核对已有库存。重新导入参数声明可能覆盖已配置的成本，请先记录费率并在导入后复核。Jev 支持 JSON 输出和自动选择工具。Chat 用 `response_format`，指定 `top_logprobs`（0–20）时需设置 `logprobs: true`。强制调用某个函数前请关闭思考。Responses 用 `text.format`，可单独设置 `top_logprobs`。
 
+使用 Jev 路由直连 DeepSeek 时，Chat 用 `max_tokens`，不接受 `max_completion_tokens`。Responses 用 `max_output_tokens`，上游不保存会话。绑定原路由后若传入 `previous_response_id`，网关会在转发前返回 HTTP 409。请去掉该字段，并通过 `input` 重发完整历史。
+
 Flash 在思考模式下将低于 0.95 的 `top_p` 提升至 0.95，非思考模式固定为 1.0。Pro 在思考模式下启用工具时固定为 0.95，未启用时固定为 1.0。Pro 非思考模式采用传入值，默认 1.0。 [DeepSeek](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) · [Chat](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) · [Responses](https://api-docs.deepseek.com/zh-cn/api/create-response/) · [Changelog](https://api-docs.deepseek.com/zh-cn/updates/)
 
 ## 2026 年 12 月 19 日 · Gemini Helium 与音频模型迁移

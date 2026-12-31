@@ -414,6 +414,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_PLUGIN_MARKETPLACE_URL` | 空 | 管理画面がプラグイン一覧を閲覧するための HTTPS プラグイン市場インデックス URL（オンライン索引は検証まで探索専用） |
 | `TOKENHUB_SEED_DEMO` | `false` | デモデータを投入するか |
 | `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` | `3` | Provider リソースをクールダウンするまでの失敗しきい値 |
+| `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` | `3` | 同じ API キーが同じリソースでクールダウンに入るまでの連続失敗回数。マイグレーション 22 の適用後にロールバックするには、スキーマバージョン 22 を認識するブリッジリリースが必要です。 |
+| `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` | `2` | リソースの連続失敗中に失敗した異なる API キーの最小数。単一キーの環境で全体のクールダウン通知が必要な場合は `1` に設定します。 |
 | `TOKENHUB_RESOURCE_COOLDOWN_SECONDS` | `300` | クールダウンした Provider リソースがハーフオープン再試行を得るまでの基本待機秒数 |
 | `TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS` | `3600` | 復旧失敗が続く場合の指数バックオフの上限秒数 |
 | `TOKENHUB_METRICS_ENABLED` | `false` | Prometheus メトリクスを収集し `GET /metrics` を提供 |
@@ -430,6 +432,7 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_UPSTREAM_STREAM_IDLE_TIMEOUT_SECONDS` | `300` | ストリーミング呼び出しに全体タイムアウトはありません。この値はレスポンスヘッダーの待機時間と、その後ストリームが無音でいられる時間を制限します。1 バイト受信するたびに計測し直します |
 | `TOKENHUB_MAX_JSON_REQUEST_BYTES` | `8388608`（8 MiB） | `/v1` エンドポイントの JSON リクエストボディ上限。生のバイト数または二進接尾辞（`8m`、`8mib`、`512k`）を指定できます。512 MiB を超える値は上限に丸められます |
 | `TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` | `33554432`（32 MiB） | マルチモーダルのチャットエンドポイント（`/v1/chat/completions`、`/v1/responses`、`/v1/messages`、playground）向けの上限。`/v1/responses` は 128 MiB、またはこの値の大きい方まで読み、512 MiB を超えません。OpenAI と Azure のルートは、上流に保存済みの過去項目を除いた後もこの値を超える転送本文を拒否します。ChatGPT サブスクリプションと Codex サブスクリプションのルートは、それらの API が `store: true` を拒否するため、完全な記録をこの読み取りサイズまで転送します。フェイルオーバー先にそれ以外のプロバイダーが含まれる場合は、この値のままです。リバースプロキシの `client_max_body_size` は少なくともその読み取りサイズにしてください。同梱 nginx は `TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE` を上げるまで `32m` のままです |
+| `TOKENHUB_MAX_REQUEST_INPUT_TOKENS` | `0` | `/v1/chat/completions`、`/v1/responses`（バックグラウンドジョブを含む）、`/v1/responses/compact` が対象です。幅広文字と全角文字は各 1 トークン、その他は 4 文字で 1 トークン（端数切り上げ）とし、単語数を下限とします。指示、ツール、スキーマを含み、埋め込みメディアと出力枠を除きます。上限を超えるとルーティング前に HTTP 400 `input_tokens_exceeded` を返します。プロバイダーの計数との一致は保証せず、モデルのコンテキスト長も検証しません。`0` に設定してバックエンドを再起動すると無効になります。 |
 | `TOKENHUB_NGINX_CLIENT_MAX_BODY_SIZE` | `32m` | 同梱のマルチインスタンス nginx ロードバランサーのみが読み取ります。バックエンドのバイト形式ではなく nginx のサイズ構文（`32m`、`512k`）を使用します。`/v1/responses` の読み取りサイズ以上にしてください（既定は 128 MiB、`TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES` の方が大きいときはその値）。既定の `32m` は、それより大きい本文が TokenHub に届く前に拒否します |
 | `TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` | `256` | 監査スナップショットのパスがレンダリングとマスキングを行うリクエスト本文の上限（KiB）。超えた本文は `{"omitted":"payload_exceeds_audit_limit","scan_kb":256,"adjust":"TOKENHUB_AUDIT_PAYLOAD_SCAN_KB"}` として記録されます。既定値はコーディングエージェントのリクエストをカバーします（ツール定義と履歴は通常 64 KiB を超えます）。より大きなマルチモーダル本文はさらに引き上げてください。上限は 4096 です。  この機能を含むリリースを導入した後、前のリリースへロールバックするには、スキーマバージョン 21 を認識するそのリリースのブリッジリリースが必要です。バイナリを直接戻すと `unknown_applied_version (version 21)` で起動が拒否され、管理ロールバックの事前チェックはデータベース状態を incompatible と報告します。|
 | `TOKENHUB_AUDIT_PAYLOAD_MAX_KB` | `64` | リクエスト/レスポンスのスナップショット列にインラインで保持するプレビューサイズ（KiB）。プレビューを超えるスナップショットは内容アドレス方式のチャンクとして一度だけ保存され、詳細を開いたときに再構築されます。行サイズだけが制約され、再生機能は失われません。`TOKENHUB_AUDIT_PAYLOAD_SCAN_KB` より大きい値はその値に丸められます |

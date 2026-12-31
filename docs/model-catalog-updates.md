@@ -18,6 +18,8 @@ Use `deepseek-flash` for V4.1 Flash 1214. The official API still accepts `deepse
 
 Refresh the catalog and check existing inventory before importing the updated declarations. Reimport can replace configured costs, so record prices and verify them afterward. Jev accepts JSON output and automatic tool selection. Chat uses `response_format` and requires `logprobs: true` with `top_logprobs` (0–20). Disable thinking to force a function. Responses uses `text.format` and accepts `top_logprobs` on its own.
 
+For direct DeepSeek routes with Jev, use `max_tokens` for Chat and `max_output_tokens` for Responses. Chat rejects `max_completion_tokens`. DeepSeek Responses is stateless. A bound continuation with `previous_response_id` returns HTTP 409 before dispatch. Resend the full history in `input` without that ID.
+
 Flash clamps `top_p` to at least 0.95 while thinking and uses 1.0 otherwise. Pro uses 0.95 while thinking with tools enabled and 1.0 while thinking without tools. Outside thinking mode Pro uses the supplied value, defaulting to 1.0. [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Chat](https://api-docs.deepseek.com/api/create-chat-completion/) · [Responses](https://api-docs.deepseek.com/api/create-response/) · [Changelog](https://api-docs.deepseek.com/updates/)
 
 ## December 19, 2026 · Gemini Helium and audio migrations

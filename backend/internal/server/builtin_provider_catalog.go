@@ -70,7 +70,7 @@ func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 		model.InputModalities = []string{"text"}
 		model.OutputModalities = []string{"text"}
 		model.Capabilities = []string{"chat", "reasoning", "tools", "structured_outputs", "temperature"}
-		model.SupportedParameters = []string{"tools", "tool_choice", "response_format", "reasoning", "reasoning_effort", "max_tokens", "max_completion_tokens", "max_output_tokens", "logprobs", "top_logprobs", "thinking", "text", "temperature", "top_p"}
+		model.SupportedParameters = []string{"tools", "tool_choice", "response_format", "reasoning", "reasoning_effort", "max_tokens", "max_output_tokens", "logprobs", "top_logprobs", "thinking", "text", "temperature", "top_p"}
 		model.Metadata = map[string]string{
 			"source": "builtin", "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
 			"catalog_reviewed_at": "2026-12-20", "verified_at": "2026-12-20",

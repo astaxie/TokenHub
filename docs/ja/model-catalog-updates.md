@@ -18,6 +18,8 @@ V4.1 Flash 1214 には `deepseek-flash` を使用してください。公式 API
 
 カタログ更新後に既存の登録内容を確認してください。再取り込みで設定済みの原価が上書きされる場合があるので、料金を事前に記録し、取り込み後に再確認してください。Jev は JSON 出力とツールの自動選択に対応します。Chat は `response_format` を使い、`top_logprobs`（0–20）を指定するときは `logprobs: true` が必要です。特定の関数を強制する場合は思考を無効にします。Responses は `text.format` を使い、`top_logprobs` を単独で指定できます。
 
+Jev で DeepSeek に直接接続する場合、Chat では `max_tokens` を使用します。`max_completion_tokens` は使えません。Responses では `max_output_tokens` を使用します。上流は会話を保存しないため、ルートに紐付いた `previous_response_id` を送ると転送前に HTTP 409 が返ります。この ID を省き、`input` に全履歴を含めて再送してください。
+
 Flash の `top_p` は思考時の下限が 0.95、非思考時は 1.0 固定です。Pro の思考時はツール有効時に 0.95、無効時に 1.0 となります。Pro の非思考時は指定値を使い、既定値は 1.0 です。 [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Chat](https://api-docs.deepseek.com/api/create-chat-completion/) · [Responses](https://api-docs.deepseek.com/api/create-response/) · [Changelog](https://api-docs.deepseek.com/updates/)
 
 ## 2026 年 12 月 19 日 · Gemini Helium と音声モデルの移行
