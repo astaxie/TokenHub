@@ -141,6 +141,12 @@ func (s *Server) streamChatRoute(
 	return adapter.ChatStream(ctx, route.Provider, route.ProviderModel, req, writer)
 }
 
+func (s *Server) canAdaptChatRequest(call CallContext, route RouteSelection, stream bool) bool {
+	const protocol = providerRouteProtocolChatCompletions
+	call.Stream = stream
+	return s.canTransformProviderRequest(call, route, protocol) || s.hasGatewayProviderCallHookForRoute(call, route, protocol)
+}
+
 // Filter incompatible native routes before reserving capacity or recording
 // an attempt. A matching plugin can change or handle the request itself.
 func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelection, req ChatCompletionRequest) error {
@@ -148,9 +154,7 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 	if err != nil {
 		return nil
 	}
-	const protocol = providerRouteProtocolChatCompletions
-	call.Stream = req.Stream
-	if s.canTransformProviderRequest(call, route, protocol) || s.hasGatewayProviderCallHookForRoute(call, route, protocol) {
+	if s.canAdaptChatRequest(call, route, req.Stream) {
 		return nil
 	}
 	stream := req.Stream

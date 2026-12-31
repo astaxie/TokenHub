@@ -261,3 +261,76 @@ func TestClaudePreflightOnlyDefersToEligibleHooks(t *testing.T) {
 		t.Fatalf("eligible stream hook rejected: %v", err)
 	}
 }
+
+func TestClaudeJevHonorsScopedToolChoiceTransform(t *testing.T) {
+	s, routed, _, policy := jevFixture(t)
+	s.config.SemanticRoutingEnabled = false
+	var hooks, calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if choice, ok := body["tool_choice"].(map[string]any); !ok || choice["type"] != "auto" {
+			t.Errorf("upstream choice: %v", body["tool_choice"])
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1}}`)
+	}))
+	defer upstream.Close()
+	entries, err := loadLocalProviderCatalog("../../../data/provider-catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.ID == "anthropic" {
+			model := providerModelsByID(entry.Models)["claude-opus-5-6"]
+			configureJevCandidates(t, s.store.(*GormStore), policy, upstream.URL, ProviderAnthropic, `{"catalog_id":"anthropic"}`, []ProviderCatalogModel{model})
+		}
+	}
+	hook := pluginmeta.GatewayHookDescriptor{
+		PluginID: "test.claude", HookID: "adapt", Stage: pluginmeta.StageRequestTransform,
+		Scope: pluginmeta.GatewayHookScope{
+			APIKeyIDs: []string{routed.Call.Key.ID}, ProjectIDs: []string{routed.Call.Project.ID},
+			Operations: []string{"request_transform"},
+		},
+		Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+		Reads:  []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+	}
+	if err := s.gatewayChain.RegisterHook(hook); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(_ context.Context, in pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+		hooks.Add(1)
+		var body map[string]any
+		if err := json.Unmarshal(in.Data[pluginmeta.DataProviderRequest], &body); err != nil {
+			t.Error(err)
+		}
+		body["tool_choice"] = "auto"
+		return rawProviderRequestPatch(t, body), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{
+		"model":    "auto-chat",
+		"messages": []any{map[string]any{"role": "user", "content": "test"}},
+		"tools":    []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup", "parameters": map[string]any{"type": "object"}}}},
+	}
+	for _, choice := range []string{"auto", "required"} {
+		body["tool_choice"] = choice
+		hooks.Store(0)
+		calls.Store(0)
+		resp := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", body, "thk_semantic_test")
+		if resp.Code != 200 || hooks.Load() != 1 || calls.Load() != 1 {
+			t.Fatalf("%s %d hooks=%d calls=%d body=%s", choice, resp.Code, hooks.Load(), calls.Load(), resp.Body)
+		}
+	}
+	// The scoped transform only defers tool choice. It cannot bypass
+	// other explicit policy restrictions on the same candidate.
+	body["top_k"] = 7
+	blocked := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", body, "thk_semantic_test")
+	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body, "jev_no_eligible_candidates") || hooks.Load() != 1 || calls.Load() != 1 {
+		t.Fatalf("unrelated constraint bypassed: %d %s hooks=%d calls=%d", blocked.Code, blocked.Body, hooks.Load(), calls.Load())
+	}
+}
