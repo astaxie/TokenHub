@@ -317,6 +317,8 @@ Use **Scoped Policies** to bind an independent routing policy to the global gate
 
 Model access is evaluated before routing. Projects and API Keys each support `inherit` and `restricted` access modes. A restricted list is intersected with every upper-level list, so an API Key cannot expand project access; a restricted empty list denies every model. For compatibility, records created before access modes existed that have a blank mode and an empty list continue to inherit. `GET /v1/models` applies the same effective access scope and requires a route allowed by the effective routing policy.
 
+In **Key Management**, search by key name by default. If you can view users, choose **Owner User** to find keys by part of the assigned user’s username, display name, or email address across all pages.
+
 To change an existing key's model access, open **Key Management**, choose **Edit** on the key's row, and set **Model Access Mode**. In `restricted` mode, enter comma-separated model names in the allowlist; leaving it empty denies all models. Select `inherit` to use the project's effective model scope again. Saving updates the existing key without rotating its secret, and the list's **Model** column shows the saved access scope. Editing requires permission to manage that key.
 
 A scoped policy can constrain model names, Providers, Provider Resources, required route tags, resource regions, and resource environments, and can override the routing strategy. Configure tags on model routes and region/environment metadata on Provider Resources. Existing route-level project scopes are intersected with these constraints. Traffic allocation, session/cache affinity, half-open recovery, and failover run only after filtering and can never add an excluded route back to the candidate pool. This makes an internal-only policy fail safely instead of silently crossing to an external Provider.
@@ -327,7 +329,9 @@ The management API uses generic resource CRUD at `/api/admin/resources/routing-p
 
 ## Provider Resource Recovery
 
-A provider resource that fails `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` times in a row is parked: it stops receiving traffic and enters a cooldown. Recovery is automatic and needs no admin action.
+After `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` consecutive failures (default `3`), only that API key enters cooldown on the affected resource. The gateway tries other eligible resources and returns `429 api_key_resource_cooling_down` if none are available. Each key uses the resource cooldown and backoff settings.
+
+The resource enters cooldown for everyone when the current streak reaches `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` failures across at least `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` distinct keys (default `2`). A success ends the resource streak while other keys keep their individual cooldowns. Set the distinct key threshold to `1` to let a single key trigger global cooldown and `provider_resource_cooling_down` alerts. Unkeyed probes use the resource failure threshold alone.
 
 | Phase | Behaviour |
 | --- | --- |
@@ -369,7 +373,7 @@ Each request row in **Request Logs** includes its total tokens and external bill
 
 A confirmed caller disconnect is recorded as `499/request_cancelled` on the request and its invoked attempt. Classification requires cancellation of the original caller context and a cancellation or identifiable disconnect error. Internal cancellation, coordination lease loss, typed provider or guardrail failures, and timeouts remain actionable errors. A successful completion stays successful if the caller cancels afterward. Cancellation does not trigger provider failover or reasoning-effort retry, and does not penalize or recover the provider circuit breaker. A committed SSE response keeps its existing HTTP status; the recorded 499 does not replace that response or append a success sentinel.
 
-Only the exact `499/request_cancelled` pair is excluded from the Request Logs error view and operational usage, API Key, and usage-report error totals. These requests remain in total traffic, latency, token, and cost calculations and are not counted as successful. Inspect them in **Request Logs > All** by searching `request_cancelled`; search `499` to include other 499 outcomes, which still count as errors. Previously recorded history is unchanged. Only usage already reported by the adapter is retained; tokens consumed before an upstream usage frame are not estimated.
+Only the exact `499/request_cancelled` pair is excluded from the Request Logs error view and operational usage, API Key, and usage-report error totals. In **Request Logs**, the **Client cancelled** count and filter show these requests, and the success rate is calculated as successful / (successful + failed), showing an em dash when that denominator is zero. These requests remain in total traffic, latency, token, and cost calculations and are not counted as successful. Search `499` to include other 499 outcomes, which still count as errors. Previously recorded history is unchanged. Only usage already reported by the adapter is retained; tokens consumed before an upstream usage frame are not estimated.
 
 Count cancellations with `sum(tokenhub_gateway_requests_total{status_code="499",error_code="request_cancelled"})`, or measure their rate with `sum(rate(tokenhub_gateway_requests_total{status_code="499",error_code="request_cancelled"}[5m]))`. Request and attempt metrics retain these outcomes, and a canceled stream with delivered bytes increments `tokenhub_gateway_stream_interruptions_total{error_code="request_cancelled"}`. Root and attempt traces retain the status and code with a non-error observation level and OpenTelemetry status.
 

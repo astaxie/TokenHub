@@ -235,19 +235,25 @@ TokenHub は、実際のエンタープライズ利用からのフィードバ�
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/mvanhorn">
+        <img src="https://avatars.githubusercontent.com/u/455140?v=4" width="80px" alt="mvanhorn" />
+        <br /><sub><b>mvanhorn</b></sub>
+      </a>
+    </td>
+    <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/jackiesre721">
         <img src="https://avatars.githubusercontent.com/u/8868514?v=4" width="80px" alt="jackiesre721" />
         <br /><sub><b>jackiesre721</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/CLukeLi">
         <img src="https://avatars.githubusercontent.com/u/252523101?v=4" width="80px" alt="CLukeLi" />
         <br /><sub><b>CLukeLi</b></sub>
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/wozhenbang2004">
         <img src="https://avatars.githubusercontent.com/u/113896798?v=4" width="80px" alt="wozhenbang2004" />
@@ -290,14 +296,20 @@ TokenHub は、実際のエンタープライズ利用からのフィードバ�
         <br /><sub><b>ocass-chen</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/raullenchai">
+        <img src="https://avatars.githubusercontent.com/u/989846?v=4" width="80px" alt="raullenchai" />
+        <br /><sub><b>raullenchai</b></sub>
+      </a>
+    </td>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/tangsong404">
         <img src="https://avatars.githubusercontent.com/u/131441711?v=4" width="80px" alt="tangsong404" />
         <br /><sub><b>tangsong404</b></sub>
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/desertsurge">
         <img src="https://avatars.githubusercontent.com/u/1735018?v=4" width="80px" alt="desertsurge" />
@@ -329,11 +341,13 @@ TokenHub は、実際のエンタープライズ利用からのフィードバ�
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
-      <a href="https://github.com/mvanhorn">
-        <img src="https://avatars.githubusercontent.com/u/455140?v=4" width="80px" alt="mvanhorn" />
-        <br /><sub><b>mvanhorn</b></sub>
+      <a href="https://github.com/chiliec">
+        <img src="https://avatars.githubusercontent.com/u/982358?v=4" width="80px" alt="chiliec" />
+        <br /><sub><b>chiliec</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/JunieXD">
         <img src="https://avatars.githubusercontent.com/u/107397009?v=4" width="80px" alt="JunieXD" />
@@ -346,8 +360,6 @@ TokenHub は、実際のエンタープライズ利用からのフィードバ�
         <br /><sub><b>DeanHH</b></sub>
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/codex">
         <img src="https://avatars.githubusercontent.com/u/267193182?v=4" width="80px" alt="codex" />

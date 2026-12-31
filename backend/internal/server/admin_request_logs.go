@@ -74,8 +74,8 @@ func (s *Server) requestLogQueryForUser(user AdminUser, r *http.Request) (Reques
 	if query.Status == "" {
 		query.Status = "all"
 	}
-	if query.Status != "all" && query.Status != "ok" && query.Status != "error" {
-		return RequestLogQuery{}, NewHTTPError(http.StatusBadRequest, "invalid_request", "status must be all, ok, or error")
+	if query.Status != "all" && query.Status != "ok" && query.Status != "error" && query.Status != "cancelled" {
+		return RequestLogQuery{}, NewHTTPError(http.StatusBadRequest, "invalid_request", "status must be all, ok, error, or cancelled")
 	}
 	apiKeyID := strings.TrimSpace(r.URL.Query().Get("api_key_id"))
 	if apiKeyID != "" {

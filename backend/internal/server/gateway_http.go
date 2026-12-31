@@ -30,6 +30,9 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, NewHTTPError(400, "missing_model", "model is required"))
 		return
 	}
+	if s.rejectOversizedInput(w, r, req) {
+		return
+	}
 	admittedAt := time.Now().UTC()
 	call, err := s.admitRoutedCall(w, r, project, key, req.Model, req.Stream, requestTokenReservation(req))
 	if err != nil {
@@ -258,6 +261,9 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Model == "" {
 		writeError(w, r, NewHTTPError(400, "missing_model", "model is required"))
+		return
+	}
+	if s.rejectOversizedInput(w, r, req) {
 		return
 	}
 	if req.Background {
@@ -722,6 +728,7 @@ func executeRoutedWithStore[T any](
 ) (T, RouteSelection, Usage, []RouteAttempt, error) {
 	callerCtx := ctx
 	ctx = withSubscriptionCaller(ctx, routed.Call.Project.ID, routed.Call.Key.ID)
+	ctx = withAttemptAPIKey(ctx, routed.Call.Key.ID)
 	var zero T
 	var lastErr error = ErrProviderMissing
 	var cumulativeTokens int64
@@ -1373,6 +1380,9 @@ func shouldFailoverRoutedError(err error, routeIsBound bool) bool {
 		return !routeIsBound
 	}
 	httpErr := AsHTTPError(err)
+	if httpErr.Code == "api_key_resource_cooling_down" {
+		return true
+	}
 	if routeIsBound {
 		return false
 	}
@@ -1393,49 +1403,6 @@ func lastAttemptRoute(attempts []RouteAttempt) RouteSelection {
 		return RouteSelection{}
 	}
 	return attempts[len(attempts)-1].Selection
-}
-
-func playgroundRouteAttempts(attempts []RouteAttempt) []PlaygroundRouteAttempt {
-	out := make([]PlaygroundRouteAttempt, 0, len(attempts))
-	for _, attempt := range attempts {
-		out = append(out, PlaygroundRouteAttempt{
-			Route:          playgroundRouteSummary(attempt.Selection),
-			Status:         attempt.Status,
-			UpstreamStatus: attempt.UpstreamStatus,
-			Code:           attempt.ErrorCode,
-			Error:          attempt.Error,
-			Invoked:        attempt.Invoked,
-			LatencyMS:      attempt.LatencyMS,
-			Usage:          attempt.Usage,
-			StartedAt:      attempt.StartedAt,
-			EndedAt:        attempt.EndedAt,
-		})
-	}
-	return out
-}
-
-func playgroundRouteSummary(route RouteSelection) PlaygroundRouteSummary {
-	summary := PlaygroundRouteSummary{
-		RouteID:          route.Route.ID,
-		ProviderID:       route.Provider.ID,
-		ProviderName:     route.Provider.Name,
-		ResourceID:       routeResourceID(route),
-		ProviderModel:    route.ProviderModel,
-		Priority:         route.Route.Priority,
-		ResourcePriority: routeResourcePriority(route),
-		Weight:           routeWeight(route.Route),
-		QualityScore:     routeQualityScore(route.Route),
-		CostScore:        routeCostScore(route.Route),
-		Strategy:         routeStrategy(route.Route),
-		EffectiveWeight:  routeEffectiveWeight(route),
-		Samples:          route.Runtime.Samples,
-		SuccessRate:      route.Runtime.SuccessRate,
-		LatencyMS:        route.Runtime.LatencyMS,
-	}
-	if route.Resource != nil {
-		summary.ResourceName = route.Resource.Name
-	}
-	return summary
 }
 
 func errorMessage(err error) string {

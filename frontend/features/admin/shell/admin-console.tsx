@@ -88,6 +88,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchKeyOwner, setSearchKeyOwner] = useState(false);
   const [modelCategoryFilter, setModelCategoryFilter] = useState("all");
   const [routeModelQuery, setRouteModelQuery] = useState("");
   const [settingsTab, setSettingsTab] = useState<SettingsTabKey>("settings");
@@ -831,9 +832,11 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
 
   const viewItems = activeConfig?.list(data) ?? [];
   const categoryItems = filterByModelCategory(activeConfig?.view, viewItems, modelCategoryFilter, data);
+  const canSearchKeyOwners = activeConfig?.view === "api-keys" && currentUser && loadPlanForView(currentUser, "api-keys").users;
+  const byOwner = Boolean(canSearchKeyOwners && searchKeyOwner);
   const filteredItems =
-    activeConfig?.view === "api-keys" ? filterAPIKeys(categoryItems as APIKey[], query) : filterRows(categoryItems, query);
-  const crudPagination = usePagination(filteredItems.length, `${activeView}:${modelCategoryFilter}:${query}`);
+    activeConfig?.view === "api-keys" ? filterAPIKeys(categoryItems as APIKey[], query, byOwner ? data.users : undefined) : filterRows(categoryItems, query);
+  const crudPagination = usePagination(filteredItems.length, `${activeView}:${modelCategoryFilter}:${byOwner}:${query}`);
   const pagedItems = useMemo(
     () => filteredItems.slice(crudPagination.startIndex, crudPagination.endIndex),
     [filteredItems, crudPagination.startIndex, crudPagination.endIndex],
@@ -1096,6 +1099,7 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
               categoryFilter={modelCategoryFilter}
               onCategoryFilter={setModelCategoryFilter}
               onQuery={setQuery}
+              keyOwnerSearch={canSearchKeyOwners ? { active: byOwner, onChange: setSearchKeyOwner } : undefined}
               onCreate={openCreateForCurrentView}
               onEdit={(item) => {
                 if (activeConfig.view === "projects") {
