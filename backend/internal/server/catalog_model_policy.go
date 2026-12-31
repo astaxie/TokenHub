@@ -106,20 +106,21 @@ func providerOfferCatalogID(provider Provider) string {
 	return ""
 }
 
-// Only infer a catalog for an uncatalogued direct provider. Match the
-// resource selection rules used by loadRouteCandidates, including groups
+// Use the same resource URL and option overrides as loadRouteCandidates,
+// including the catalog explicitly selected on a resource, group membership
 // and the provider-level fallback when no eligible resource remains.
 func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) string {
-	if provider.Type != "deepseek" || strings.TrimSpace(provider.Options["catalog_id"]) != "" {
+	if provider.Type != "deepseek" {
 		return providerOfferCatalogID(provider)
 	}
 	if route.ProviderResourceID != "" {
-		if r, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && r.ProviderID == provider.ID && r.BaseURL != "" {
-			provider.BaseURL = r.BaseURL
+		if r, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && r.ProviderID == provider.ID {
+			provider = effectiveProviderResourceConfig(provider, &r)
 		}
 		return providerOfferCatalogID(provider)
 	}
 	group := strings.TrimSpace(route.ResourceGroup)
+	var independentID string
 	required, eligible := providerRouteRequiresResource(provider), false
 	now := time.Now()
 	for _, r := range s.store.ListProviderResources() {
@@ -130,28 +131,31 @@ func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) 
 		if r.Status != StatusActive || (group != "" && r.Group != group) {
 			continue
 		}
-		target := provider
-		if r.BaseURL != "" {
-			target.BaseURL = r.BaseURL
-		}
+		target := effectiveProviderResourceConfig(provider, &r)
 		// An active official member can recover from cooldown. Do not let
 		// transient health hide it in an otherwise independent pool.
-		if id := providerOfferCatalogID(target); id != "" {
+		id := providerOfferCatalogID(target)
+		if id == "deepseek" {
 			return id
 		}
-		eligible = eligible || halfOpenEligible(r, now)
+		if halfOpenEligible(r, now) {
+			eligible = true
+			if independentID == "" {
+				independentID = id
+			}
+		}
 	}
 	if !eligible && !required {
 		return providerOfferCatalogID(provider)
 	}
-	return ""
+	return independentID
 }
 
 // Inventory is selectable before the operator picks a resource. A mixed
 // pool must keep independent offers visible. Publication then validates
 // the exact resource or group the operator actually selected.
 func inventoryOfferProvider(provider Provider, resources []ProviderResource) Provider {
-	if provider.Type != "deepseek" || strings.TrimSpace(provider.Options["catalog_id"]) != "" {
+	if provider.Type != "deepseek" {
 		return provider
 	}
 	offer := provider
@@ -159,8 +163,8 @@ func inventoryOfferProvider(provider Provider, resources []ProviderResource) Pro
 		if resource.ProviderID != provider.ID || resource.Status != StatusActive {
 			continue
 		}
-		offer.BaseURL = firstNonEmpty(resource.BaseURL, provider.BaseURL)
-		if providerOfferCatalogID(offer) == "" {
+		offer = effectiveProviderResourceConfig(provider, &resource)
+		if providerOfferCatalogID(offer) != "deepseek" {
 			break
 		}
 	}

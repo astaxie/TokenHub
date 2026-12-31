@@ -361,3 +361,37 @@ func TestDeepSeekGroupPublicationFollowsResourceHosts(t *testing.T) {
 		})
 	}
 }
+
+func TestDeepSeekExplicitResourceCatalogMatchesRouting(t *testing.T) {
+	for _, tc := range []struct{ base, catalog string }{
+		{"https://example.org/v1", "deepseek"},
+		{"https://api.deepseek.com", "independent"},
+	} {
+		t.Run(tc.catalog, func(t *testing.T) {
+			store := NewMemoryStore()
+			s := New(store)
+			t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+			p := store.AddProvider(Provider{ID: "manual", Name: "Manual", Type: "deepseek", BaseURL: tc.base, Status: StatusActive, Healthy: true})
+			r, err := store.AddProviderResource(ProviderResource{
+				ID: "r", ProviderID: p.ID, Name: "Selected catalog", Group: "pool", ResourceType: ProviderResourceAPIKey,
+				Options: map[string]string{"catalog_id": tc.catalog}, Status: StatusActive, Healthy: true, APIKey: "synthetic",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := providerOfferCatalogID(inventoryOfferProvider(p, store.ListProviderResources())); got != tc.catalog {
+				t.Errorf("inventory catalog %q", got)
+			}
+			for _, route := range []ModelRoute{{ProviderResourceID: r.ID}, {ResourceGroup: "pool"}, {}} {
+				route.ProviderID, route.ProviderModel = p.ID, "deepseek-chat"
+				if got := s.routePublicationCatalogID(p, route); got != tc.catalog {
+					t.Errorf("publication catalog %q", got)
+				}
+				err := s.validateCatalogModelPublication(p, route)
+				if (err != nil) != (tc.catalog == "deepseek") {
+					t.Errorf("publication error: %v", err)
+				}
+			}
+		})
+	}
+}
