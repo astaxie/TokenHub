@@ -62,72 +62,29 @@ func hasNativeChatContract(adapter ProviderAdapter) bool {
 	}
 }
 
-func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, route RouteSelection, req ChatCompletionRequest, playground bool) (*ChatCompletionRequest, error) {
-	const protocol = providerRouteProtocolChatCompletions
-	rewrite := s.canTransformProviderRequest(call, route, protocol)
-	if !playground && !rewrite {
-		// The public endpoint already filtered the original request before routing.
-		return nil, nil
-	}
-	adapter, err := s.adapterForRoute(route)
-	if err != nil {
-		return nil, nil
-	}
-	if !hasNativeChatContract(adapter) {
-		return nil, nil
-	}
-	if !playground {
-		_, bridge := s.chatRouteBridge(route)
-		if req.Stream {
-			_, bridge = s.streamChatRouteBridge(route)
-		}
-		if bridge {
-			return nil, nil
-		}
-	} else if err := s.nativeChatRouteCompatibility(call, route, req); err != nil {
-		return nil, err
-	}
-	call.Stream = req.Stream
-	if !rewrite || s.hasGatewayProviderCallHookForRoute(call, route, protocol) {
-		return nil, nil
-	}
-	// An account transform may need freshly issued credentials. Refresh and
-	// its failures belong to the leased attempt, including breaker accounting.
-	if route.Resource != nil {
-		if checker, ok := s.store.(providerNativeCredentialRefreshSupportChecker); ok && checker.SupportsNativeProviderResourceCredentialRefresh(*route.Resource) {
-			return nil, nil
-		}
-		route = s.bindUpstreamResource(route)
-	}
-	if err := s.runGatewayChatRequestTransformHooks(ctx, call, route, &req); err != nil {
-		return nil, err
-	}
-	if err := validateNativeChatRoute(adapter, route, req); err != nil {
-		return nil, err
-	}
-	return &req, nil
-}
+// Only explicit local validation before adapter dispatch can return this
+// marker. A hook error, usage evidence or an upstream rejection cannot.
+type unsentChatRequest struct{ error }
 
-// Prepare candidates lazily, in failover order. A staged request belongs to
-// just this candidate and the first attempt. An effort retry needs a new patch.
+func (e *unsentChatRequest) Unwrap() error { return e.error }
+
+// Keep preflight side-effect free. Transforms and provider calls run only
+// after the store grants capacity, on a fresh copy for each attempt.
 func executeChatWithPreflight[T any](
 	ctx context.Context, s *Server, routed RoutedCall, req ChatCompletionRequest, playground bool,
 	invoke func(context.Context, RouteSelection, ChatCompletionRequest, bool, int) (T, Usage, error),
 ) (T, RouteSelection, Usage, []RouteAttempt, error) {
 	allowFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
-	prepare := func(ctx context.Context, candidate RouteSelection) (routedAttempt[T], error) {
+	prepare := func(_ context.Context, candidate RouteSelection) (routedAttempt[T], error) {
 		responses := playground && routeSupportsProviderProtocol(s.adapterRegistry, candidate, providerRouteProtocolCodexResponses)
-		var staged *ChatCompletionRequest
 		if responses {
 			// Playground converts only messages and instructions. The public
 			// Chat bridge separately translates and preserves function calls.
 			if err := checkTextOnlyToolChoice(req); err != nil {
 				return nil, err
 			}
-		} else {
-			var err error
-			staged, err = s.preflightChatCandidate(ctx, routed.Call, candidate, req, playground)
-			if err != nil {
+		} else if playground {
+			if err := s.nativeChatRouteCompatibility(routed.Call, candidate, req); err != nil {
 				return nil, err
 			}
 		}
@@ -136,9 +93,6 @@ func executeChatWithPreflight[T any](
 			prepared, err := s.prepareRouteForUpstream(ctx, route)
 			if err != nil {
 				return zero, Usage{}, err
-			}
-			if staged != nil && !omit {
-				return invoke(ctx, prepared, *staged, omit, attempt)
 			}
 			upstream := req
 			if omit {

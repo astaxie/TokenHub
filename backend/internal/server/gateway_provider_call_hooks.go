@@ -15,7 +15,24 @@ func (s *Server) runGatewayProviderCallHooks(ctx context.Context, call CallConte
 }
 
 func (s *Server) runGatewayProviderCallHooksOutput(ctx context.Context, call CallContext, route RouteSelection, payload any, protocol string, stream io.Writer) (any, Usage, bool, error) {
-	return s.runGatewayProviderCallHooksOutputWithUsagePresence(ctx, call, route, payload, protocol, stream, nil)
+	var reported bool
+	resp, usage, handled, err := s.runGatewayProviderCallHooksOutputWithUsagePresence(ctx, call, route, payload, protocol, stream, &reported)
+	if err != nil || handled || protocol != providerRouteProtocolChatCompletions {
+		return resp, usage, handled, err
+	}
+	// A response-capable hook can decline. Check the actual transformed
+	// request before dispatching it to the native adapter.
+	if req, ok := payload.(ChatCompletionRequest); ok {
+		if adapter, resolveErr := s.adapterForRoute(route); resolveErr == nil && hasNativeChatContract(adapter) {
+			if invalid := validateNativeChatRoute(adapter, route, req); invalid != nil {
+				if !reported {
+					invalid = &unsentChatRequest{invalid}
+				}
+				return nil, usage, false, invalid
+			}
+		}
+	}
+	return resp, usage, false, nil
 }
 
 // Usage presence distinguishes an explicit zero override from absent metering.

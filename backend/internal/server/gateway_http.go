@@ -778,6 +778,20 @@ func executeRoutedWithPreflight[T any](
 				route = prepared
 			}
 			resp, usage, err := call(leaseCtx, route, omitReasoningEffort, len(attempts)+1)
+			var unsent *unsentChatRequest
+			if errors.As(err, &unsent) {
+				err = classifyCallerCancellation(callerCtx, leaseCtx, unsent.error)
+				if releaseErr := cancelUnsentChatAttempt(store, leaseCtx, route, leaseID); releaseErr != nil {
+					return zero, route, Usage{RateLimitTokens: cumulativeTokens}, attempts, releaseErr
+				}
+				if !shouldFailoverRoutedError(err, routeIsBound) || callerCtx.Err() != nil {
+					return zero, route, Usage{RateLimitTokens: cumulativeTokens}, attempts, err
+				}
+				if len(attempts) == 0 {
+					lastErr = err
+				}
+				break
+			}
 			usage, err = classifyMediaAttemptFailure(routed.Call, usage, err)
 			cumulativeTokens = saturatingAddNonNegative(cumulativeTokens, retrievalAttemptQuotaTokens(routed.Call, usage))
 			usage.RateLimitTokens = cumulativeTokens

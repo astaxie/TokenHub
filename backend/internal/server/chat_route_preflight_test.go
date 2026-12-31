@@ -307,3 +307,115 @@ func TestPlaygroundRejectsForcedToolsOnMessageOnlyCodexBridge(t *testing.T) {
 		t.Fatalf("empty forced declaration accepted: %v", err)
 	}
 }
+
+func TestChatHookCapacityOrdering(t *testing.T) {
+	for _, mode := range []string{"decline", "rpm", "concurrency"} {
+		for _, stream := range []bool{false, true} {
+			name := mode
+			if stream {
+				name += "-stream"
+			}
+			t.Run(name, func(t *testing.T) {
+				var calls, hooks atomic.Int32
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls.Add(1)
+					var body struct {
+						Model string `json:"model"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != "claude-sonnet-4-6" {
+						t.Errorf("unexpected upstream model %s: %v", body.Model, err)
+					}
+					if stream {
+						w.Header().Set("Content-Type", "text/event-stream")
+						_, _ = io.WriteString(w, `data: {"type":"message_start","message":{"usage":{"input_tokens":2}}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"served"}}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}
+
+data: {"type":"message_stop"}
+
+`)
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"served"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1}}`)
+				}))
+				defer upstream.Close()
+				store := NewMemoryStore()
+				project := store.CreateProject(Project{Name: "Hook ordering"})
+				_, secret, err := store.CreateAPIKey(project.ID, APIKey{Name: "fixture", Allowed: []string{"alias"}, Status: StatusActive}, "thk_synthetic_order")
+				if err != nil {
+					t.Fatal(err)
+				}
+				store.AddModel(Model{Name: "alias", Modality: "chat", Status: StatusActive})
+				provider := store.AddProvider(Provider{ID: "fixture", Name: "Fixture", Type: ProviderAnthropic, BaseURL: upstream.URL, Status: StatusActive, Healthy: true})
+				for i, id := range []string{"first", "second"} {
+					if i == 0 || mode != "decline" {
+						resource := ProviderResource{ID: id, Name: id, ProviderID: provider.ID, ResourceType: ProviderResourceAPIKey, APIKey: "fake", Status: StatusActive, Healthy: true, RateLimitRPM: 1, MaxConcurrency: 1}
+						if mode == "concurrency" {
+							resource.RateLimitRPM = 0
+						}
+						if _, err := store.AddProviderResource(resource); err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						id = "first"
+					}
+					store.AddRoute(ModelRoute{ModelName: "alias", ProviderID: provider.ID, ProviderResourceID: id, ProviderModel: []string{"claude-opus-5-6", "claude-sonnet-4-6"}[i], Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
+				}
+				s := New(store)
+				t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+				hook := pluginmeta.GatewayHookDescriptor{
+					PluginID: "test.order", HookID: mode, Stage: pluginmeta.StageRequestTransform, FailurePolicy: pluginmeta.FailurePolicyFailClosed,
+					Scope: pluginmeta.GatewayHookScope{ResourceIDs: []string{"first"}}, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+				}
+				if mode == "decline" {
+					hook.Stage = pluginmeta.StageProviderCall
+					hook.Writes = []pluginmeta.GatewayDataClass{pluginmeta.DataProviderResponse}
+					if stream {
+						hook.Writes = []pluginmeta.GatewayDataClass{pluginmeta.DataStreamEvents}
+					}
+				} else {
+					lease, _, err := store.CheckProviderResourceCapacity(context.Background(), "first")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if mode == "rpm" {
+						store.ReleaseProviderResourceCapacity("first", lease)
+					} else {
+						defer store.ReleaseProviderResourceCapacity("first", lease)
+					}
+				}
+				if err := s.gatewayChain.RegisterHook(hook); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+					hooks.Add(1)
+					if mode != "decline" {
+						return pluginmeta.GatewayHookResult{}, NewHTTPError(502, "unexpected_hook", "Unavailable resource reached the hook")
+					}
+					return pluginmeta.GatewayHookResult{Decision: pluginmeta.HookDecisionContinue}, nil
+				})); err != nil {
+					t.Fatal(err)
+				}
+				res := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hello"}}, "temperature": 0.5, "stream": stream}, secret)
+				wantHooks := int32(0)
+				if mode == "decline" {
+					wantHooks = 2
+				}
+				if res.Code != 200 || !strings.Contains(res.Body, "served") || calls.Load() != 1 || hooks.Load() != wantHooks {
+					t.Fatalf("status=%d hooks=%d calls=%d %.175s", res.Code, hooks.Load(), calls.Load(), res.Body)
+				}
+				var attempts []RouteAttemptLog
+				if err := store.db.Where("invoked = ?", true).Find(&attempts).Error; err != nil || len(attempts) != 1 || attempts[0].ProviderModel != "claude-sonnet-4-6" {
+					t.Fatalf("unexpected invoked attempts: %d %v", len(attempts), err)
+				}
+				var count int64
+				if err := store.db.Model(&meteringEntry{}).Where("kind = ?", "attempt_prepared").Count(&count).Error; err != nil || count != 1 {
+					t.Fatalf("prepared attempts=%d: %v", count, err)
+				}
+			})
+		}
+	}
+}
