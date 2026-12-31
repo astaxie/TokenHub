@@ -135,13 +135,30 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 			rejections = append(rejections, jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("model_metadata_missing", "")})
 			continue
 		}
+		// A large request must not be encoded once per account. Reuse results
+		// only within this candidate and the same effective request contract.
+		type contractKey struct {
+			catalog  string
+			forwards bool
+		}
+		type contractResult struct {
+			admission jevAdmission
+			stateless bool
+		}
+		checked := make(map[contractKey]contractResult)
 		rejection := jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("route_unavailable", "")}
 		for i, route := range routed.Routes {
 			if semanticKey(route) != key {
 				continue
 			}
-			scoped := scopedJevModel(model, route.Provider)
-			admission := fits(scoped, s.forwardsProtocolControls(route.Provider.Type))
+			contract := contractKey{requestCatalogID(route.Provider), s.forwardsProtocolControls(route.Provider.Type)}
+			result, found := checked[contract]
+			if !found {
+				scoped := scopedJevModel(model, route.Provider)
+				result = contractResult{fits(scoped, contract.forwards), scoped.Metadata["responses_stateful"] == "false"}
+				checked[contract] = result
+			}
+			admission := result.admission
 			if admission.rejected() {
 				// Keep one rejection per unavailable candidate, even when its
 				// model is served by multiple accounts.
@@ -152,7 +169,7 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 				continue
 			}
 			admitted[i] = true
-			routed.Routes[i].responsesStateless = scoped.Metadata["responses_stateful"] == "false"
+			routed.Routes[i].responsesStateless = result.stateless
 			groups[candidate.ID] = append(groups[candidate.ID], routed.Routes[i])
 		}
 		if len(groups[candidate.ID]) == 0 {
