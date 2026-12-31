@@ -50,6 +50,18 @@ func checkTextOnlyToolChoice(req ChatCompletionRequest) error {
 	return nil
 }
 
+// Use the same set of native converters before delegation and after rewriting.
+// Other providers may accept their own tool types on the wire.
+func hasNativeChatContract(adapter ProviderAdapter) bool {
+	switch adapter.(type) {
+	case AnthropicAdapter, *AnthropicAdapter, GeminiAdapter, *GeminiAdapter, *GoogleSubscriptionAdapter,
+		DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, route RouteSelection, req ChatCompletionRequest, playground bool) (*ChatCompletionRequest, error) {
 	const protocol = providerRouteProtocolChatCompletions
 	rewrite := s.canTransformProviderRequest(call, route, protocol)
@@ -61,10 +73,7 @@ func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, r
 	if err != nil {
 		return nil, nil
 	}
-	switch adapter.(type) {
-	case AnthropicAdapter, *AnthropicAdapter, GeminiAdapter, *GeminiAdapter, *GoogleSubscriptionAdapter,
-		DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
-	default:
+	if !hasNativeChatContract(adapter) {
 		return nil, nil
 	}
 	if !playground {
@@ -109,7 +118,13 @@ func executeChatWithPreflight[T any](
 	prepare := func(ctx context.Context, candidate RouteSelection) (routedAttempt[T], error) {
 		responses := playground && routeSupportsProviderProtocol(s.adapterRegistry, candidate, providerRouteProtocolCodexResponses)
 		var staged *ChatCompletionRequest
-		if !responses {
+		if responses {
+			// Playground converts only messages and instructions. The public
+			// Chat bridge separately translates and preserves function calls.
+			if err := checkTextOnlyToolChoice(req); err != nil {
+				return nil, err
+			}
+		} else {
 			var err error
 			staged, err = s.preflightChatCandidate(ctx, routed.Call, candidate, req, playground)
 			if err != nil {

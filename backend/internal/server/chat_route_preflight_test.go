@@ -239,3 +239,71 @@ func TestChatTransformKeepsRefreshFailuresInsideCapacityLease(t *testing.T) {
 		t.Fatalf("unexpected refreshes: %d", failing.refreshes.Load())
 	}
 }
+
+func TestDelegatedChatChecksReferencesBeforeMixedProviderFailover(t *testing.T) {
+	s := New(NewMemoryStore())
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	s.adapterRegistry.Register(providerGeminiCLISubscription, &GoogleSubscriptionAdapter{ProviderType: providerGeminiCLISubscription}, AdapterCapabilityChat, AdapterCapabilityChatStream)
+	hook := pluginmeta.GatewayHookDescriptor{
+		PluginID: "test.reference", HookID: "rewrite", Stage: pluginmeta.StageRequestTransform,
+		Scope:  pluginmeta.GatewayHookScope{ProviderTypes: []string{ProviderGemini, providerGeminiCLISubscription}},
+		Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+	}
+	if err := s.gatewayChain.RegisterHook(hook); err != nil {
+		t.Fatal(err)
+	}
+	tool := func(name string) any {
+		return map[string]any{"type": "function", "function": map[string]any{"name": name}}
+	}
+	for _, kind := range []string{ProviderGemini, providerGeminiCLISubscription} {
+		routed := RoutedCall{Routes: []RouteSelection{
+			{Provider: Provider{Type: ProviderAnthropic}, ProviderModel: "claude-opus-5-5"},
+			{Provider: Provider{Type: kind}, ProviderModel: "gemini-2.5-flash"},
+		}}
+		for _, stream := range []bool{false, true} {
+			req := ChatCompletionRequest{Stream: stream, Tools: []any{tool("declared")}, ToolChoice: tool("missing")}
+			if got, err := s.compatibleChatRoutes(routed, req); err == nil || AsHTTPError(err).Status != 400 || len(got.Routes) != 0 {
+				t.Fatalf("%s accepted an undeclared function: %v routes=%d", kind, err, len(got.Routes))
+			}
+			req.ToolChoice = tool("declared")
+			if got, err := s.compatibleChatRoutes(routed, req); err != nil || len(got.Routes) != 1 || got.Routes[0].Provider.Type != kind {
+				t.Fatalf("%s rejected a declared function: %v routes=%d", kind, err, len(got.Routes))
+			}
+		}
+	}
+}
+
+func TestGeminiRejectsForcedChoiceWithoutFinalDeclarations(t *testing.T) {
+	for _, choice := range []any{"required", map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}} {
+		req := ChatCompletionRequest{Messages: []ChatMessage{{Role: "user", Content: "hello"}}, ToolChoice: choice}
+		if _, err := buildGeminiRequest("gemini-2.5-flash", req); providerErrorDisposition(err) != ProviderErrorRouteSkipped || AsHTTPError(err).Code != "unsupported_tool_choice" {
+			t.Errorf("missing final declarations for %v: %v", choice, err)
+		}
+	}
+}
+
+func TestPlaygroundRejectsForcedToolsOnMessageOnlyCodexBridge(t *testing.T) {
+	var calls atomic.Int32
+	s, store, _ := newCodexCompatibilityRouteTestServer(t, roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return nil, io.ErrUnexpectedEOF
+	}))
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	tool := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	req := ChatCompletionRequest{Model: codexCompatibilityRouteModel, Messages: []ChatMessage{{Role: "user", Content: "hello"}}, ToolChoice: "required", Tools: []any{tool}}
+	payload := map[string]any{"project_id": store.ListProjects()[0].ID, "model": req.Model, "messages": req.Messages, "tools": req.Tools, "tool_choice": req.ToolChoice}
+	for _, path := range []string{"/api/admin/playground/chat", "/api/admin/playground/chat/stream"} {
+		res := doJSON(t, s.Handler(), http.MethodPost, path, payload, "")
+		if calls.Load() != 0 || !strings.Contains(res.Body, "unsupported_tool_choice") || (strings.HasSuffix(path, "/stream") && !strings.Contains(res.Body, "playground.failed")) {
+			t.Fatalf("%s calls=%d status=%d body=%.500s", path, calls.Load(), res.Code, res.Body)
+		}
+	}
+	converted, err := chatToCodexResponsesRequest(req)
+	if err != nil || string(converted.raw["tool_choice"]) != `"required"` || len(converted.raw["tools"]) == 0 {
+		t.Fatalf("public Chat bridge lost tools: %v", err)
+	}
+	req.Tools = nil
+	if _, err := chatToCodexResponsesRequest(req); err == nil || AsHTTPError(err).Code != "unsupported_tool_choice" {
+		t.Fatalf("empty forced declaration accepted: %v", err)
+	}
+}

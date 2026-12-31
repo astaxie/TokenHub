@@ -143,8 +143,7 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 		return nil
 	}
 	if s.canAdaptChatRequest(call, route, req.Stream) {
-		switch adapter.(type) {
-		case AnthropicAdapter, *AnthropicAdapter, DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
+		if hasNativeChatContract(adapter) {
 			return validateDelegatedChatTools(req)
 		}
 		return nil
