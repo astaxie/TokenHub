@@ -946,6 +946,17 @@ func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
+	platformAdmin, err := store.CreateAdminUser(AdminUser{
+		ID:       "usr_cap_admin",
+		Username: "cap-admin",
+		Name:     "Platform Admin",
+		Email:    "cap-admin@tokenhub.local",
+		Role:     "admin",
+		Status:   StatusActive,
+	}, "admin123456")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	devProject := store.CreateProject(Project{
 		ID:     "prj_cap_secondary_dev",
@@ -995,6 +1006,15 @@ func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *te
 		TeamID: "team_quick_primary",
 		Status: StatusDisabled,
 	})
+	disabledProjectKey, _, err := store.CreateAPIKey(disabledProject.ID, APIKey{
+		Name:        "Existing Disabled Project Key",
+		OwnerUserID: quickLeader.ID,
+		Status:      StatusActive,
+		Metadata:    map[string]string{"created_by": quickLeader.ID},
+	}, "thk_cap_disabled_existing")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	store.CreateResource("project-members", AdminResource{
 		Name:   "Viewer Direct Issue Member",
@@ -1023,6 +1043,7 @@ func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *te
 	quickLeaderToken := sessionToken(quickLeader.ID)
 	viewerDirectToken := sessionToken(viewerWithDirectIssue.ID)
 	secToken := sessionToken(secAdmin.ID)
+	adminToken := sessionToken(platformAdmin.ID)
 
 	type projectCapability struct {
 		ID              string `json:"id"`
@@ -1135,6 +1156,30 @@ func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *te
 		t.Fatalf("disabled secondary maintainer team must block peer key management: %d %s", resp.Code, resp.Body)
 	}
 
+	// Platform admin session: active project allows issuance, disabled project advertises
+	// can_issue_api_keys=false and blocks POST while still allowing GET of existing keys.
+	t.Run("platform_admin_disabled_project", func(t *testing.T) {
+		adminOverview, adminProjects := loadCapabilities(t, adminToken)
+		assertCapability(t, adminOverview, "admin overview active project", devProject.ID, "owner", true)
+		assertCapability(t, adminProjects, "admin projects active project", devProject.ID, "owner", true)
+		assertCapability(t, adminOverview, "admin overview disabled project", disabledProject.ID, "owner", false)
+		assertCapability(t, adminProjects, "admin projects disabled project", disabledProject.ID, "owner", false)
+
+		if resp := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+devProject.ID+"/keys", map[string]any{
+			"name": "Platform Admin Active Project Key",
+		}, adminToken); resp.Code != http.StatusCreated {
+			t.Fatalf("platform admin should issue key on active project: %d %s", resp.Code, resp.Body)
+		}
+		if resp := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+disabledProject.ID+"/keys", map[string]any{
+			"name": "Platform Admin Disabled Project Key",
+		}, adminToken); resp.Code != http.StatusForbidden {
+			t.Fatalf("disabled project must block platform admin key issuance: %d %s", resp.Code, resp.Body)
+		}
+		if resp := doJSON(t, app, http.MethodGet, "/api/admin/projects/"+disabledProject.ID+"/keys", nil, adminToken); resp.Code != http.StatusOK || !strings.Contains(resp.Body, disabledProjectKey.ID) {
+			t.Fatalf("platform admin should still read existing keys on disabled project: %d %s", resp.Code, resp.Body)
+		}
+	})
+
 	// Case 2: Quick Access (overview without teams resource) receives server-computed capability
 	// for primary-team project, disabled project stays non-issueable, and disabling the team revokes access.
 	quickOverview, quickProjects := loadCapabilities(t, quickLeaderToken)
@@ -1142,6 +1187,14 @@ func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *te
 	assertCapability(t, quickProjects, "quick leader projects", quickProject.ID, "maintainer", true)
 	assertCapability(t, quickOverview, "quick leader overview disabled project", disabledProject.ID, "maintainer", false)
 	assertCapability(t, quickProjects, "quick leader projects disabled project", disabledProject.ID, "maintainer", false)
+	if resp := doJSON(t, app, http.MethodPost, "/api/admin/projects/"+disabledProject.ID+"/keys", map[string]any{
+		"name": "Quick Leader Disabled Project Key",
+	}, quickLeaderToken); resp.Code != http.StatusForbidden {
+		t.Fatalf("disabled project must block team leader key issuance: %d %s", resp.Code, resp.Body)
+	}
+	if resp := doJSON(t, app, http.MethodGet, "/api/admin/projects/"+disabledProject.ID+"/keys", nil, quickLeaderToken); resp.Code != http.StatusOK || !strings.Contains(resp.Body, disabledProjectKey.ID) {
+		t.Fatalf("team leader should still read existing keys on disabled project: %d %s", resp.Code, resp.Body)
+	}
 
 	if _, err := store.UpdateResource("teams", "team_quick_primary", AdminResource{Status: StatusDisabled}); err != nil {
 		t.Fatal(err)
@@ -1157,6 +1210,9 @@ func TestProjectCapabilitiesAlignWithKeyIssuanceForIncompleteTeamDirectory(t *te
 		"name": "Disabled Quick Primary Key",
 	}, quickLeaderToken); resp.Code != http.StatusForbidden {
 		t.Fatalf("disabled primary team must block key issuance: %d %s", resp.Code, resp.Body)
+	}
+	if resp := doJSON(t, app, http.MethodGet, "/api/admin/projects/"+disabledProject.ID+"/keys", nil, quickLeaderToken); resp.Code != http.StatusForbidden {
+		t.Fatalf("disabled primary team must block reading project keys: %d %s", resp.Code, resp.Body)
 	}
 
 	// Direct viewer with explicit can_issue_keys=true keeps effective_role="viewer" and can_issue_api_keys=true.

@@ -240,7 +240,7 @@ func (s *Server) serveAdminProjectDelete(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) serveAdminProjectKeysGet(w http.ResponseWriter, r *http.Request, user AdminUser, projectID string) {
-	if !s.canUseProjectForAPIKey(user, projectID) {
+	if !s.canReadProjectAPIKeys(user, projectID) {
 		writeError(w, r, NewHTTPError(403, "project_forbidden", "Project is not available for this user"))
 		return
 	}
