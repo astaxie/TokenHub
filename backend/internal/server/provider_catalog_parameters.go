@@ -48,3 +48,43 @@ func catalogBudgetParameters(parameters []string, endpoints string) []string {
 	}
 	return parameters
 }
+
+// Imported inventory can outlive a provider catalog switch. Keep provenance
+// for display and retirement checks without imposing the old host's request
+// and continuation contracts on the new host.
+func scopedRequestMetadata(metadata map[string]string, targetCatalog string) map[string]string {
+	source := strings.TrimSpace(metadata["provider_catalog_id"])
+	// Old built-in snapshots predate catalog IDs. Recognize their explicit
+	// source marker, never the model name alone.
+	if source == "" && metadata["source"] == "builtin" {
+		switch metadata["upstream_source"] {
+		case "deepseek-api", deepSeekBuiltinSource:
+			source = "deepseek"
+		}
+	}
+	if source == "" || source == strings.TrimSpace(targetCatalog) || !unscopedCatalogInventory(ProviderModel{Metadata: metadata}) {
+		return metadata
+	}
+	scoped := cloneStringMap(metadata)
+	if scoped["request_parameter_profile"] == jevDeepSeekProfile {
+		delete(scoped, "request_parameter_profile")
+	}
+	// Legacy templates already declared statelessness before they had a profile.
+	delete(scoped, "responses_stateful")
+	delete(scoped, "tool_choice_allowed")
+	return scoped
+}
+
+func requestCatalogID(provider Provider) string {
+	if provider.Type == "deepseek" && strings.TrimSpace(provider.BaseURL) != "" {
+		// Routing has already applied the resource's URL override. Sharing
+		// the adapter alone does not imply an official DeepSeek deployment.
+		return providerOfferCatalogID(provider)
+	}
+	return firstNonEmpty(provider.Options["catalog_id"], provider.Type)
+}
+
+func scopedJevModel(model ProviderModel, provider Provider) ProviderModel {
+	model.Metadata = scopedRequestMetadata(model.Metadata, requestCatalogID(provider))
+	return model
+}

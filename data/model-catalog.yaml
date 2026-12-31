@@ -2636,6 +2636,7 @@ models:
     - vision
     - reasoning
     - tools
+    - structured_outputs
     supported_parameters:
     - top_p
     - temperature
@@ -2644,9 +2645,15 @@ models:
     - image_input
     - reasoning
     - tools
+    - tool_choice
+    - response_format
+    - logprobs
+    - top_logprobs
+    - thinking
+    - text
     metadata:
       upstream_source: https://api-docs.deepseek.com/quick_start/pricing/
-      verified_at: '2026-10-10'
+      verified_at: "2026-12-20"
       availability: active
       pricing_status: unverified
       pricing_source: https://api-docs.deepseek.com/quick_start/pricing/
@@ -2663,7 +2670,7 @@ models:
       top_p_note: Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.
       context_limit_label: 1M
       output_limit_label: 384K (393216)
-      catalog_reviewed_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-20"
       lifecycle_status: active
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -2674,6 +2681,10 @@ models:
       provider_model_id: deepseek-flash
       version_source: "https://api-docs.deepseek.com/updates/"
       version_effective_from: "2026-12-14"
+      request_parameter_profile: "deepseek-v4-chat-responses-v1"
+      top_logprobs_range: "0,20"
+      responses_stateful: "false"
+      responses_source: "https://api-docs.deepseek.com/api/create-response/"
   - name: grok-4.7
     title: Grok 4.7
     category: grok
@@ -3820,6 +3831,7 @@ models:
     - vision
     - reasoning
     - tools
+    - structured_outputs
     supported_parameters:
     - top_p
     - temperature
@@ -3829,9 +3841,14 @@ models:
     - reasoning
     - tools
     - top_logprobs
+    - tool_choice
+    - response_format
+    - logprobs
+    - thinking
+    - text
     metadata:
       upstream_source: https://api-docs.deepseek.com/quick_start/pricing/
-      verified_at: '2026-10-10'
+      verified_at: "2026-12-20"
       availability: active
       pricing_status: unverified
       pricing_source: https://api-docs.deepseek.com/quick_start/pricing/
@@ -3848,7 +3865,7 @@ models:
       top_p_note: Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.
       context_limit_label: 1M
       output_limit_label: 384K (393216)
-      catalog_reviewed_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-20"
       lifecycle_status: redirected
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -3868,6 +3885,81 @@ models:
         model retirement is not name rejection.
       version_source: "https://api-docs.deepseek.com/updates/"
       version_effective_from: "2026-12-14"
+      request_parameter_profile: "deepseek-v4-chat-responses-v1"
+      responses_source: "https://api-docs.deepseek.com/api/create-response/"
+  - name: deepseek-v4-flash-vision-exp
+    title: DeepSeek V4.1 Flash (legacy vision alias)
+    category: deepseek
+    family: deepseek
+    modality: chat
+    context_window: 1000000
+    input_modalities:
+    - text
+    - image
+    output_modalities:
+    - text
+    capabilities:
+    - temperature
+    - chat
+    - vision
+    - reasoning
+    - tools
+    - structured_outputs
+    supported_parameters:
+    - top_p
+    - temperature
+    - max_tokens
+    - max_output_tokens
+    - image_input
+    - reasoning
+    - tools
+    - top_logprobs
+    - tool_choice
+    - response_format
+    - logprobs
+    - thinking
+    - text
+    metadata:
+      upstream_source: https://api-docs.deepseek.com/quick_start/pricing/
+      verified_at: "2026-12-20"
+      availability: active
+      pricing_status: unverified
+      pricing_source: https://api-docs.deepseek.com/quick_start/pricing/
+      pricing_note: USD per million tokens; use time-dependent schedule rather than a single flat cost. Peak excludes Chinese
+        public holidays.
+      pricing_schedule: '{"currency":"USD","unit":"per_million_tokens","timezone":"UTC","peak_weekdays":["MO","TU","WE","TH","FR"],"peak_windows":[["01:00","04:00"],["06:00","10:00"]],"holiday_calendar":"Chinese
+        public holidays use off_peak for the entire day","peak":{"input":0.3,"output":1.2,"cache_read":0.006},"off_peak":{"input":0.15,"output":0.6,"cache_read":0.003}}'
+      model_version: "DeepSeek-V4.1-Flash-1214"
+      reasoning_effort_options: none,low,high,max
+      reasoning_effort_default: high
+      reasoning_effort_aliases: '{"minimal":"low","medium":"high","xhigh":"high","ultra":"max"}'
+      parameter_source: https://api-docs.deepseek.com/api/create-chat-completion/
+      temperature_note: temperature has no effect in thinking mode.
+      top_p_note: Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.
+      context_limit_label: 1M
+      output_limit_label: 384K (393216)
+      catalog_reviewed_at: "2026-12-20"
+      lifecycle_status: redirected
+      reasoning_supported: 'true'
+      reasoning_default: 'true'
+      endpoints: responses,chat/completions,anthropic
+      max_output_tokens: '393216'
+      replacement_model: deepseek-flash
+      source: tokenhub-standard-catalog
+      provider_catalog_id: deepseek
+      provider_model_id: deepseek-v4-flash-vision-exp
+      features: function-calling,structured-outputs,reasoning,apply-patch,web-search
+      top_logprobs_range: 0,20
+      responses_stateful: 'false'
+      prompt_cache_mode: automatic
+      custom_tool_names: apply_patch
+      lifecycle_source: https://api-docs.deepseek.com/quick_start/pricing/
+      lifecycle_note: Legacy model names are still accepted, served by V4.1 Flash and billed at current Flash price. Original
+        model retirement is not name rejection.
+      version_source: "https://api-docs.deepseek.com/updates/"
+      version_effective_from: "2026-12-14"
+      request_parameter_profile: "deepseek-v4-chat-responses-v1"
+      responses_source: "https://api-docs.deepseek.com/api/create-response/"
   - name: deepseek-v4-pro
     title: DeepSeek V4 Pro 0813
     category: deepseek
@@ -3883,6 +3975,7 @@ models:
     - chat
     - reasoning
     - tools
+    - structured_outputs
     supported_parameters:
     - top_p
     - temperature
@@ -3891,9 +3984,14 @@ models:
     - reasoning
     - tools
     - top_logprobs
+    - tool_choice
+    - response_format
+    - logprobs
+    - thinking
+    - text
     metadata:
       upstream_source: https://api-docs.deepseek.com/quick_start/pricing/
-      verified_at: '2026-10-10'
+      verified_at: "2026-12-20"
       availability: active
       pricing_status: unverified
       pricing_source: https://api-docs.deepseek.com/quick_start/pricing/
@@ -3907,10 +4005,10 @@ models:
       reasoning_effort_aliases: '{"minimal":"low","medium":"high","xhigh":"high","ultra":"max"}'
       parameter_source: https://api-docs.deepseek.com/api/create-chat-completion/
       temperature_note: temperature has no effect in thinking mode.
-      top_p_note: Only effective in thinking mode (0.95-1.0); lower values clamp to 0.95. Non-thinking mode fixes it at 1.0.
+      top_p_note: "In thinking mode top_p is fixed at 0.95 with tools enabled and 1.0 otherwise. In non-thinking mode it uses the supplied value (default 1.0)."
       context_limit_label: 1M
       output_limit_label: 384K (393216)
-      catalog_reviewed_at: '2026-10-10'
+      catalog_reviewed_at: "2026-12-20"
       lifecycle_status: active
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -3924,6 +4022,8 @@ models:
       responses_stateful: 'false'
       prompt_cache_mode: automatic
       custom_tool_names: apply_patch
+      request_parameter_profile: "deepseek-v4-chat-responses-v1"
+      responses_source: "https://api-docs.deepseek.com/api/create-response/"
   - name: "deepseek/deepseek-v4-flash"
     title: "Deepseek V4 Flash"
     description: "DeepSeek-V4-Flash is a lightweight model meticulously designed by DeepSeek to deliver the ultimate combination of lightning-fast response times and unmatched cost-effectiveness. Engineered with fewer parameters and significantly lower activation overhead, V4-Flash provides an exceptionally fast and economical API service. At its core, V4-Flash demonstrates outstanding reasoning capabilities that closely rival the V4-Pro model. While featuring a slightly streamlined repository of world knowledge, it remains highly capable of satisfying the demands of most application scenarios. In Agentic applications, V4-Flash performs on par with the Pro version when handling standard and fundamental tasks. As the premier choice for developers prioritizing high concurrency, low latency, and cost efficiency, DeepSeek-V4-Flash serves as the optimal solution for deploying large-scale, high-frequency, and lightweight AI workloads."

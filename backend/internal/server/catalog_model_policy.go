@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -70,6 +71,7 @@ type catalogAdvisoryIndex map[string]map[string]map[string]string
 func (s *Server) catalogAdvisories() (catalogAdvisoryIndex, error) {
 	index := catalogAdvisoryIndex{}
 	if s.providerCatalog == nil {
+		applyBuiltinCatalogRetirements(index)
 		return index, nil
 	}
 	entries, _, _, err := s.providerCatalog.loadStored(true)
@@ -83,11 +85,107 @@ func (s *Server) catalogAdvisories() (catalogAdvisoryIndex, error) {
 		}
 		index[entry.ID] = models
 	}
+	applyBuiltinCatalogRetirements(index)
 	return index, nil
 }
 
+// Manual providers may have no catalog ID. Infer the official offer only
+// from a matching adapter and HTTPS origin, never from the model name.
+func providerOfferCatalogID(provider Provider) string {
+	id := strings.TrimSpace(provider.Options["catalog_id"])
+	if id != "" || provider.Type != "deepseek" {
+		return id
+	}
+	u, err := url.Parse(strings.TrimSpace(provider.BaseURL))
+	if err == nil && u.Scheme == "https" && u.User == nil &&
+		strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), "api.deepseek.com") && (u.Port() == "" || u.Port() == "443") {
+		return "deepseek"
+	}
+	return ""
+}
+
+// Use the same resource URL and option overrides as loadRouteCandidates,
+// including the catalog explicitly selected on a resource, group membership
+// and the provider-level fallback when no eligible resource remains.
+func (s *Server) routePublicationCatalogIDs(provider Provider, route ModelRoute) []string {
+	if route.ProviderResourceID != "" {
+		if r, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && r.ProviderID == provider.ID {
+			provider = effectiveProviderResourceConfig(provider, &r)
+		}
+		return []string{providerOfferCatalogID(provider)}
+	}
+	group := strings.TrimSpace(route.ResourceGroup)
+	var ids []string
+	seen := map[string]bool{}
+	include := func(target Provider) {
+		id := providerOfferCatalogID(target)
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	required := providerRouteRequiresResource(provider)
+	for _, r := range s.store.ListProviderResources() {
+		if r.ProviderID != provider.ID {
+			continue
+		}
+		required = required || s.store.IsProviderAccountResourceType(provider.Type, r.ResourceType)
+		if r.Status != StatusActive || (group != "" && r.Group != group) {
+			continue
+		}
+		// Active resources can recover from cooldown. Check every catalog
+		// the group can reach, regardless of the current order or health.
+		include(effectiveProviderResourceConfig(provider, &r))
+	}
+	// An eligible resource can enter cooldown after publication. Always
+	// check a possible provider fallback, including an inferred catalog.
+	if len(ids) == 0 || !required {
+		include(provider)
+	}
+	return ids
+}
+
+// Inventory precedes resource selection. A single active resource must
+// satisfy both its catalog policy and the requested operation. Combining
+// permission from one resource with protocol support from another would
+// advertise a model that cannot be published on either.
+func (s *Server) inventoryOffer(index catalogAdvisoryIndex, provider Provider, model ProviderModel, resources []ProviderResource, now time.Time) (ProviderModel, bool) {
+	var first ProviderModel
+	active := false
+	for i := range resources {
+		resource := &resources[i]
+		if resource.Status != StatusActive {
+			continue
+		}
+		target := effectiveProviderResourceConfig(provider, resource)
+		offer := index.apply(target, model)
+		if !active {
+			first, active = offer, true
+		}
+		if catalogModelPublicationError(offer.Metadata, now) != nil || !retrievalTextInputSupported(offer) {
+			continue
+		}
+		modality := canonicalProviderModality(offer.Modality)
+		if modality == "audio" {
+			if s.providerAudioSupport(target, offer.Metadata["endpoints"]) {
+				return offer, true
+			}
+		} else if s.providerRetrievalSupport(target, modality) {
+			return offer, true
+		}
+	}
+	if active {
+		return first, false
+	}
+	offer := index.apply(provider, model)
+	return offer, catalogModelPublicationError(offer.Metadata, now) == nil && s.providerInventoryRetrievalSupport(provider, offer, resources)
+}
+
 func (index catalogAdvisoryIndex) apply(provider Provider, model ProviderModel) ProviderModel {
-	catalogID := strings.TrimSpace(provider.Options["catalog_id"])
+	return index.applyCatalog(providerOfferCatalogID(provider), model)
+}
+
+func (index catalogAdvisoryIndex) applyCatalog(catalogID string, model ProviderModel) ProviderModel {
 	// Standard templates retain the source offer's provenance. Its retirement
 	// notice does not govern an independently hosted catalog or deployment ID.
 	sourceCatalogID := strings.TrimSpace(model.Metadata["provider_catalog_id"])
@@ -127,22 +225,26 @@ func (s *Server) validateCatalogModelPublication(provider Provider, route ModelR
 	if err != nil {
 		return err
 	}
-	for _, model := range s.store.ListProviderModels() {
-		if model.ProviderID == provider.ID && model.UpstreamModel == route.ProviderModel {
-			model = index.apply(provider, model)
-			if err := catalogModelPublicationError(model.Metadata, time.Now()); err != nil {
-				return err
-			}
-			return catalogModelCostConfigurationError(model)
+	// Custom routes can name an upstream before importing its inventory.
+	// Start from the same unmodified inventory for each possible target.
+	model := ProviderModel{UpstreamModel: route.ProviderModel}
+	for _, stored := range s.store.ListProviderModels() {
+		if stored.ProviderID == provider.ID && stored.UpstreamModel == route.ProviderModel {
+			model = stored
+			break
 		}
 	}
-	// Custom routes can name an upstream before importing its inventory. Apply
-	// the same exact catalog/provider rule, without matching a model globally.
-	metadata := index[strings.TrimSpace(provider.Options["catalog_id"])][route.ProviderModel]
-	if err := catalogModelPublicationError(metadata, time.Now()); err != nil {
-		return err
+	now := time.Now()
+	for _, catalogID := range s.routePublicationCatalogIDs(provider, route) {
+		offer := index.applyCatalog(catalogID, model)
+		if err := catalogModelPublicationError(offer.Metadata, now); err != nil {
+			return err
+		}
+		if err := catalogModelCostConfigurationError(offer); err != nil {
+			return err
+		}
 	}
-	return catalogModelCostConfigurationError(ProviderModel{Metadata: metadata})
+	return nil
 }
 
 func catalogModelCostConfigurationError(model ProviderModel) error {

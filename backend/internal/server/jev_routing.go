@@ -121,12 +121,10 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 	for _, model := range models {
 		metadata[semanticModelKey{model.ProviderID, model.UpstreamModel}] = model
 	}
-	// Adapter capability is a property of the route's provider, not of the
-	// model declaration, so it is looked up before admission runs.
-	providerTypes := map[semanticModelKey]string{}
-	for _, route := range routed.Routes {
-		providerTypes[semanticKey(route)] = route.Provider.Type
-	}
+	// A provider/model can be served by resources with different contracts.
+	// Keep the original metadata intact and retain admission by route index
+	// so an affinity decision cannot reintroduce a rejected resource.
+	admitted := make([]bool, len(routed.Routes))
 	groups := map[string][]RouteSelection{}
 	candidates := []semanticCandidate{}
 	rejections := []jevCandidateRejection{}
@@ -137,23 +135,45 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 			rejections = append(rejections, jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("model_metadata_missing", "")})
 			continue
 		}
-		if admission := fits(model, s.forwardsProtocolControls(providerTypes[key])); admission.rejected() {
-			// Keep the established single-reason audit contract (first reason)
-			// and attach every parameter rejection alongside it.
-			rejections = append(rejections, jevCandidateRejection{
-				CandidateID:      candidate.ID,
-				jevCompatibility: admission.first(),
-				Missing:          admission.Missing,
-			})
-			continue
+		// A large request must not be encoded once per account. Reuse results
+		// only within this candidate and the same effective request contract.
+		type contractKey struct {
+			catalog  string
+			forwards bool
 		}
-		for _, route := range routed.Routes {
-			if semanticKey(route) == key {
-				groups[candidate.ID] = append(groups[candidate.ID], route)
+		type contractResult struct {
+			admission jevAdmission
+			stateless bool
+		}
+		checked := make(map[contractKey]contractResult)
+		rejection := jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("route_unavailable", "")}
+		for i, route := range routed.Routes {
+			if semanticKey(route) != key {
+				continue
 			}
+			contract := contractKey{requestCatalogID(route.Provider), s.forwardsProtocolControls(route.Provider.Type)}
+			result, found := checked[contract]
+			if !found {
+				scoped := scopedJevModel(model, route.Provider)
+				result = contractResult{fits(scoped, contract.forwards), scoped.Metadata["responses_stateful"] == "false"}
+				checked[contract] = result
+			}
+			admission := result.admission
+			if admission.rejected() {
+				// Keep one rejection per unavailable candidate, even when its
+				// model is served by multiple accounts.
+				if rejection.Reason == "route_unavailable" {
+					rejection.jevCompatibility = admission.first()
+					rejection.Missing = admission.Missing
+				}
+				continue
+			}
+			admitted[i] = true
+			routed.Routes[i].responsesStateless = result.stateless
+			groups[candidate.ID] = append(groups[candidate.ID], routed.Routes[i])
 		}
 		if len(groups[candidate.ID]) == 0 {
-			rejections = append(rejections, jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("route_unavailable", "")})
+			rejections = append(rejections, rejection)
 			continue
 		}
 		candidates = append(candidates, semanticCandidate{ID: candidate.ID, Model: candidate.ProviderModel, Criteria: candidate.Criteria})
@@ -196,13 +216,9 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 		bound = bound || route.Route.StickySession
 	}
 	if bound {
-		allowed := map[semanticModelKey]bool{}
-		for _, group := range groups {
-			allowed[semanticKey(group[0])] = true
-		}
 		routes := []RouteSelection{}
-		for _, route := range routed.Routes {
-			if allowed[semanticKey(route)] {
+		for i, route := range routed.Routes {
+			if admitted[i] {
 				routes = append(routes, route)
 			}
 		}
