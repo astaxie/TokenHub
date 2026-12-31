@@ -266,6 +266,7 @@ type Store interface {
 	DeleteTeam(id string) error
 	RunMonitor(id string) (MonitorRunResult, error)
 	CreateApprovalRequest(request ApprovalRequest) ApprovalRequest
+	CreateApprovalRequestChecked(request ApprovalRequest) (ApprovalRequest, error)
 	ListApprovalRequests() []ApprovalRequest
 	GetApprovalRequest(id string) (ApprovalRequest, error)
 	ApproveQuotaRequest(request ApprovalRequest, actorID, reason string, apply func(Store) (any, error)) (ApprovalRequest, any, error)

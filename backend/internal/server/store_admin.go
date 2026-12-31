@@ -280,6 +280,11 @@ func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
 }
 
 func (s *GormStore) CreateApprovalRequest(request ApprovalRequest) ApprovalRequest {
+	created, _ := s.CreateApprovalRequestChecked(request)
+	return created
+}
+
+func (s *GormStore) CreateApprovalRequestChecked(request ApprovalRequest) (ApprovalRequest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -292,8 +297,7 @@ func (s *GormStore) CreateApprovalRequest(request ApprovalRequest) ApprovalReque
 	if request.CreatedAt.IsZero() {
 		request.CreatedAt = time.Now().UTC()
 	}
-	_ = s.db.Create(&request).Error
-	return request
+	return request, s.db.Create(&request).Error
 }
 
 func (s *GormStore) ListApprovalRequests() []ApprovalRequest {

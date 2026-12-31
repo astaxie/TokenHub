@@ -2,11 +2,44 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
 )
+
+func quotaCostEqual(left, right any) bool {
+	leftText, leftOK := quotaCostText(left)
+	rightText, rightOK := quotaCostText(right)
+	if !leftOK || !rightOK {
+		return left == nil && right == nil
+	}
+	leftRat, leftOK := new(big.Rat).SetString(leftText)
+	rightRat, rightOK := new(big.Rat).SetString(rightText)
+	return leftOK && rightOK && leftRat.Cmp(rightRat) == 0
+}
+
+func quotaCostText(value any) (string, bool) {
+	switch typed := value.(type) {
+	case nil:
+		return "0", true
+	case string:
+		return strings.TrimSpace(typed), true
+	case json.Number:
+		return string(typed), true
+	case float64:
+		if math.IsNaN(typed) || math.IsInf(typed, 0) {
+			return "", false
+		}
+		return strconv.FormatFloat(typed, 'f', -1, 64), true
+	case float32:
+		return strconv.FormatFloat(float64(typed), 'f', -1, 32), true
+	default:
+		return fmt.Sprint(typed), true
+	}
+}
 
 var quotaIntegerFields = []string{"rate_limit_rpm", "token_limit_tpm", "daily_requests", "monthly_requests", "daily_tokens", "monthly_tokens", "max_concurrency"}
 var quotaCostFields = []string{"daily_cost_usd", "monthly_cost_usd"}

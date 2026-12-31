@@ -214,6 +214,19 @@ func (s *Server) approvalRequired(user AdminUser, trigger string, resourceType s
 	return s.createApprovalRequest(user, flow.ID, trigger, resourceType, resourceID, payload), true
 }
 
+func (s *Server) approvalRequiredChecked(user AdminUser, trigger string, resourceType string, resourceID string, payload any) (ApprovalRequest, bool, error) {
+	flow, ok := s.matchApprovalFlow(trigger, payload)
+	if !ok {
+		return ApprovalRequest{}, false, nil
+	}
+	request := ApprovalRequest{
+		FlowID: flow.ID, Trigger: trigger, ResourceType: resourceType, ResourceID: resourceID,
+		RequesterID: user.ID, Requester: user.Name, Status: "pending", Payload: snapshotJSON(payload),
+	}
+	created, err := s.store.CreateApprovalRequestChecked(request)
+	return created, true, err
+}
+
 func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger string, resourceType string, resourceID string, payload any) ApprovalRequest {
 	request := ApprovalRequest{
 		FlowID:       flowID,
@@ -292,6 +305,7 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 		return ApprovalRequest{}, false
 	}
 	syncKeys := resource.SyncExistingKeys
+	requestedRevision := resource.UpdatedAt
 	if resourceID != "" {
 		if existing, err := s.findResource(kind, resourceID); err == nil {
 			resource = mergedAdminResource(existing, resource)
@@ -307,7 +321,10 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 		"requested_action": trigger,
 	}
 	if kind == "quota-policies" && resourceID != "" {
-		payload["policy_updated_at"] = resource.UpdatedAt.UTC()
+		if requestedRevision.IsZero() {
+			requestedRevision = resource.UpdatedAt
+		}
+		payload["policy_updated_at"] = requestedRevision.UTC()
 	}
 	if syncKeys {
 		payload["sync_existing_keys"] = true
@@ -962,6 +979,9 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 		var saved AdminResource
 		var err error
 		if request.ResourceID == "" {
+			if request.ResourceType == "quota-policies" && !quotaApprovalTargetStillAbsent(s, payload) {
+				return nil, NewHTTPError(http.StatusConflict, "quota_policy_changed", "A quota policy was created after this request was submitted. Submit a new request.")
+			}
 			saved, err = s.store.CreateResourceChecked(request.ResourceType, resource)
 			if err != nil {
 				return nil, err
@@ -988,6 +1008,24 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 	default:
 		return map[string]any{"applied": false, "reason": "no runtime apply handler"}, nil
 	}
+}
+
+func quotaApprovalTargetStillAbsent(s *Server, payload map[string]any) bool {
+	projectID := strings.TrimSpace(stringFromPayload(payload, "project_id"))
+	if projectID == "" || boolFromPayload(payload, "policy_exists") {
+		return true
+	}
+	project, ok := s.store.GetProject(projectID)
+	if !ok {
+		return false
+	}
+	_, exists := s.projectQuotaPolicy(project)
+	return !exists
+}
+
+func boolFromPayload(payload map[string]any, key string) bool {
+	value, ok := payload[key].(bool)
+	return ok && value
 }
 
 type resourceExportColumn struct {

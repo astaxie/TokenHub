@@ -73,9 +73,14 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		"status":           req.Status,
 		"fields":           req.Fields,
 		"requested_action": "quota_increase",
+		"policy_exists":    hasQuota,
 	}
 	if hasQuota {
-		payload["policy_updated_at"] = quota.UpdatedAt.UTC()
+		if req.UpdatedAt.IsZero() {
+			payload["policy_updated_at"] = quota.UpdatedAt.UTC()
+		} else {
+			payload["policy_updated_at"] = req.UpdatedAt.UTC()
+		}
 	}
 	if req.SyncExistingKeys {
 		payload["sync_existing_keys"] = true

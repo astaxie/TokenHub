@@ -47,7 +47,10 @@ func (s *Server) handleKeyQuotaBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	batchID := NewID("quota_batch")
-	if approval, required := s.approvalRequired(user, "quota_increase", quotaBatchResource, batchID, batch); required {
+	if approval, required, approvalErr := s.approvalRequiredChecked(user, "quota_increase", quotaBatchResource, batchID, batch); approvalErr != nil {
+		writeError(w, r, approvalErr)
+		return
+	} else if required {
 		s.recordAdminAudit(r, user, "request_approval", quotaBatchResource, approval.ID, "", approval)
 		writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval_id": approval.ID})
 		return

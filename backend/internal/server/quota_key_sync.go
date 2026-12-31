@@ -54,7 +54,7 @@ func keyQuotaUpdates(before, after AdminResource) map[string]any {
 		}
 	}
 	for _, field := range quotaCostFields {
-		if _, specified := after.Fields[field]; specified && float64Field(previous, field) != float64Field(after.Fields, field) {
+		if _, specified := after.Fields[field]; specified && !quotaCostEqual(previous[field], after.Fields[field]) {
 			updates["limit_"+field] = 0
 		}
 	}
@@ -78,6 +78,9 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 			}
 			if globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID {
 				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
+			}
+			if !patch.UpdatedAt.IsZero() && !before.UpdatedAt.Equal(patch.UpdatedAt) {
+				return NewHTTPError(409, "quota_policy_changed", "Quota policy changed after it was loaded. Reload the current policy and retry.")
 			}
 		}
 		// Admission locks the key before the project. Acquire the same locks in

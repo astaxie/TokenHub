@@ -485,7 +485,7 @@ export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Proj
   if (!projectQuotaValuesHaveLimit(values)) {
     throw new Error("请先填写至少一项希望提升后的目标额度");
   }
-  const payload = { ...projectQuotaPayload(project, values), sync_existing_keys: syncExistingKeys };
+  const payload = { ...projectQuotaPayload(project, values), ...(quota?.updated_at ? { updated_at: quota.updated_at } : {}), sync_existing_keys: syncExistingKeys };
   const resp = await adminFetch(ctx, `/api/admin/projects/${project.id}/quota-increase`, {
     method: "POST",
     body: JSON.stringify({
@@ -820,7 +820,7 @@ export function numberPayload(values: Record<string, string>, keys: string[]) {
   return payload;
 }
 
-export function resourcePayload(values: Record<string, string>, customFields: FieldConfig[]) {
+export function resourcePayload(values: Record<string, string>, customFields: FieldConfig[], existing?: AdminResource) {
   const fields: Record<string, unknown> = {};
   for (const field of customFields) {
     fields[field.key] = field.type === "number" ? numberOr(values[field.key], 0) : parseLooseValue(values[field.key]);
@@ -829,13 +829,14 @@ export function resourcePayload(values: Record<string, string>, customFields: Fi
     name: values.name,
     description: values.description,
     status: values.status || "active",
+    ...(existing?.updated_at ? { updated_at: existing.updated_at } : {}),
     ...((values.scope === "project" || values.scope === "global") && values.status === "active" && values.sync_existing_keys === "true" ? { sync_existing_keys: true } : {}),
     fields,
   };
 }
 
 export function identityProviderPayload(values: Record<string, string>, fields: FieldConfig[], existing?: AdminResource) {
-  const payload = resourcePayload(values, fields);
+  const payload = resourcePayload(values, fields, existing);
   if (existing && !values.client_secret) {
     payload.fields.client_secret = stringifyValue(existing.fields?.client_secret);
   }
