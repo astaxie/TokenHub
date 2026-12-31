@@ -21,7 +21,7 @@ type callAdmissionResult struct {
 // inside the caller's transaction. Durable background jobs use this helper in
 // the same transaction that records their admitted phase, closing the crash
 // window between consuming quota and persisting the request ID.
-func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key APIKey, modelName string, tokenReservation int64, requestID string) (admission callAdmissionResult, err error) {
+func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key APIKey, modelName string, tokenReservation int64, requestID string, estimatedInputTokens ...int64) (admission callAdmissionResult, err error) {
 	redisAdmitted := false
 	defer func() {
 		if err != nil && redisAdmitted {
@@ -304,6 +304,7 @@ func (s *GormStore) admitCallTransaction(ctx context.Context, tx *gorm.DB, key A
 	if effectiveLimits.TokenLimitTPM > 0 || userPolicy.Enabled() {
 		admission.call.ReservedTokens = maxInt64(tokenReservation, 0)
 	}
+	admission.call.EstimatedInputTokens = firstOptionalInt64(estimatedInputTokens)
 	if err := s.captureMeteringRequest(tx, admission.call, periods); err != nil {
 		return admission, err
 	}

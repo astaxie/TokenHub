@@ -55,6 +55,9 @@ func prepareModelRecord(model Model) (Model, error) {
 	if err := validateAudioPriceMetadata(model.Metadata); err != nil {
 		return Model{}, err
 	}
+	if err := validateContextTierPricingMetadata(model.Metadata); err != nil {
+		return Model{}, err
+	}
 	if err := validateRetrievalPriceMetadata(model.Metadata); err != nil {
 		return Model{}, err
 	}

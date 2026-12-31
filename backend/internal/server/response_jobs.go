@@ -421,7 +421,7 @@ func (s *Server) processResponseJob(job ResponseJob, owner string, leaseTTL time
 	if s.stopResponseJobForShutdown(job, owner, resultTTL) {
 		return
 	}
-	call, retained, err := s.store.AdmitResponseJob(ctx, job.ID, owner, job.LeaseEpoch, key, request.Model, requestTokenReservation(request))
+	call, retained, err := s.store.AdmitResponseJob(ctx, job.ID, owner, job.LeaseEpoch, key, request.Model, requestTokenReservation(request), estimateRequestInputTokens(request))
 	if err != nil {
 		if s.stopResponseJobForShutdown(job, owner, resultTTL) {
 			return
@@ -802,7 +802,7 @@ func (s *Server) finalizeResponseJob(job ResponseJob, owner string, call CallCon
 	completion := GatewayCallCompletion{
 		Call:         call,
 		Route:        route,
-		Usage:        priceUsageAt(call.Model, usage, call.StartedAt),
+		Usage:        priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt),
 		Attempts:     safeAttempts,
 		StatusCode:   statusCode,
 		ErrorCode:    errorCode,

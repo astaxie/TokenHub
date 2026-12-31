@@ -25,7 +25,7 @@ func (s *Server) handleRerank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admittedAt := time.Now().UTC()
-	call, err := s.admitRoutedCall(w, r, project, key, req.Model, false, requestTokenReservation(req))
+	call, err := s.admitRoutedCall(w, r, project, key, req.Model, false, requestTokenReservation(req), estimateRequestInputTokens(req))
 	if err != nil {
 		requestID := s.finishRejectedCall(r, admittedAt, project, key, req.Model, false, err, rerankRequestAuditPayload(req))
 		w.Header().Set("x-request-id", requestID)

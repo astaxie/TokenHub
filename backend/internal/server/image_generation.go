@@ -508,7 +508,7 @@ func (s *Server) emitImageGatewayCallTrace(call CallContext, route RouteSelectio
 	s.emitGatewayCompletionTraceExports(GatewayCallCompletion{
 		Call:       call,
 		Route:      route,
-		Usage:      priceUsageAt(call.Model, usage, call.StartedAt),
+		Usage:      priceUsageAt(call.Model, withInputEstimate(usage, call), call.StartedAt),
 		StatusCode: status,
 		ErrorCode:  code,
 		ClientIP:   clientIP,

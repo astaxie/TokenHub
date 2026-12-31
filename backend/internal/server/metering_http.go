@@ -86,12 +86,19 @@ func (s *Server) handleMeteringPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshot := request.Card.at(request.At)
+	rates, tier, reason := resolvedContextTierRates(snapshot.Rates, snapshot.ContextTiers, request.Usage.PromptTokens, contextTierUsageUnverified(request.Usage, request.Usage.PromptTokens))
+	snapshot.Rates = rates
+	snapshot.ContextTier = tier
 	charge, err := metering.Price(snapshot.Rates, units, snapshot.Currency, request.ExchangeRate)
 	if err != nil {
 		writeError(w, r, NewHTTPError(400, "pricing_incomplete", err.Error()))
 		return
 	}
-	writeJSON(w, 200, map[string]any{"snapshot": snapshot, "charge": charge})
+	response := map[string]any{"snapshot": snapshot, "charge": charge}
+	if reason != "" {
+		response["tier_reason"] = reason
+	}
+	writeJSON(w, 200, response)
 }
 
 func (s *GormStore) PublishMeteringCard(card meteringRateCard) (meteringRateCard, error) {

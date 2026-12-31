@@ -12,20 +12,21 @@ import (
 )
 
 type meteringRequestSnapshot struct {
-	QuotaPeriods *quotaPeriods          `json:"quota_periods,omitempty"`
-	ModelName    string                 `json:"model"`
-	LegacyPrice  *meteringPriceSnapshot `json:"legacy_price,omitempty"`
-	RequestID    string                 `json:"request_id"`
-	ProjectID    string                 `json:"project_id"`
-	ProjectName  string                 `json:"project_name"`
-	APIKeyID     string                 `json:"api_key_id"`
-	APIKeyName   string                 `json:"api_key_name"`
-	UserID       string                 `json:"user_id"`
-	TeamID       string                 `json:"team_id,omitempty"`
-	CostCenter   string                 `json:"cost_center,omitempty"`
-	BudgetDay    string                 `json:"budget_day_utc"`
-	BudgetMonth  string                 `json:"budget_month_utc"`
-	Price        meteringPriceSnapshot  `json:"price"`
+	QuotaPeriods         *quotaPeriods          `json:"quota_periods,omitempty"`
+	ModelName            string                 `json:"model"`
+	LegacyPrice          *meteringPriceSnapshot `json:"legacy_price,omitempty"`
+	RequestID            string                 `json:"request_id"`
+	ProjectID            string                 `json:"project_id"`
+	ProjectName          string                 `json:"project_name"`
+	APIKeyID             string                 `json:"api_key_id"`
+	APIKeyName           string                 `json:"api_key_name"`
+	UserID               string                 `json:"user_id"`
+	TeamID               string                 `json:"team_id,omitempty"`
+	CostCenter           string                 `json:"cost_center,omitempty"`
+	BudgetDay            string                 `json:"budget_day_utc"`
+	BudgetMonth          string                 `json:"budget_month_utc"`
+	EstimatedInputTokens int64                  `json:"estimated_input_tokens,omitempty"`
+	Price                meteringPriceSnapshot  `json:"price"`
 }
 
 type meteringAttemptSnapshot struct {
@@ -50,6 +51,7 @@ type meteringShadowCharge struct {
 	Evidence      *RetrievalUsageEvidence `json:"usage_evidence,omitempty"`
 	Status        string                  `json:"status"`
 	Reason        string                  `json:"reason,omitempty"`
+	Tier          string                  `json:"tier,omitempty"`
 	UsageSource   string                  `json:"usage_source"`
 	Price         *meteringPriceSnapshot  `json:"price,omitempty"`
 	Units         metering.Units          `json:"units"`
@@ -81,6 +83,9 @@ func legacyMeteringPrice(model Model, at time.Time, provider bool) meteringPrice
 	}
 	if provider {
 		snapshot.Rates = providerLegacyMeteringRates(model, resolved, snapshot.Rates, at)
+		snapshot.ContextTiers, _ = parseProviderContextTiers(model.Metadata, "", modelRatesForSupplierFallback(model))
+	} else if model.Metadata[modelPricingModeKey] != "provider" {
+		snapshot.ContextTiers, _ = parseContextTierConfig(model.Metadata)
 	}
 	return snapshot
 }
@@ -99,7 +104,7 @@ func (s *GormStore) captureMeteringRequest(tx *gorm.DB, call CallContext, period
 		applyNativePriceMetadata(&price, call.Model)
 	}
 	legacyPrice := legacyMeteringPrice(call.Model, call.StartedAt, false)
-	snapshot := meteringRequestSnapshot{QuotaPeriods: &periods, ModelName: call.Model.Name, LegacyPrice: &legacyPrice, RequestID: call.RequestID, ProjectID: call.Project.ID, ProjectName: call.Project.Name, APIKeyID: call.Key.ID, APIKeyName: call.Key.Name, UserID: call.AttributedUserID, TeamID: call.Project.TeamID, CostCenter: call.Project.CostCenter, BudgetDay: call.StartedAt.UTC().Format("2006-01-02"), BudgetMonth: call.StartedAt.UTC().Format("2006-01"), Price: price}
+	snapshot := meteringRequestSnapshot{QuotaPeriods: &periods, ModelName: call.Model.Name, LegacyPrice: &legacyPrice, RequestID: call.RequestID, ProjectID: call.Project.ID, ProjectName: call.Project.Name, APIKeyID: call.Key.ID, APIKeyName: call.Key.Name, UserID: call.AttributedUserID, TeamID: call.Project.TeamID, CostCenter: call.Project.CostCenter, BudgetDay: call.StartedAt.UTC().Format("2006-01-02"), BudgetMonth: call.StartedAt.UTC().Format("2006-01"), EstimatedInputTokens: call.EstimatedInputTokens, Price: price}
 	return saveMeteringEntry(tx, call.RequestID+":admission", "admission", call.RequestID, snapshot, call.StartedAt)
 }
 
@@ -226,13 +231,24 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 		result.Reason = "usage_presence_unknown"
 		return result
 	}
-	charge, err := metering.Price(price.Rates, units, price.Currency, price.ExchangeRate)
+	rates := price.Rates
+	if price.ContextTiers != nil {
+		var tierName, reason string
+		rates, tierName, reason = resolvedContextTierRates(price.Rates, price.ContextTiers, usage.PromptTokens, contextTierUsageUnverified(usage, usage.PromptTokens))
+		result.Tier = tierName
+		if reason != "" {
+			result.Reason = reason
+		}
+	}
+	charge, err := metering.Price(rates, units, price.Currency, price.ExchangeRate)
 	if err != nil {
 		result.Reason = "missing_or_invalid_price"
 		return result
 	}
 	result.Status = "estimated"
-	result.Reason = "usage_presence_and_provider_time_basis_unverified"
+	if result.Reason == "" {
+		result.Reason = "usage_presence_and_provider_time_basis_unverified"
+	}
 	result.Charge = &charge
 	return result
 }
@@ -249,6 +265,7 @@ func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Us
 	if err := json.Unmarshal([]byte(entry.Payload), &admission); err != nil {
 		return err
 	}
+	usage.EstimatedInputTokens = admission.EstimatedInputTokens
 	tenant := shadowPrice(&admission.Price, usage, usage.CostUSD)
 	if status >= 400 {
 		tenant.Status = "pending"
@@ -266,10 +283,22 @@ func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Us
 		}
 		legacy := 0.0
 		providerUsage := attempt.Usage
+		providerUsage.EstimatedInputTokens = admission.EstimatedInputTokens
 		providerUsage.TextEvidence = providerUsage.providerTextEvidence
 		knownLegacy := providerLegacyMeteringKnown(attempt.Selection.MeteringSnapshot, providerUsage)
 		if knownLegacy {
 			legacy = s.providerCostUSDAt(attempt.Selection, attempt.Usage, attempt.StartedAt)
+		}
+		// Upstream tier feedback selects a supplier group only for the legacy
+		// fallback price. A published rate card already carries its own explicit
+		// schedule and must not be replaced by legacy model metadata.
+		if providerUsage.SupplierTier != "" && price != nil && price.Source == "legacy_float_configuration" && attempt.Selection.MeteringSnapshot != nil && attempt.Selection.MeteringSnapshot.LegacyModel != nil {
+			legacy := *attempt.Selection.MeteringSnapshot.LegacyModel
+			if tiers, _ := parseProviderContextTiers(legacy.Metadata, providerUsage.SupplierTier, modelRatesForSupplierFallback(legacy)); tiers != nil {
+				aligned := *price
+				aligned.ContextTiers = tiers
+				price = &aligned
+			}
 		}
 		charge := shadowPrice(price, providerUsage, legacy)
 		if !knownLegacy {

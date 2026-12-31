@@ -145,7 +145,7 @@ func (s *Server) handleGeminiGenerate(w http.ResponseWriter, r *http.Request, mo
 		return
 	}
 	admittedAt := time.Now().UTC()
-	call, err := s.admitRoutedCall(w, r, project, key, model, stream, requestTokenReservation(payload))
+	call, err := s.admitRoutedCall(w, r, project, key, model, stream, requestTokenReservation(payload), estimateRequestInputTokens(payload))
 	if err != nil {
 		requestID := s.finishRejectedCall(r, admittedAt, project, key, model, stream, err, guardrailAuditSummary{Model: model})
 		w.Header().Set("x-request-id", requestID)
