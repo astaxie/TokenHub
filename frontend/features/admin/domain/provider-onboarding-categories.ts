@@ -19,7 +19,7 @@ const aggregatorIDs = new Set([
 
 const localIDs = new Set([
   "atomic-chat", "kronk", "lm-studio", "lmstudio", "local", "ollama-local",
-  "privatemode-ai", "vllm",
+  "privatemode-ai", "rapid-mlx", "vllm",
 ]);
 
 const localAdapterTypes = new Set(["local", "lm-studio", "lmstudio", "ollama", "vllm"]);
