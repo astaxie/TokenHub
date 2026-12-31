@@ -124,8 +124,11 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 	// Adapter capability is a property of the route's provider, not of the
 	// model declaration, so it is looked up before admission runs.
 	providerTypes := map[semanticModelKey]string{}
-	for _, route := range routed.Routes {
-		providerTypes[semanticKey(route)] = route.Provider.Type
+	for i, route := range routed.Routes {
+		key := semanticKey(route)
+		providerTypes[key] = route.Provider.Type
+		// Carry this through both normal selection and the affinity-preserving path.
+		routed.Routes[i].responsesStateless = metadata[key].Metadata["responses_stateful"] == "false"
 	}
 	groups := map[string][]RouteSelection{}
 	candidates := []semanticCandidate{}

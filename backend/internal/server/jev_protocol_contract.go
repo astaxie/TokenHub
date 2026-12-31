@@ -227,7 +227,7 @@ func jevCheckAdmission(model ProviderModel, endpoint string, raw map[string]json
 	case jevOpenAIProfile:
 		return jevAdmission{jevCompatibility: jevCheckConditions(model, endpoint, raw)}
 	case jevDeepSeekProfile:
-		return jevAdmission{jevCompatibility: jevDeepSeekConditions(endpoint, raw)}
+		return jevAdmission{jevCompatibility: jevDeepSeekConditions(model.UpstreamModel, endpoint, raw)}
 	}
 	return jevAdmission{}
 }

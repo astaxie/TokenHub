@@ -40,7 +40,8 @@ func builtinProviderCatalogNormalizeBaseURL(id string, raw string) string {
 func applyBuiltinCatalogRetirements(index catalogAdvisoryIndex) {
 	models := index["deepseek"]
 	if models == nil {
-		return
+		models = map[string]map[string]string{}
+		index["deepseek"] = models
 	}
 	for _, id := range []string{"deepseek-chat", "deepseek-reasoner"} {
 		if models[id]["lifecycle_status"] == "" {
