@@ -207,3 +207,31 @@ func TestIndependentHostDoesNotInheritDeepSeekProfile(t *testing.T) {
 		t.Fatalf("independent continuation: %d %s calls=%d", next.Code, next.Body, recorded.calls())
 	}
 }
+
+func TestIndependentHostStoresImagesFromLegacyDeepSeekTemplate(t *testing.T) {
+	var recorded recordedResponses
+	upstream := httptest.NewServer(recorded.handler("resp_legacy"))
+	defer upstream.Close()
+	s, _, _, policy := jevFixture(t)
+	s.config.SemanticRoutingEnabled = false
+	legacy := providerModelsByID(deepSeekCatalogSources(t)["standard"].Models)["deepseek-v4-flash"]
+	// Older templates declared statelessness before request profiles existed.
+	delete(legacy.Metadata, "request_parameter_profile")
+	if legacy.Metadata["responses_stateful"] != "false" {
+		t.Fatal("expected stateless standard template")
+	}
+	configureJevCandidates(t, s.store.(*GormStore), policy, upstream.URL, ProviderOpenAICompatible, `{"catalog_id":"ollama-cloud","responses_store":"on"}`, []ProviderCatalogModel{legacy})
+	img := imageDataURL("X", 1100)
+	first := postResponses(t, s.Handler(), imageTurn("auto-chat", img), "thk_semantic_test", "independent")
+	if first.Code != 200 || !upstreamBool(t, recorded.last(), "store") {
+		t.Errorf("expected storage on independent host, got %d", first.Code)
+	}
+	s.config.MaxMultimodalRequestBytes = 1000
+	next := postResponses(t, s.Handler(), continuedImageTurn("auto-chat", img, "again"), "thk_semantic_test", "independent")
+	if next.Code != 200 || recorded.calls() != 2 || previousResponseID(t, recorded.last()) != "resp_legacy" {
+		t.Fatalf("independent replay: %d %s calls=%d", next.Code, next.Body, recorded.calls())
+	}
+	if legacy.Metadata["responses_stateful"] != "false" {
+		t.Fatal("mutated template provenance")
+	}
+}

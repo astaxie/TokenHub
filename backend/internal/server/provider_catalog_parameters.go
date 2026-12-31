@@ -56,14 +56,12 @@ func scopedRequestMetadata(metadata map[string]string, targetCatalog string) map
 	if source == "" || source == strings.TrimSpace(targetCatalog) || metadata["source"] != "tokenhub-standard-catalog" {
 		return metadata
 	}
-	if metadata["request_parameter_profile"] != jevDeepSeekProfile && metadata["tool_choice_allowed"] == "" {
-		return metadata
-	}
 	scoped := cloneStringMap(metadata)
 	if scoped["request_parameter_profile"] == jevDeepSeekProfile {
 		delete(scoped, "request_parameter_profile")
-		delete(scoped, "responses_stateful")
 	}
+	// Legacy templates already declared statelessness before they had a profile.
+	delete(scoped, "responses_stateful")
 	delete(scoped, "tool_choice_allowed")
 	return scoped
 }
