@@ -347,3 +347,19 @@ func TestIndependentHostStoresImagesFromLegacyDeepSeekTemplate(t *testing.T) {
 		})
 	}
 }
+
+func TestIndependentHostUsingDeepSeekAdapterWithoutCatalog(t *testing.T) {
+	var recorded recordedResponses
+	upstream := httptest.NewServer(recorded.handler("resp_independent"))
+	defer upstream.Close()
+	s, _, _, policy := jevFixture(t)
+	s.config.SemanticRoutingEnabled = false
+	row := providerModelsByID(deepSeekCatalogSources(t)["standard"].Models)["deepseek-flash"]
+	configureJevCandidates(t, s.store.(*GormStore), policy, upstream.URL, "deepseek", `{"responses_store":"on"}`, []ProviderCatalogModel{row})
+	checkIndependentContinuation(t, s, &recorded)
+	direct := Provider{Type: "deepseek", BaseURL: "https://api.deepseek.com/v1"}
+	model := scopedJevModel(providerModelFromCatalog("direct", row), direct)
+	if model.Metadata["responses_stateful"] != "false" || model.Metadata["request_parameter_profile"] != jevDeepSeekProfile {
+		t.Fatal("official direct provider lost its request contract")
+	}
+}
