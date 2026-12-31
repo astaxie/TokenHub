@@ -149,8 +149,8 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 		return nil
 	}
 	const protocol = providerRouteProtocolChatCompletions
-	if len(s.gatewayRequestTransformHooksForRoute(route, protocol)) > 0 ||
-		len(s.gatewayProviderCallHooksForRoute(call, route, protocol, req.Stream)) > 0 {
+	call.Stream = req.Stream
+	if s.canTransformProviderRequest(call, route, protocol) || s.hasGatewayProviderCallHookForRoute(call, route, protocol) {
 		return nil
 	}
 	stream := req.Stream

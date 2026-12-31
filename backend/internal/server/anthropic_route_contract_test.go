@@ -99,6 +99,24 @@ data: {"type":"message_stop"}
 			addRoute("claude-opus-5-6", 1)
 			s := NewWithConfig(store, Config{})
 			t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+			// Unrelated transforms and audit-only hooks cannot rescue an
+			// incompatible request. They must not bypass the preflight.
+			for _, hook := range []pluginmeta.GatewayHookDescriptor{
+				{PluginID: "test.shared", HookID: "other-project", Stage: pluginmeta.StageRequestTransform, Scope: pluginmeta.GatewayHookScope{ProjectIDs: []string{"unrelated"}}, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}},
+				{PluginID: "test.shared", HookID: "observer", Stage: pluginmeta.StageProviderCall, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataAudit}},
+			} {
+				if err := s.gatewayChain.RegisterHook(hook); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+					if hook.HookID == "other-project" {
+						t.Error("ran hook for a different project")
+					}
+					return pluginmeta.GatewayHookResult{}, nil
+				})); err != nil {
+					t.Fatal(err)
+				}
+			}
 			checkHealth := func() {
 				t.Helper()
 				if after, ok := store.GetProviderResource(resource.ID); !ok || !after.Healthy || after.FailureCount != 0 {
@@ -209,5 +227,37 @@ func TestClaudeSamplingDefaultsRemainLocalToAdapter(t *testing.T) {
 		if err != nil || (req.Temperature != nil && body["temperature"] != temperature) || (req.TopP != nil && body["top_p"] != topP) {
 			t.Fatalf("legacy controls changed: %v, %v", body, err)
 		}
+	}
+}
+
+func TestClaudePreflightOnlyDefersToEligibleHooks(t *testing.T) {
+	s := New(NewMemoryStore())
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	route := RouteSelection{Provider: Provider{ID: "current", Type: ProviderAnthropic}, ProviderModel: "claude-opus-5-6"}
+	call := CallContext{Project: Project{ID: "here"}, Key: APIKey{ID: "current-key"}}
+	register := func(id string, stage pluginmeta.GatewayHookStage, scope pluginmeta.GatewayHookScope, output pluginmeta.GatewayDataClass) {
+		t.Helper()
+		if err := s.gatewayChain.RegisterHook(pluginmeta.GatewayHookDescriptor{PluginID: "test.eligibility", HookID: id, Stage: stage, Scope: scope, Writes: []pluginmeta.GatewayDataClass{output}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register("different-key", pluginmeta.StageRequestTransform, pluginmeta.GatewayHookScope{APIKeyIDs: []string{"another-key"}}, pluginmeta.DataProviderRequest)
+	register("different-operation", pluginmeta.StageRequestTransform, pluginmeta.GatewayHookScope{Operations: []string{"different"}}, pluginmeta.DataProviderRequest)
+	register("audit", pluginmeta.StageRequestTransform, pluginmeta.GatewayHookScope{}, pluginmeta.DataAudit)
+	oversize := ChatCompletionRequest{MaxTokens: 128001}
+	if err := s.nativeChatRouteCompatibility(call, route, oversize); providerErrorDisposition(err) != ProviderErrorRouteSkipped {
+		t.Fatalf("unmatched hook bypassed preflight: %v", err)
+	}
+	register("sync-only", pluginmeta.StageProviderCall, pluginmeta.GatewayHookScope{}, pluginmeta.DataProviderResponse)
+	if err := s.nativeChatRouteCompatibility(call, route, oversize); err != nil {
+		t.Fatalf("eligible hook rejected: %v", err)
+	}
+	oversize.Stream = true
+	if err := s.nativeChatRouteCompatibility(call, route, oversize); providerErrorDisposition(err) != ProviderErrorRouteSkipped {
+		t.Fatalf("sync hook bypassed streaming preflight: %v", err)
+	}
+	register("stream", pluginmeta.StageProviderCall, pluginmeta.GatewayHookScope{}, pluginmeta.DataStreamEvents)
+	if err := s.nativeChatRouteCompatibility(call, route, oversize); err != nil {
+		t.Fatalf("eligible stream hook rejected: %v", err)
 	}
 }

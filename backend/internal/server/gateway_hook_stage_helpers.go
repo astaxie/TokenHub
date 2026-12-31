@@ -39,16 +39,35 @@ func (s *Server) hasGatewayProviderCallHookForRoute(call CallContext, route Rout
 	return false
 }
 
+func gatewayProviderHookTarget(call CallContext, route RouteSelection, protocol, operation string) pluginmeta.GatewayHookScopeTarget {
+	return pluginmeta.GatewayHookScopeTarget{
+		ProjectID: call.Project.ID, APIKeyID: call.Key.ID,
+		ProviderType: route.Provider.Type, ProviderID: route.Provider.ID,
+		ResourceID: routeResourceID(route), ResourceType: routeResourceType(route),
+		RouteProtocol: protocol, Operation: operation,
+	}
+}
+
+// The transform runner also considers project, key and operation. A hook
+// outside this request's scope or without write access cannot repair it.
+func (s *Server) canTransformProviderRequest(call CallContext, route RouteSelection, protocol string) bool {
+	if !s.hasGatewayHookStage(pluginmeta.StageRequestTransform) {
+		return false
+	}
+	target := gatewayProviderHookTarget(call, route, protocol, "request_transform")
+	for _, hook := range s.gatewayChain.Hooks(pluginmeta.StageRequestTransform) {
+		if slices.Contains(hook.Writes, pluginmeta.DataProviderRequest) && pluginmeta.GatewayHookScopeMatches(hook, target) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) gatewayProviderCallHooksForRoute(call CallContext, route RouteSelection, protocol string, stream bool) []pluginmeta.GatewayHookDescriptor {
 	if !s.hasGatewayHookStage(pluginmeta.StageProviderCall) {
 		return nil
 	}
-	target := pluginmeta.GatewayHookScopeTarget{
-		ProjectID: call.Project.ID, APIKeyID: call.Key.ID,
-		ProviderType: route.Provider.Type, ProviderID: route.Provider.ID,
-		ResourceID: routeResourceID(route), ResourceType: routeResourceType(route),
-		RouteProtocol: protocol, Operation: "provider_call",
-	}
+	target := gatewayProviderHookTarget(call, route, protocol, "provider_call")
 	hooks := []pluginmeta.GatewayHookDescriptor{}
 	for _, hook := range s.gatewayChain.Hooks(pluginmeta.StageProviderCall) {
 		responseOutput := slices.Contains(hook.Writes, pluginmeta.DataProviderResponse)
