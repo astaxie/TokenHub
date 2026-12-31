@@ -377,10 +377,9 @@ func (s *Server) exchangeOpenAIAccountOAuth(ctx context.Context, req providerAcc
 	return info, nil
 }
 
-func (s *Server) prepareRouteForUpstream(ctx context.Context, route RouteSelection) (RouteSelection, error) {
-	if route.Resource == nil {
-		return route, nil
-	}
+// bindUpstreamResource only copies local resource settings. Any credential
+// refresh must happen inside the leased upstream attempt.
+func (s *Server) bindUpstreamResource(route RouteSelection) RouteSelection {
 	stampResponsesRequestCompression(&route.Provider, route.Resource)
 	// Account adapters own their credential/session lifecycle even when they
 	// have no native refresh handler. Bind the router's selected account first.
@@ -391,6 +390,14 @@ func (s *Server) prepareRouteForUpstream(ctx context.Context, route RouteSelecti
 		}
 		route.Provider.Options["resource_id"] = routeResourceID(route)
 	}
+	return route
+}
+
+func (s *Server) prepareRouteForUpstream(ctx context.Context, route RouteSelection) (RouteSelection, error) {
+	if route.Resource == nil {
+		return route, nil
+	}
+	route = s.bindUpstreamResource(route)
 	supportChecker, ok := s.store.(providerNativeCredentialRefreshSupportChecker)
 	if !ok || !supportChecker.SupportsNativeProviderResourceCredentialRefresh(*route.Resource) {
 		return route, nil

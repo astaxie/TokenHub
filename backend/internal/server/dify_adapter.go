@@ -163,6 +163,9 @@ func (a DifyAdapter) Probe(ctx context.Context, provider Provider, resource Prov
 }
 
 func (a DifyAdapter) do(ctx context.Context, provider Provider, req ChatCompletionRequest, mode string, stream bool) (*http.Response, error) {
+	if err := checkTextOnlyToolChoice(req); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(provider.BaseURL) == "" {
 		return nil, newProviderMisconfigured("Dify provider base_url is required")
 	}

@@ -42,14 +42,15 @@ func validateAllowedChatTools(raw, subset any) error {
 	return nil
 }
 
-// Only a candidate whose native contract depends on a request rewrite needs
-// early preparation. Never run a provider_call hook outside the resource lease.
-type stagedChatRequest struct {
-	provider Provider
-	request  ChatCompletionRequest
+// Text-only adapters cannot honor a forced choice or an explicit subset.
+func checkTextOnlyToolChoice(req ChatCompletionRequest) error {
+	if req.ToolChoice != nil && req.ToolChoice != "auto" && req.ToolChoice != "none" {
+		return modelRouteIncompatible("unsupported_tool_choice", "This provider cannot enforce tool choice")
+	}
+	return nil
 }
 
-func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, route RouteSelection, req ChatCompletionRequest, playground bool) (*stagedChatRequest, error) {
+func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, route RouteSelection, req ChatCompletionRequest, playground bool) (*ChatCompletionRequest, error) {
 	const protocol = providerRouteProtocolChatCompletions
 	rewrite := s.canTransformProviderRequest(call, route, protocol)
 	if !playground && !rewrite {
@@ -61,7 +62,8 @@ func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, r
 		return nil, nil
 	}
 	switch adapter.(type) {
-	case AnthropicAdapter, *AnthropicAdapter, GeminiAdapter, *GeminiAdapter, *GoogleSubscriptionAdapter:
+	case AnthropicAdapter, *AnthropicAdapter, GeminiAdapter, *GeminiAdapter, *GoogleSubscriptionAdapter,
+		DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
 	default:
 		return nil, nil
 	}
@@ -80,17 +82,21 @@ func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, r
 	if !rewrite || s.hasGatewayProviderCallHookForRoute(call, route, protocol) {
 		return nil, nil
 	}
-	prepared, err := s.prepareRouteForUpstream(ctx, route)
-	if err != nil {
+	// An account transform may need freshly issued credentials. Refresh and
+	// its failures belong to the leased attempt, including breaker accounting.
+	if route.Resource != nil {
+		if checker, ok := s.store.(providerNativeCredentialRefreshSupportChecker); ok && checker.SupportsNativeProviderResourceCredentialRefresh(*route.Resource) {
+			return nil, nil
+		}
+		route = s.bindUpstreamResource(route)
+	}
+	if err := s.runGatewayChatRequestTransformHooks(ctx, call, route, &req); err != nil {
 		return nil, err
 	}
-	if err := s.runGatewayChatRequestTransformHooks(ctx, call, prepared, &req); err != nil {
+	if err := validateNativeChatRoute(adapter, route, req); err != nil {
 		return nil, err
 	}
-	if err := validateNativeChatRoute(adapter, prepared, req); err != nil {
-		return nil, err
-	}
-	return &stagedChatRequest{provider: prepared.Provider, request: req}, nil
+	return &req, nil
 }
 
 // Prepare candidates lazily, in failover order. A staged request belongs to
@@ -102,7 +108,7 @@ func executeChatWithPreflight[T any](
 	allowFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
 	prepare := func(ctx context.Context, candidate RouteSelection) (routedAttempt[T], error) {
 		responses := playground && routeSupportsProviderProtocol(s.adapterRegistry, candidate, providerRouteProtocolCodexResponses)
-		var staged *stagedChatRequest
+		var staged *ChatCompletionRequest
 		if !responses {
 			var err error
 			staged, err = s.preflightChatCandidate(ctx, routed.Call, candidate, req, playground)
@@ -111,15 +117,13 @@ func executeChatWithPreflight[T any](
 			}
 		}
 		return func(ctx context.Context, route RouteSelection, omit bool, attempt int) (T, Usage, error) {
-			if staged != nil && !omit {
-				// Preserve the metering snapshot added after preflight.
-				route.Provider = staged.provider
-				return invoke(ctx, route, staged.request, omit, attempt)
-			}
 			var zero T
 			prepared, err := s.prepareRouteForUpstream(ctx, route)
 			if err != nil {
 				return zero, Usage{}, err
+			}
+			if staged != nil && !omit {
+				return invoke(ctx, prepared, *staged, omit, attempt)
 			}
 			upstream := req
 			if omit {

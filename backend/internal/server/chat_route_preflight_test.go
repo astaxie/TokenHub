@@ -169,3 +169,73 @@ func TestDelegatedAllowedToolsChecksEveryReference(t *testing.T) {
 		}
 	}
 }
+
+func TestForcedToolsSkipTextOnlyFallbacks(t *testing.T) {
+	s := New(NewMemoryStore())
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	routes := []RouteSelection{
+		{Provider: Provider{Type: ProviderAnthropic}, ProviderModel: "claude-opus-5-5"},
+		{Provider: Provider{Type: ProviderDify}, ProviderModel: "app"},
+		{Provider: Provider{Type: ProviderMock}, ProviderModel: "echo"},
+	}
+	tool := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	for _, stream := range []bool{false, true} {
+		for _, choice := range []any{"required", tool} {
+			req := ChatCompletionRequest{Stream: stream, ToolChoice: choice, Tools: []any{tool}}
+			if out, err := s.compatibleChatRoutes(RoutedCall{Routes: routes}, req); err == nil || len(out.Routes) != 0 {
+				t.Fatalf("forced choice reached a text-only fallback: %v, routes=%d", err, len(out.Routes))
+			}
+			withTools := append(routes, RouteSelection{Provider: Provider{Type: ProviderAnthropic}, ProviderModel: "claude-haiku-5-5"})
+			out, err := s.compatibleChatRoutes(RoutedCall{Routes: withTools}, req)
+			if err != nil || len(out.Routes) != 1 || out.Routes[0].ProviderModel != "claude-haiku-5-5" {
+				t.Fatalf("missing tool-capable fallback: %v, routes=%d", err, len(out.Routes))
+			}
+		}
+	}
+}
+
+type failingChatRefreshStore struct {
+	*GormStore
+	refreshes atomic.Int32
+}
+
+func (*failingChatRefreshStore) SupportsNativeProviderResourceCredentialRefresh(ProviderResource) bool {
+	return true
+}
+func (s *failingChatRefreshStore) RefreshProviderResourceCredentials(context.Context, string, bool) (ProviderResourceCredentials, error) {
+	s.refreshes.Add(1)
+	return ProviderResourceCredentials{}, NewHTTPError(http.StatusServiceUnavailable, "refresh_unavailable", "Temporary token service error")
+}
+
+func TestChatTransformKeepsRefreshFailuresInsideCapacityLease(t *testing.T) {
+	store, secret, id := newResourceRoutedStore(t, "refresh_fixture")
+	store.failureThreshold = 2
+	failing := &failingChatRefreshStore{GormStore: store}
+	s := New(failing)
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	s.adapterRegistry.Register("refresh_fixture", &GoogleSubscriptionAdapter{ProviderType: providerGeminiCLISubscription}, AdapterCapabilityChat)
+	hook := pluginmeta.GatewayHookDescriptor{PluginID: "test.refresh", HookID: "observe", Stage: pluginmeta.StageRequestTransform, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}}
+	if err := s.gatewayChain.RegisterHook(hook); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+		return pluginmeta.GatewayHookResult{Decision: pluginmeta.HookDecisionContinue}, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]any{"model": "gpt-4.1-mini", "messages": []any{map[string]any{"role": "user", "content": "hello"}}}
+	for _, token := range []string{secret, secondBreakerSecret(t, store)} {
+		resp := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", payload, token)
+		if resp.Code != 503 || !strings.Contains(resp.Body, "refresh_unavailable") {
+			t.Fatalf("refresh: %d %.200s", resp.Code, resp.Body)
+		}
+	}
+	resource := findResource(t, store, id)
+	if resource.Healthy || resource.CooldownUntil == nil || resource.FailureCount < 2 {
+		t.Fatalf("refresh failures did not trip the breaker: healthy=%v failures=%d", resource.Healthy, resource.FailureCount)
+	}
+	_ = doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", payload, secret)
+	if failing.refreshes.Load() != 2 {
+		t.Fatalf("unexpected refreshes: %d", failing.refreshes.Load())
+	}
+}

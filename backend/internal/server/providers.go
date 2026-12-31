@@ -88,6 +88,9 @@ type ResponsesCompactAdapter interface {
 type MockAdapter struct{}
 
 func (a MockAdapter) Chat(ctx context.Context, provider Provider, providerModel string, req ChatCompletionRequest) (any, Usage, error) {
+	if err := checkTextOnlyToolChoice(req); err != nil {
+		return nil, Usage{}, err
+	}
 	text := "Echo: " + ChatPromptText(req.Messages)
 	usage := Usage{
 		PromptTokens:     EstimateTextTokens(ChatPromptText(req.Messages)),
@@ -114,6 +117,9 @@ func (a MockAdapter) Chat(ctx context.Context, provider Provider, providerModel 
 }
 
 func (a MockAdapter) ChatStream(ctx context.Context, provider Provider, providerModel string, req ChatCompletionRequest, w io.Writer) (Usage, error) {
+	if err := checkTextOnlyToolChoice(req); err != nil {
+		return Usage{}, err
+	}
 	prompt := ChatPromptText(req.Messages)
 	text := "Echo: " + prompt
 	parts := []string{text}

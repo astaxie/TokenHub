@@ -144,7 +144,7 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 	}
 	if s.canAdaptChatRequest(call, route, req.Stream) {
 		switch adapter.(type) {
-		case AnthropicAdapter, *AnthropicAdapter:
+		case AnthropicAdapter, *AnthropicAdapter, DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
 			return validateDelegatedChatTools(req)
 		}
 		return nil
@@ -155,6 +155,8 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 func validateNativeChatRoute(adapter ProviderAdapter, route RouteSelection, req ChatCompletionRequest) error {
 	stream := req.Stream
 	switch a := adapter.(type) {
+	case DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
+		return checkTextOnlyToolChoice(req)
 	case AnthropicAdapter:
 		return a.chatRouteCompatibility(route.ProviderModel, req)
 	case *AnthropicAdapter:
@@ -168,7 +170,14 @@ func validateNativeChatRoute(adapter ProviderAdapter, route RouteSelection, req 
 	}
 	modelID := geminiModelID(route.ProviderModel)
 	contract := geminiContractFor(modelID)
-	return contract.validate(modelID, req, contract.outputLimit(stream))
+	if err := contract.validate(modelID, req, contract.outputLimit(stream)); err != nil {
+		return err
+	}
+	choice, err := parseChatToolChoice(req.ToolChoice)
+	if err != nil {
+		return err
+	}
+	return validateForcedChatTools(choice, req.Tools, false)
 }
 
 func (s *Server) compatibleChatRoutes(routed RoutedCall, req ChatCompletionRequest) (RoutedCall, error) {
