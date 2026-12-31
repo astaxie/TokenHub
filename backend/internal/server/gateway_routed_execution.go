@@ -35,14 +35,20 @@ func (s *Server) executeRoutedCompact(r *http.Request, routed RoutedCall, reques
 	})
 }
 
+// The attempt number includes candidates that failed capacity acquisition.
+// Local preflight rejections never reach capacity or count as attempts.
+type routedAttempt[T any] func(context.Context, RouteSelection, bool, int) (T, Usage, error)
+
+func executeRoutedWithStore[T any](
+	ctx context.Context, store Store, routed RoutedCall, allowReasoningEffortFallback bool, call routedAttempt[T],
+) (T, RouteSelection, Usage, []RouteAttempt, error) {
+	return executeRoutedWithPreflight(ctx, store, routed, allowReasoningEffortFallback,
+		func(context.Context, RouteSelection) (routedAttempt[T], error) { return call, nil })
+}
+
 func (s *Server) executeRoutedPlaygroundChat(r *http.Request, routed RoutedCall, req ChatCompletionRequest) (any, RouteSelection, Usage, []RouteAttempt, error) {
-	allowEffortFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
-	return executeRoutedWithStore(r.Context(), s.store, routed, allowEffortFallback, func(ctx context.Context, route RouteSelection, omitReasoningEffort bool, _ int) (any, Usage, error) {
+	return executeChatWithPreflight(r.Context(), s, routed, req, true, func(ctx context.Context, route RouteSelection, upstreamReq ChatCompletionRequest, omitReasoningEffort bool, _ int) (any, Usage, error) {
 		responsesReq, useResponses, err := playgroundResponsesRequestForRoute(s.adapterRegistry, route, req)
-		if err != nil {
-			return nil, Usage{}, err
-		}
-		route, err = s.prepareRouteForUpstream(ctx, route)
 		if err != nil {
 			return nil, Usage{}, err
 		}
@@ -62,13 +68,6 @@ func (s *Server) executeRoutedPlaygroundChat(r *http.Request, routed RoutedCall,
 				s.removeProviderResourceModel(ctx, route)
 			}
 			return resp, usage, err
-		}
-		upstreamReq := req
-		if omitReasoningEffort {
-			upstreamReq.ReasoningEffort = nil
-		}
-		if transformErr := s.runGatewayChatRequestTransformHooks(ctx, routed.Call, route, &upstreamReq); transformErr != nil {
-			return nil, Usage{}, transformErr
 		}
 		if resp, usage, handled, err := s.runGatewayProviderCallHooks(ctx, routed.Call, route, upstreamReq, providerRouteProtocolChatCompletions); err != nil || handled {
 			return resp, usage, err

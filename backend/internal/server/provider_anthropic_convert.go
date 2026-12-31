@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -15,6 +14,10 @@ const anthropicDefaultMaxTokens = 1024
 // buildAnthropicRequest renders an OpenAI chat request as an Anthropic Messages
 // request body.
 func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reasoningEffort *string) (map[string]any, error) {
+	choice, err := prepareAnthropicControls(providerModel, &req)
+	if err != nil {
+		return nil, err
+	}
 	system, messages, err := anthropicMessagesFromChat(req.Messages)
 	if err != nil {
 		return nil, err
@@ -52,22 +55,12 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 	if err != nil {
 		return nil, err
 	}
-	choice, err := parseChatToolChoice(req.ToolChoice)
-	if err != nil {
-		return nil, err
-	}
 	if len(tools) > 0 {
-		if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
-			return nil, unsupportedContentError(fmt.Sprintf("tool_choice names %q which is not present in tools", choice.Name))
-		}
 		payload["tools"] = anthropicToolDefinitions(tools)
 		// tool_choice "none" keeps the tool definitions in place. Dropping them
 		// would change the tool system prompt, token usage and prompt-cache
 		// prefix, so it is not an equivalent rewrite.
 		payload["tool_choice"] = anthropicToolChoice(choice, req.ParallelToolCalls)
-	}
-	if err := validateCurrentAnthropicToolChoice(providerModel, payload); err != nil {
-		return nil, err
 	}
 	return payload, nil
 }

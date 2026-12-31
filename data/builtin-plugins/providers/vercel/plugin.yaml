@@ -26,7 +26,7 @@ capabilities:
       base_url: ""
       doc_url: "https://github.com/vercel/ai/tree/5eb85cc45a259553501f535b8ac79a77d0e79223/packages/gateway"
       categories: []
-      models_count: 293
+      models_count: 303
 permissions:
   network:
     allow: []

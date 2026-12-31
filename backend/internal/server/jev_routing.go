@@ -32,8 +32,42 @@ func (s *Server) applySemanticRouting(ctx context.Context, routed *RoutedCall, r
 	text, eligible := jevChatText(req)
 	_, scope := chatCompletionSessionIdentifier(headers, req)
 	return s.applyJevRouting(ctx, routed, text, eligible && scope == sessionScopeNone, func(model ProviderModel, adapterForwards bool) jevAdmission {
+		result := jevChatAdmission(model, req, adapterForwards)
+		if result.first().Reason != "unsupported_tool_choice" || !s.deferJevToolChoice(routed, model, req.Stream) {
+			return result
+		}
+		// Recheck all other constraints, including explicit parameter denials.
+		// Native conversion validates the actual choice after the hook runs.
+		model.Metadata = cloneStringMap(model.Metadata)
+		delete(model.Metadata, "tool_choice_allowed")
 		return jevChatAdmission(model, req, adapterForwards)
 	})
+}
+
+// Jev selects a provider/model group, but hooks can be resource-specific.
+// Only defer the native tool-choice check when every remaining route in the
+// group can transform the request or provide its own response.
+func (s *Server) deferJevToolChoice(routed *RoutedCall, model ProviderModel, stream bool) bool {
+	matched := false
+	for _, route := range routed.Routes {
+		if route.Provider.ID != model.ProviderID || route.ProviderModel != model.UpstreamModel {
+			continue
+		}
+		if !s.canAdaptChatRequest(routed.Call, route, stream) {
+			return false
+		}
+		adapter, err := s.adapterForRoute(route)
+		if err != nil {
+			return false
+		}
+		switch adapter.(type) {
+		case AnthropicAdapter, *AnthropicAdapter:
+			matched = true
+		default:
+			return false
+		}
+	}
+	return matched
 }
 
 func jevChatText(req ChatCompletionRequest) (string, bool) {

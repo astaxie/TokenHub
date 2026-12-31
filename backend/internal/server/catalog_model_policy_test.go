@@ -150,6 +150,30 @@ func TestReviewedModelsSurviveRefreshWithoutFreezingOtherModels(t *testing.T) {
 	}
 }
 
+func TestCatalogAdvisoriesKeepPlannedRetirementsProviderScoped(t *testing.T) {
+	const id = "step-tts-2"
+	source := map[string]string{"provider_catalog_id": "stepfun", "provider_model_id": id, "planned_shutdown_date": "2026-12-24", "call_support": "unsupported", "call_support_scope": "catalog-only"}
+	model := ProviderModel{UpstreamModel: id, Metadata: source}
+	current := map[string]string{"planned_shutdown_date": "2027-01-01"}
+	index := catalogAdvisoryIndex{"stepfun": {id: current}}
+	direct := Provider{Options: map[string]string{"catalog_id": "stepfun"}}
+	hosted := Provider{Options: map[string]string{"catalog_id": "other"}}
+	if got := index.apply(hosted, model); got.Metadata["planned_shutdown_date"] != "" {
+		t.Error("planned date leaked to independent host")
+	}
+	got := index.apply(direct, model)
+	if got.Metadata["planned_shutdown_date"] != "2027-01-01" || got.Metadata["call_support_scope"] != "" {
+		t.Errorf("stale advisory: %v", got.Metadata)
+	}
+	delete(current, "planned_shutdown_date")
+	if got := index.apply(direct, model); got.Metadata["planned_shutdown_date"] != "" {
+		t.Error("withdrawn date survived refresh")
+	}
+	if source["planned_shutdown_date"] != "2026-12-24" {
+		t.Error("overlay mutated inventory")
+	}
+}
+
 func TestInventoryNeedsOneResourceWithBothCatalogAndProtocolSupport(t *testing.T) {
 	s := New(NewMemoryStore())
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })

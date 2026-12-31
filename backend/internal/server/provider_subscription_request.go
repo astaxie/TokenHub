@@ -30,6 +30,13 @@ func anthropicToBridgedResponsesRequest(providerType string, request anthropicMe
 func chatToSubscriptionResponsesRequest(request ChatCompletionRequest) (ResponsesRequest, error) {
 	upstream, err := chatToCodexResponsesRequest(request)
 	if err != nil {
+		// A valid Chat tool can be unrepresentable on this account's
+		// Responses bridge. A different model may offer native Chat.
+		if failure := AsHTTPError(err); failure.Code == "unsupported_tool" || failure.Code == "unsupported_tool_choice" {
+			if validSubscriptionFallbackTools(request) {
+				return ResponsesRequest{}, modelRouteIncompatible(failure.Code, failure.Message)
+			}
+		}
 		return ResponsesRequest{}, err
 	}
 	// Codex supplies its own medium default, but other Responses providers may
@@ -52,4 +59,23 @@ func chatToSubscriptionResponsesRequest(request ChatCompletionRequest) (Response
 		upstream.MaxTokens = int(limit)
 	}
 	return upstream, nil
+}
+
+// A bridge rejection permits failover only for a well-formed Chat request.
+// The native converter tolerates a legacy omitted type, but that is not
+// evidence that another upstream can accept an invalid declaration.
+func validSubscriptionFallbackTools(request ChatCompletionRequest) bool {
+	entries, ok := request.Tools.([]any)
+	if !ok || len(entries) == 0 {
+		return false
+	}
+	for _, entry := range entries {
+		tool, _ := entry.(map[string]any)
+		kind, _ := tool["type"].(string)
+		if kind != "function" && kind != "custom" {
+			return false
+		}
+	}
+	_, err := parseChatToolsWithCustom(entries, true)
+	return err == nil && validateDelegatedChatTools(request) == nil
 }

@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"net/http"
 	"strings"
 )
 
@@ -71,7 +70,7 @@ func selectSubscriptionWorkerReasoning(model subscriptionWorkerModel, request Ch
 	if len(settings) == 0 && anthropicReasoningEffortSupported(model.ID, *effort) {
 		return model, nil
 	}
-	return model, NewHTTPError(http.StatusBadRequest, "unsupported_reasoning_effort", "This subscription model does not support the requested reasoning effort")
+	return model, modelRouteIncompatible("unsupported_reasoning_effort", "This subscription model does not support the requested reasoning effort")
 }
 
 func applySubscriptionWorkerReasoning(payload map[string]json.RawMessage, model subscriptionWorkerModel) error {

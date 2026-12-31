@@ -65,7 +65,7 @@ func (a *CopilotSubscriptionAdapter) modelEndpoint(ctx context.Context, provider
 func (a *CopilotSubscriptionAdapter) chatResponses(ctx context.Context, provider Provider, model string, request ChatCompletionRequest) (any, Usage, error) {
 	upstream, err := chatToSubscriptionResponsesRequest(request)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	output, usage, err := a.Responses(ctx, provider, model, upstream)
 	if err != nil {
@@ -79,11 +79,11 @@ func (a *CopilotSubscriptionAdapter) chatResponses(ctx context.Context, provider
 func (a *CopilotSubscriptionAdapter) streamChatResponses(ctx context.Context, provider Provider, model string, request ChatCompletionRequest, w io.Writer) (Usage, error) {
 	upstream, err := chatToSubscriptionResponsesRequest(request)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	reverseNames, err := chatCodexToolNameReverse(request.Tools)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	opened, err := a.OpenResponses(ctx, provider, model, upstream, nil)
 	if err != nil {
@@ -94,10 +94,19 @@ func (a *CopilotSubscriptionAdapter) streamChatResponses(ctx context.Context, pr
 	return consumeCodexCompatibilityStream(opened.Body, sink)
 }
 
+// The account chooses its wire protocol at runtime. Apply the native
+// effort contract only for current Claude models served over Messages.
+func copilotMessagesPayload(model string, request ChatCompletionRequest) (map[string]any, error) {
+	if currentAnthropicModelContract(model) != "" {
+		return (AnthropicAdapter{}).buildRequest(model, request)
+	}
+	return buildAnthropicRequest(model, request, request.ReasoningEffort)
+}
+
 func (a *CopilotSubscriptionAdapter) chatAnthropic(ctx context.Context, provider Provider, model string, request ChatCompletionRequest) (any, Usage, error) {
-	body, err := buildAnthropicRequest(model, request, request.ReasoningEffort)
+	body, err := copilotMessagesPayload(model, request)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	opened, err := a.request(ctx, provider, "/v1/messages", body, false)
 	if err != nil {
@@ -113,9 +122,9 @@ func (a *CopilotSubscriptionAdapter) chatAnthropic(ctx context.Context, provider
 }
 
 func (a *CopilotSubscriptionAdapter) streamChatAnthropic(ctx context.Context, provider Provider, model string, request ChatCompletionRequest, w io.Writer) (Usage, error) {
-	body, err := buildAnthropicRequest(model, request, request.ReasoningEffort)
+	body, err := copilotMessagesPayload(model, request)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	body["stream"] = true
 	opened, err := a.request(ctx, provider, "/v1/messages", body, true)

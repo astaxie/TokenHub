@@ -7,20 +7,21 @@
   "models": [
     {
       "id": "hy4-flash",
-      "name": "Hy4 Flash",
-      "display_name": "Hy4 Flash",
+      "name": "Hy4.1 Flash",
+      "display_name": "Hy4.1 Flash",
       "family": "hunyuan",
       "category": "custom",
       "type": "chat",
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "text"
         ]
       },
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-25",
       "supported_parameters": [],
       "endpoints": "chat/completions",
       "metadata": {
@@ -28,14 +29,18 @@
         "lifecycle_status": "active",
         "pricing_status": "unverified",
         "verified_at": "2026-12-07",
-        "catalog_reviewed_at": "2026-12-07",
+        "catalog_reviewed_at": "2026-12-25",
         "endpoints": "chat/completions",
         "call_support": "unsupported",
         "call_support_scope": "catalog-only",
         "support_note": "Catalog only. Verify the endpoint, request contract, and account billing before enabling calls.",
         "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
         "billing_unit": "plan_points",
-        "access_requirement": "Requires the named Tencent Token Plan. Personal plans restrict usage to supported interactive tools."
+        "access_requirement": "Requires the named Tencent Token Plan. Personal plans restrict usage to supported interactive tools.",
+        "model_version": "Hy4.1 flash",
+        "version_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "pricing_source": "https://cloud.tencent.com/document/product/1823/133811",
+        "pricing_note": "Personal plan points vary with plan and promotions. Verify current rates before use."
       }
     },
     {
@@ -99,7 +104,7 @@
       "type": "chat",
       "metadata": {
         "verified_at": "2026-10-16",
-        "catalog_reviewed_at": "2026-10-16",
+        "catalog_reviewed_at": "2026-12-25",
         "pricing_status": "unverified",
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130060",
         "pricing_note": "Subscription points are not USD per-token prices. Regional, model and time-window deductions differ; confirm configured upstream costs before publication.",
@@ -107,9 +112,14 @@
         "access_region": "Account plan region",
         "access_requirement": "Requires the named subscription plan and a permitted account; listing is not account entitlement.",
         "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
-        "upstream_source": "https://cloud.tencent.com/document/product/1823/130060"
+        "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-30",
+        "lifecycle_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "replacement_model": "hy4",
+        "lifecycle_note": "Hy personal plan only. Review quotas and rates for hy4 or hy4-flash before migration."
       },
-      "last_updated": "2026-10-16"
+      "last_updated": "2026-12-25"
     },
     {
       "id": "hy3-preview",
@@ -139,7 +149,7 @@
       "type": "chat",
       "metadata": {
         "verified_at": "2026-10-16",
-        "catalog_reviewed_at": "2026-10-16",
+        "catalog_reviewed_at": "2026-12-25",
         "pricing_status": "unverified",
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130060",
         "pricing_note": "Subscription points are not USD per-token prices. Regional, model and time-window deductions differ; confirm configured upstream costs before publication.",
@@ -147,12 +157,13 @@
         "access_region": "Account plan region",
         "access_requirement": "Requires the named subscription plan and a permitted account; listing is not account entitlement.",
         "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
-        "lifecycle_status": "redirected",
-        "replacement_model": "hy3",
+        "lifecycle_status": "deprecated",
+        "replacement_model": "hy4",
         "lifecycle_source": "https://cloud.tencent.com/document/product/1823/130060",
-        "lifecycle_note": "Hy3 preview calls are routed to Hy3; the notice does not publish an exact effective time."
+        "lifecycle_note": "This preview redirects to hy3 on the same plan and shares its cutoff. Do not use it for failover.",
+        "shutdown_date": "2026-12-30"
       },
-      "last_updated": "2026-10-16"
+      "last_updated": "2026-12-25"
     },
     {
       "id": "hy4-preview",
@@ -217,9 +228,9 @@
       "endpoints": "chat/completions",
       "metadata": {
         "verified_at": "2026-10-16",
-        "catalog_reviewed_at": "2026-10-16",
+        "catalog_reviewed_at": "2026-12-25",
         "upstream_source": "https://cloud.tencent.com/document/product/1823/130060",
-        "lifecycle_status": "active",
+        "lifecycle_status": "deprecated",
         "pricing_status": "unverified",
         "access_region": "Account plan region",
         "billing_unit": "plan_points",
@@ -228,9 +239,13 @@
         "pricing_source": "https://cloud.tencent.com/document/product/1823/130060",
         "pricing_note": "Subscription points are not USD per-token prices. Regional, model and time-window deductions differ; confirm configured upstream costs before publication.",
         "access_requirement": "Requires the named subscription plan and a permitted account; listing is not account entitlement.",
-        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited."
+        "usage_scope": "Personal plan: interactive coding or agent tools only; custom application backends, automation scripts, noninteractive batches and account sharing are prohibited.",
+        "shutdown_date": "2026-12-30",
+        "lifecycle_source": "https://cloud.tencent.com/document/product/1823/130060",
+        "replacement_model": "hy4",
+        "lifecycle_note": "Hy personal plan only. Review quotas and rates for hy4 or hy4-flash before migration."
       },
-      "last_updated": "2026-10-16"
+      "last_updated": "2026-12-25"
     }
   ]
 }

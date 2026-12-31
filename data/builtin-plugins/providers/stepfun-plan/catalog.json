@@ -246,14 +246,15 @@
       "endpoints": "chat/completions,anthropic",
       "billing_mode": "subscription",
       "metadata": {
-        "lifecycle_status": "deprecated",
+        "lifecycle_status": "retired",
         "shutdown_at": "2026-12-22T12:00:00+08:00",
-        "replacement_model": "step-5",
+        "replacement_model": "step-3.7-flash",
         "lifecycle_source": "https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement",
-        "lifecycle_note": "China Step Plan only. Select step-5 or step-3.7-flash before the cutoff.",
-        "catalog_reviewed_at": "2026-12-19"
+        "lifecycle_note": "China Step Plan ended service at noon Beijing time. Check access to step-5 or step-3.7-flash before switching.",
+        "catalog_reviewed_at": "2026-12-25",
+        "availability": "retired"
       },
-      "last_updated": "2026-12-19"
+      "last_updated": "2026-12-25"
     },
     {
       "id": "step-image-edit-2",

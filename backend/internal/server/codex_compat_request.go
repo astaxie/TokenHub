@@ -424,6 +424,11 @@ func chatToCodexResponsesRequest(req ChatCompletionRequest) (ResponsesRequest, e
 	if err != nil {
 		return ResponsesRequest{}, err
 	}
+	if len(tools) == 0 {
+		if err := checkTextOnlyToolChoice(req); err != nil {
+			return ResponsesRequest{}, err
+		}
+	}
 	input := make([]any, 0, len(req.Messages)*2)
 	for _, message := range req.Messages {
 		items, err := chatMessageToCodex(message, toolNames)

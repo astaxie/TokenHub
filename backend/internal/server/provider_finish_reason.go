@@ -23,7 +23,12 @@ const (
 	anthropicStopReasonToolUse         = "tool_use"
 	anthropicStopReasonRefusal         = "refusal"
 	anthropicStopReasonPauseTurn       = "pause_turn"
+	anthropicStopReasonSchemaFailed    = "schema_enforcement_failed"
 )
+
+func anthropicSchemaFailureError() error {
+	return invalidProviderResponseError("provider stopped with schema_enforcement_failed")
+}
 
 // anthropicFinishReason maps a stop reason. Unknown values are surfaced as an
 // upstream error rather than being flattened to "stop", which would report a
@@ -32,6 +37,8 @@ func anthropicFinishReason(stopReason string, hasToolCalls bool) (string, error)
 	switch stopReason {
 	case anthropicStopReasonToolUse:
 		return openAIFinishReasonToolCalls, nil
+	case anthropicStopReasonSchemaFailed:
+		return "", anthropicSchemaFailureError()
 	case anthropicStopReasonPauseTurn:
 		// A paused server-tool loop expects the assistant content to be replayed
 		// verbatim so the provider can resume it. That is not something an

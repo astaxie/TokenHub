@@ -47,3 +47,42 @@ func (a *SubscriptionWorkerAdapter) modelParameters(model subscriptionWorkerMode
 	}
 	return parameters
 }
+
+// A private worker protocol can represent tools without representing a
+// mandatory choice. Check the resolved model before dispatching a fallback.
+func (a *SubscriptionWorkerAdapter) validateWorkerToolChoice(model subscriptionWorkerModel, request ChatCompletionRequest) error {
+	if request.ToolChoice == nil || request.ToolChoice == "auto" {
+		return nil
+	}
+	if request.ToolChoice == "none" {
+		// These private encoders can pass on declared functions while
+		// omitting the selection. Never re-enable a caller-disabled tool.
+		if a.Definition.ID == "commandcode-plan" || a.Definition.ID == "kiro" {
+			if entries, ok := anySlice(request.Tools); ok && len(entries) > 0 {
+				return modelRouteIncompatible("unsupported_tool_choice", "This subscription cannot disable declared tools")
+			}
+		}
+		return nil
+	}
+	if !slices.Contains(a.modelParameters(model), "tool_choice") {
+		return modelRouteIncompatible("unsupported_tool_choice", "This subscription model cannot enforce a mandatory tool selection")
+	}
+	// The Responses bridge validates references while mapping long names
+	// to the wire limit and restores the caller's spelling in the response.
+	if model.Protocol == "responses" {
+		return nil
+	}
+	// These Chat translators flatten or strip object choices and filter
+	// unsupported tools. Accept only choices their wire format preserves.
+	if model.Protocol == "chat" {
+		switch a.Definition.ID {
+		case "trae-cn", "trae-global", "workbuddy", "workbuddy-ai", "grok":
+			choice, err := parseChatToolChoice(request.ToolChoice)
+			if err != nil {
+				return err
+			}
+			return validateForcedChatTools(choice, request.Tools, false)
+		}
+	}
+	return validateDelegatedChatTools(request)
+}

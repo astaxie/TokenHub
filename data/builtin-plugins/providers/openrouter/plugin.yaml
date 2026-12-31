@@ -26,7 +26,7 @@ capabilities:
       base_url: ""
       doc_url: ""
       categories: []
-      models_count: 358
+      models_count: 373
 permissions:
   network:
     allow: []

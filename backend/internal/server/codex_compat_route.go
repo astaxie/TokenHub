@@ -63,19 +63,7 @@ func (s *Server) executeRoutedChat(
 	routed RoutedCall,
 	req ChatCompletionRequest,
 ) (any, RouteSelection, Usage, []RouteAttempt, error) {
-	allowEffortFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
-	return executeRoutedWithStore(r.Context(), s.store, routed, allowEffortFallback, func(ctx context.Context, route RouteSelection, omitReasoningEffort bool, _ int) (any, Usage, error) {
-		route, err := s.prepareRouteForUpstream(ctx, route)
-		if err != nil {
-			return nil, Usage{}, err
-		}
-		upstreamReq := req
-		if omitReasoningEffort {
-			upstreamReq.ReasoningEffort = nil
-		}
-		if transformErr := s.runGatewayChatRequestTransformHooks(ctx, routed.Call, route, &upstreamReq); transformErr != nil {
-			return nil, Usage{}, transformErr
-		}
+	return executeChatWithPreflight(r.Context(), s, routed, req, false, func(ctx context.Context, route RouteSelection, upstreamReq ChatCompletionRequest, _ bool, _ int) (any, Usage, error) {
 		if resp, usage, handled, err := s.runGatewayProviderCallHooks(ctx, routed.Call, route, upstreamReq, providerRouteProtocolChatCompletions); err != nil || handled {
 			return resp, usage, err
 		}
@@ -141,6 +129,56 @@ func (s *Server) streamChatRoute(
 	return adapter.ChatStream(ctx, route.Provider, route.ProviderModel, req, writer)
 }
 
+func (s *Server) canAdaptChatRequest(call CallContext, route RouteSelection, stream bool) bool {
+	const protocol = providerRouteProtocolChatCompletions
+	call.Stream = stream
+	return s.canTransformProviderRequest(call, route, protocol) || s.hasGatewayProviderCallHookForRoute(call, route, protocol)
+}
+
+// Filter incompatible native routes before reserving capacity or recording
+// an attempt. A matching plugin can change or handle the request itself.
+func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelection, req ChatCompletionRequest) error {
+	adapter, err := s.adapterForRoute(route)
+	if err != nil {
+		return nil
+	}
+	if s.canAdaptChatRequest(call, route, req.Stream) {
+		if hasNativeChatContract(adapter) {
+			return validateDelegatedChatTools(req)
+		}
+		return nil
+	}
+	return validateNativeChatRoute(adapter, route, req)
+}
+
+func validateNativeChatRoute(adapter ProviderAdapter, route RouteSelection, req ChatCompletionRequest) error {
+	stream := req.Stream
+	switch a := adapter.(type) {
+	case DifyAdapter, *DifyAdapter, MockAdapter, *MockAdapter:
+		return checkTextOnlyToolChoice(req)
+	case AnthropicAdapter:
+		return a.chatRouteCompatibility(route.ProviderModel, req)
+	case *AnthropicAdapter:
+		return a.chatRouteCompatibility(route.ProviderModel, req)
+	case GeminiAdapter, *GeminiAdapter:
+	case *GoogleSubscriptionAdapter:
+		// The subscription transport always uses streamGenerateContent.
+		stream = true
+	default:
+		return nil
+	}
+	modelID := geminiModelID(route.ProviderModel)
+	contract := geminiContractFor(modelID)
+	if err := contract.validate(modelID, req, contract.outputLimit(stream)); err != nil {
+		return err
+	}
+	choice, err := parseChatToolChoice(req.ToolChoice)
+	if err != nil {
+		return err
+	}
+	return validateForcedChatTools(choice, req.Tools, false)
+}
+
 func (s *Server) compatibleChatRoutes(routed RoutedCall, req ChatCompletionRequest) (RoutedCall, error) {
 	compatible := routed
 	compatible.Routes = make([]RouteSelection, 0, len(routed.Routes))
@@ -160,7 +198,7 @@ func (s *Server) compatibleChatRoutes(routed RoutedCall, req ChatCompletionReque
 		} else if !ok && !s.routeSupportsAdapterCapabilityOrProviderCall(routed.Call, route, capability, providerRouteProtocolChatCompletions) {
 			err = NewHTTPError(http.StatusNotImplemented, "provider_capability_not_supported", "Provider does not support the requested Chat Completions mode")
 		} else if !ok {
-			err = s.geminiChatRouteCompatibility(routed.Call, route, req)
+			err = s.nativeChatRouteCompatibility(routed.Call, route, req)
 		}
 		if err != nil {
 			if firstErr == nil {

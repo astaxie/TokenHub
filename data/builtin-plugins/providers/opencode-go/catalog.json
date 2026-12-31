@@ -1147,6 +1147,116 @@
         "billing_mode": "subscription",
         "access_requirement": "Subject to the selected OpenCode account and plan."
       }
+    },
+    {
+      "id": "hy4-flash",
+      "name": "Hy4.1 flash",
+      "display_name": "Hy4.1 flash",
+      "category": "custom",
+      "family": "hy4",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/go/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "OpenCode Go subscription. Do not apply pay-as-you-go rates to the plan.",
+        "billing_mode": "subscription"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "display_name": "Kimi K3.2 Flash",
+      "category": "kimi",
+      "family": "kimi",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/go/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "access_requirement": "OpenCode Go subscription. Do not apply pay-as-you-go rates to the plan.",
+        "billing_mode": "subscription",
+        "output_limit_note": "The feed repeats the context limit as output. Confirm independent generation limits."
+      },
+      "limit": {
+        "context": 1048576
+      }
+    },
+    {
+      "id": "subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
+      "display_name": "SubQ Savant 1.5",
+      "category": "custom",
+      "family": "subq",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://opencode.ai/zen/go/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "access_requirement": "OpenCode Go subscription. Do not apply pay-as-you-go rates to the plan.",
+        "billing_mode": "subscription",
+        "output_limit_note": "The feed repeats the context limit as output. Confirm independent generation limits."
+      },
+      "limit": {
+        "context": 4194304
+      }
     }
   ]
 }

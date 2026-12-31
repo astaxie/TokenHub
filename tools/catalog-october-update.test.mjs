@@ -30,7 +30,14 @@ test("new lifecycle notices are exact offers rather than global model-family ban
   assert.equal(model("openai", "gpt-4o-2024-11-20").metadata.shutdown_at, undefined);
   for (const provider of ["jiekou", "openrouter"]) {
     const rows = providers[provider]?.models.filter(item => item.id.includes("gpt-4.1")) || [];
-    for (const entry of rows) assert.notEqual(entry.metadata?.shutdown_date, "2027-01-14");
+    for (const entry of rows) {
+      if (provider === "openrouter" && entry.id === "openai/gpt-4.1-mini") {
+        assert.equal(entry.metadata.shutdown_date, "2027-01-14");
+        assert.equal(entry.metadata.lifecycle_source, "https://openrouter.ai/api/v1/models");
+      } else {
+        assert.notEqual(entry.metadata?.shutdown_date, "2027-01-14");
+      }
+    }
   }
   const bedrock = model("amazon-bedrock", "meta.llama3-1-70b-instruct-v1:0").metadata;
   assert.equal(bedrock.regional_lifecycle_status, "legacy");

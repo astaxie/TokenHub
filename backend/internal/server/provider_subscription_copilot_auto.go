@@ -212,6 +212,10 @@ func (a *CopilotSubscriptionAdapter) Chat(ctx context.Context, provider Provider
 			return nil, Usage{}, err
 		}
 		body, usage, err := a.chatOnce(selectedCtx, provider, selected, request)
+		if local, ok := err.(*unsentChatRequest); ok && attempt > 0 {
+			// A prior Auto selection already made an inference request.
+			err = local.error
+		}
 		if model == "auto" {
 			usage.ServedModel = selected
 		}
@@ -248,6 +252,10 @@ func (a *CopilotSubscriptionAdapter) ChatStream(ctx context.Context, provider Pr
 			return Usage{}, err
 		}
 		usage, err := a.chatStreamOnce(selectedCtx, provider, selected, request, out)
+		if local, ok := err.(*unsentChatRequest); ok && attempt > 0 {
+			// A prior Auto selection already made an inference request.
+			err = local.error
+		}
 		if model == "auto" {
 			usage.ServedModel = selected
 		}

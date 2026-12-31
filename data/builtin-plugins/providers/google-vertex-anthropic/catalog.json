@@ -833,6 +833,123 @@
           ]
         }
       }
+    },
+    {
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "display_name": "Claude Opus 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "30-day retention required unless eligible for zero data retention. Check account and cloud deployment policy.",
+        "thinking_can_disable": "false",
+        "upstream_reasoning_effort_default": "medium",
+        "pricing_note": "Confirm platform, region, and tier pricing separately."
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "display_name": "Claude Sonnet 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check model availability for the account and deployment region.",
+        "thinking_can_disable": "false",
+        "upstream_reasoning_effort_default": "medium",
+        "pricing_note": "Confirm platform, region, and tier pricing separately."
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "display_name": "Claude Fable 5.2",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "30-day retention required unless eligible for zero data retention. Check account and cloud deployment policy.",
+        "thinking_can_disable": "false",
+        "upstream_reasoning_effort_default": "high",
+        "pricing_note": "Confirm platform, region, and tier pricing separately."
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
     }
   ]
 }

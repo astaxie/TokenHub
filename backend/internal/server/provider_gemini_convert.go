@@ -71,6 +71,11 @@ func buildGeminiRequest(providerModel string, req ChatCompletionRequest) (map[st
 	if err != nil {
 		return nil, err
 	}
+	// A provider_call hook may decline after a request transform. Do not
+	// drop a forced choice when the final payload has no declarations.
+	if len(tools) == 0 && (choice.Mode == "required" || choice.Mode == "function") {
+		return nil, modelRouteIncompatible("unsupported_tool_choice", "A forced tool choice requires tool definitions")
+	}
 	if len(tools) > 0 {
 		if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
 			return nil, unsupportedContentError(fmt.Sprintf("tool_choice names %q which is not present in tools", choice.Name))

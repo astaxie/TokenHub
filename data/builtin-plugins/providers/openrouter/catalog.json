@@ -1248,7 +1248,7 @@
       "id": "anthropic/claude-opus-4.1",
       "name": "Anthropic: Claude Opus 4.1",
       "display_name": "Anthropic: Claude Opus 4.1",
-      "type": "image-generation",
+      "type": "chat",
       "attachment": true,
       "reasoning": {
         "supported": true,
@@ -1269,7 +1269,12 @@
         "output": 32000
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-08",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter retirement only. Verify a replacement route for this account before the listed date.",
+        "catalog_reviewed_at": "2026-12-25"
       },
       "vision": true,
       "extra_capabilities": {
@@ -1292,7 +1297,8 @@
             "Interleaved thinking requires the interleaved-thinking-2025-05-14 beta header for this model family."
           ]
         }
-      }
+      },
+      "last_updated": "2026-12-25"
     },
     {
       "id": "anthropic/claude-opus-4.5",
@@ -4425,9 +4431,15 @@
         "output": 16384
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-31",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter retirement only. Verify a replacement route for this account before the listed date.",
+        "catalog_reviewed_at": "2026-12-25"
       },
-      "vision": false
+      "vision": false,
+      "last_updated": "2026-12-25"
     },
     {
       "id": "microsoft/phi-4-mini-instruct",
@@ -4759,9 +4771,15 @@
         "output": 256000
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2026-12-31",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter retirement only. Verify a replacement route for this account before the listed date.",
+        "catalog_reviewed_at": "2026-12-25"
       },
-      "vision": false
+      "vision": false,
+      "last_updated": "2026-12-25"
     },
     {
       "id": "mistralai/devstral-2512",
@@ -6203,7 +6221,7 @@
       "id": "openai/gpt-4.1-mini",
       "name": "OpenAI: GPT-4.1 Mini",
       "display_name": "OpenAI: GPT-4.1 Mini",
-      "type": "image-generation",
+      "type": "chat",
       "attachment": true,
       "reasoning": {
         "supported": false
@@ -6223,9 +6241,15 @@
         "output": 32768
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-14",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter retirement only. Verify a replacement route for this account before the listed date.",
+        "catalog_reviewed_at": "2026-12-25"
       },
-      "vision": true
+      "vision": true,
+      "last_updated": "2026-12-25"
     },
     {
       "id": "openai/gpt-4.1-nano",
@@ -6287,7 +6311,7 @@
       "id": "openai/gpt-4o-2024-05-13",
       "name": "OpenAI: GPT-4o (2024-05-13)",
       "display_name": "OpenAI: GPT-4o (2024-05-13)",
-      "type": "image-generation",
+      "type": "chat",
       "attachment": true,
       "reasoning": {
         "supported": false
@@ -6307,9 +6331,15 @@
         "output": 4096
       },
       "metadata": {
-        "source": "public-provider-conf"
+        "source": "public-provider-conf",
+        "lifecycle_status": "deprecated",
+        "shutdown_date": "2027-01-13",
+        "lifecycle_source": "https://openrouter.ai/api/v1/models",
+        "lifecycle_note": "OpenRouter retirement only. Verify a replacement route for this account before the listed date.",
+        "catalog_reviewed_at": "2026-12-25"
       },
-      "vision": true
+      "vision": true,
+      "last_updated": "2026-12-25"
     },
     {
       "id": "openai/gpt-4o-2024-08-06",
@@ -11934,6 +11964,638 @@
       },
       "limit": {
         "context": 1050000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "moonshotai/kimi-k3.2-flash",
+      "name": "MoonshotAI: Kimi K3.2 Flash",
+      "display_name": "MoonshotAI: Kimi K3.2 Flash",
+      "category": "kimi",
+      "family": "kimi",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "943718",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.3,\"output\":1.2,\"cache_read\":0.006}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      }
+    },
+    {
+      "id": "tencent/hy4.1-flash",
+      "name": "Tencent: Hy4.1 flash",
+      "display_name": "Tencent: Hy4.1 flash",
+      "category": "custom",
+      "family": "tencent",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.035,\"output\":0.1405,\"cache_read\":0.0015}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
+    },
+    {
+      "id": "openai/gpt-6.2-cyber",
+      "name": "OpenAI: GPT-6.2 Cyber",
+      "display_name": "OpenAI: GPT-6.2 Cyber",
+      "category": "openai",
+      "family": "openai",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "restricted",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Restricted model. Verify provider entitlement and supported endpoints. Direct API access requires separate Daybreak Red approval.",
+        "billing_mode": "payg",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "pricing_note": "Tiered by input length. Confirm provider access and pricing before use."
+      },
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-opus-5.6",
+      "name": "Anthropic: Claude Opus 5.6",
+      "display_name": "Anthropic: Claude Opus 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":4.0,\"output\":20.0,\"cache_read\":0.2}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-opus-5.6:batch",
+      "name": "Anthropic: Claude Opus 5.6 (batch)",
+      "display_name": "Anthropic: Claude Opus 5.6 (batch)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":2.0,\"output\":10.0,\"cache_read\":0.1}",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.6",
+      "name": "Anthropic: Claude Sonnet 5.6",
+      "display_name": "Anthropic: Claude Sonnet 5.6",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":2.0,\"output\":10.0,\"cache_read\":0.1}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.6:batch",
+      "name": "Anthropic: Claude Sonnet 5.6 (batch)",
+      "display_name": "Anthropic: Claude Sonnet 5.6 (batch)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":1.0,\"output\":5.0,\"cache_read\":0.05}",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "subquadratic/subq-savant-1.5",
+      "name": "Subquadratic: SubQ Savant 1.5",
+      "display_name": "Subquadratic: SubQ Savant 1.5",
+      "category": "custom",
+      "family": "subquadratic",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "32768",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.05,\"output\":0.25,\"image_token\":0.1,\"cache_read\":0.005}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 4194304,
+        "output": 32768
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214:batch",
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1214 (batch)",
+      "display_name": "DeepSeek: DeepSeek V4.1 Flash 1214 (batch)",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.027,\"output\":0.159,\"cache_read\":0.001}",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "service_tier": "batch",
+        "output_limit_note": "Confirm channel-specific completion limits before publication."
+      },
+      "limit": {
+        "context": 1048576
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214:tee",
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1214 (TEE)",
+      "display_name": "DeepSeek: DeepSeek V4.1 Flash 1214 (TEE)",
+      "category": "deepseek",
+      "family": "deepseek",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.21,\"output\":1.1,\"cache_read\":0.0021}",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "service_tier": "tee"
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      }
+    },
+    {
+      "id": "openai/gpt-6.3-astra:batch",
+      "name": "OpenAI: GPT-6.3 Astra (batch)",
+      "display_name": "OpenAI: GPT-6.3 Astra (batch)",
+      "category": "openai",
+      "family": "openai",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "image",
+          "text",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "service_tier": "batch",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier."
+      },
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "google/gemini-nano-banana-3",
+      "name": "Google: Nano Banana 3",
+      "display_name": "Google: Nano Banana 3",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "image-generation",
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "image",
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":1.5,\"output_text_and_thinking\":7.5,\"output_image\":30.0}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 131072,
+        "output": 65536
+      }
+    },
+    {
+      "id": "google/gemini-nano-banana-3:batch",
+      "name": "Google: Nano Banana 3 (batch)",
+      "display_name": "Google: Nano Banana 3 (batch)",
+      "category": "gemini",
+      "family": "gemini",
+      "type": "image-generation",
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "image",
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "65536",
+        "access_requirement": "Subject to provider account and regional eligibility.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":0.75,\"cache_read\":0.075,\"output_text_and_thinking\":3.75,\"output_image\":15.0}",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 131072,
+        "output": 65536
+      }
+    },
+    {
+      "id": "anthropic/claude-fable-5.2",
+      "name": "Anthropic: Claude Fable 5.2",
+      "display_name": "Anthropic: Claude Fable 5.2",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Channel base rates only. Regional, tier, cache write and tool fees can differ.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":8.0,\"output\":40.0,\"cache_read\":0.2}",
+        "pricing_source": "https://openrouter.ai/api/v1/models"
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      }
+    },
+    {
+      "id": "anthropic/claude-fable-5.2:batch",
+      "name": "Anthropic: Claude Fable 5.2 (batch)",
+      "display_name": "Anthropic: Claude Fable 5.2 (batch)",
+      "category": "claude",
+      "family": "claude",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-25",
+      "metadata": {
+        "upstream_source": "https://openrouter.ai/api/v1/models",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "pricing_status": "unverified",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify request compatibility, account access and provider costs before enabling a route.",
+        "max_output_tokens": "128000",
+        "access_requirement": "Check account, regional availability and platform-specific retention requirements before enabling.",
+        "billing_mode": "payg",
+        "pricing_note": "Batch only. Do not use for synchronous requests or assume a single context tier.",
+        "original_currency": "USD",
+        "original_unit": "per_million_tokens",
+        "original_prices": "{\"input\":4.0,\"output\":20.0,\"cache_read\":0.1}",
+        "pricing_source": "https://openrouter.ai/api/v1/models",
+        "service_tier": "batch"
+      },
+      "limit": {
+        "context": 1000000,
         "output": 128000
       }
     }

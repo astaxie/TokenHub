@@ -1250,6 +1250,7 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 	acquiredLease := false
 	halfOpenClaimed := false
 	var keyClaim *time.Time
+	reservation := &providerRequestReservation{}
 	var leaseConfirmedFor time.Duration
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockScopeForUpdate(tx, "provider_resource", resourceID); err != nil {
@@ -1292,6 +1293,7 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 			if claim.RowsAffected == 0 {
 				return NewHTTPError(http.StatusTooManyRequests, "provider_resource_cooling_down", "Provider resource is cooling down")
 			}
+			reservation.trialDeadline = nextDeadline
 			resource.CooldownUntil = &nextDeadline
 			halfOpenClaimed = true
 		}
@@ -1309,6 +1311,7 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 		if err := s.consumeProviderResourceRequestCapacity(tx, resource, now); err != nil {
 			return err
 		}
+		reservation.record(resource, now)
 		return nil
 	})
 	if err != nil {
@@ -1316,6 +1319,7 @@ func (s *GormStore) CheckProviderResourceCapacity(ctx context.Context, resourceI
 	}
 	// Tag the call context before deriving the lease context, so the marker reaches
 	// FinishProviderResourceAttempt on both the leased and the unleased path.
+	ctx = context.WithValue(ctx, providerReservationKey{}, reservation)
 	if keyClaim != nil {
 		ctx = withKeyHalfOpenClaim(ctx, *keyClaim)
 	}
@@ -1367,6 +1371,9 @@ func (s *GormStore) CheckProviderResourceRetryCapacity(ctx context.Context, reso
 			if count == 0 {
 				return ErrCoordinationLeaseLost
 			}
+		}
+		if reservation, ok := ctx.Value(providerReservationKey{}).(*providerRequestReservation); ok {
+			reservation.record(resource, now)
 		}
 		return s.consumeProviderResourceRequestCapacity(tx, resource, now)
 	})

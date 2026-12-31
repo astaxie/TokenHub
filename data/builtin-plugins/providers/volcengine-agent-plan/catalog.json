@@ -62,12 +62,14 @@
         "upstream_source": "https://www.volcengine.com/docs/82379/1925114",
         "inventory_source": "https://github.com/yetone/magpie/blob/d7ad3f2a3eea4fadc6f7131bf8b0957024892ba1/internal/provider/presets.go",
         "upstream_commit": "d7ad3f2a3eea4fadc6f7131bf8b0957024892ba1",
-        "catalog_reviewed_at": "2026-10-24",
+        "catalog_reviewed_at": "2026-12-25",
         "pricing_status": "unverified",
         "billing_mode": "subscription",
         "pricing_note": "Account plan terms and current prices must be configured before publishing; omitted prices do not mean free inference.",
         "limits_status": "unverified",
-        "entitlement_status": "seed: verify against the connected account"
+        "entitlement_status": "seed: verify against the connected account",
+        "upstream_input_modalities": "text,image,video,audio",
+        "modality_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh"
       }
     },
     {
@@ -453,6 +455,125 @@
         "billing_mode": "subscription",
         "billing_unit": "plan_credits",
         "access_requirement": "Requires the applicable personal Volcengine plan and permitted account.",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the endpoint, request contract, and account billing before enabling calls."
+      }
+    },
+    {
+      "id": "doubao-seed-2.2-turbo",
+      "name": "Doubao Seed 2.2 Turbo",
+      "display_name": "Doubao Seed 2.2 Turbo",
+      "family": "doubao",
+      "category": "doubao",
+      "type": "chat",
+      "billing_mode": "subscription",
+      "release_date": "2026-12-23",
+      "last_updated": "2026-12-25",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "metadata": {
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "upstream_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+        "listing_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-model-release?lang=zh",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "context_limit_label": "1024K",
+        "output_limit_label": "256K",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_credits",
+        "pricing_status": "unverified",
+        "access_requirement": "Check the personal plan and supported client.",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the endpoint, request contract, and account billing before enabling calls."
+      }
+    },
+    {
+      "id": "coze-2.2-turbo",
+      "name": "Coze 2.2 Turbo",
+      "display_name": "Coze 2.2 Turbo",
+      "family": "doubao",
+      "category": "doubao",
+      "type": "chat",
+      "billing_mode": "subscription",
+      "release_date": "2026-12-23",
+      "last_updated": "2026-12-25",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "metadata": {
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "upstream_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+        "listing_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-model-release?lang=zh",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "context_limit_label": "1024K",
+        "output_limit_label": "256K",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_credits",
+        "pricing_status": "unverified",
+        "access_requirement": "Check the personal plan and supported client.",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the endpoint, request contract, and account billing before enabling calls."
+      }
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "display_name": "Kimi K3.2 Flash",
+      "family": "kimi",
+      "category": "kimi",
+      "type": "chat",
+      "billing_mode": "subscription",
+      "release_date": "2026-12-23",
+      "last_updated": "2026-12-25",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "metadata": {
+        "verified_at": "2026-12-25",
+        "catalog_reviewed_at": "2026-12-25",
+        "upstream_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh",
+        "listing_source": "https://docs.volcengine.com/docs/ark/agent-plan-personal-model-release?lang=zh",
+        "availability": "active",
+        "lifecycle_status": "active",
+        "context_limit_label": "1049K",
+        "output_limit_label": "1024K",
+        "billing_mode": "subscription",
+        "billing_unit": "plan_credits",
+        "pricing_status": "unverified",
+        "access_requirement": "Check the personal plan and supported client.",
         "call_support": "unsupported",
         "call_support_scope": "catalog-only",
         "support_note": "Verify the endpoint, request contract, and account billing before enabling calls."

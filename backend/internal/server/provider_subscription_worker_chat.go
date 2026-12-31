@@ -40,7 +40,10 @@ func (a *SubscriptionWorkerAdapter) chat(ctx context.Context, provider Provider,
 	}
 	model, err = selectSubscriptionWorkerReasoning(model, request)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
+	}
+	if err := a.validateWorkerToolChoice(model, request); err != nil {
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	streamOnlyChat := model.Protocol == "chat" && (a.Definition.ID == "workbuddy" || a.Definition.ID == "workbuddy-ai")
 	codec, proxy, err := a.codec(process, id, model, model.Protocol == "responses" || streamOnlyChat)
@@ -70,7 +73,7 @@ func (a *SubscriptionWorkerAdapter) chat(ctx context.Context, provider Provider,
 	}
 	converted, err := chatToSubscriptionResponsesRequest(request)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	response, err := codec.(OpenAICompatibleAdapter).OpenResponses(ctx, proxy, model.ID, converted, nil)
 	if err != nil {
@@ -100,7 +103,10 @@ func (a *SubscriptionWorkerAdapter) chatStream(ctx context.Context, provider Pro
 	}
 	model, err = selectSubscriptionWorkerReasoning(model, request)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
+	}
+	if err := a.validateWorkerToolChoice(model, request); err != nil {
+		return Usage{}, &unsentChatRequest{err}
 	}
 	codec, proxy, err := a.codec(process, id, model, true)
 	if err != nil {
@@ -113,7 +119,7 @@ func (a *SubscriptionWorkerAdapter) chatStream(ctx context.Context, provider Pro
 	}
 	converted, err := chatToSubscriptionResponsesRequest(request)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	response, err := codec.(OpenAICompatibleAdapter).OpenResponses(ctx, proxy, model.ID, converted, nil)
 	if err != nil {

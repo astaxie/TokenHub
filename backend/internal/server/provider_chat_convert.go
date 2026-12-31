@@ -165,6 +165,7 @@ func invalidProviderResponseError(detail string) error {
 
 // chatToolDefinition is the normalized form of one OpenAI tool entry.
 type chatToolDefinition struct {
+	Kind        string
 	Name        string
 	Description string
 	Parameters  map[string]any
@@ -174,6 +175,12 @@ type chatToolDefinition struct {
 // parseChatTools normalizes request tools. OpenAI nests the schema under
 // "function"; both Anthropic and Gemini expect a flattened shape.
 func parseChatTools(value any) ([]chatToolDefinition, error) {
+	return parseChatToolsWithCustom(value, false)
+}
+
+// Only hook delegation accepts custom declarations. Native adapters keep
+// their function-only wire format.
+func parseChatToolsWithCustom(value any, allowCustom bool) ([]chatToolDefinition, error) {
 	if value == nil {
 		return nil, nil
 	}
@@ -187,16 +194,24 @@ func parseChatTools(value any) ([]chatToolDefinition, error) {
 		if !ok {
 			return nil, unsupportedContentError("tool entries must be objects")
 		}
-		if toolType, _ := asMap["type"].(string); toolType != "" && toolType != "function" {
+		toolType, _ := asMap["type"].(string)
+		if toolType == "" {
+			toolType = "function"
+		}
+		if toolType != "function" && !(allowCustom && toolType == "custom") {
 			return nil, unsupportedCapabilityError(fmt.Sprintf("tool type %q is not supported by this provider", toolType))
 		}
-		function, ok := asMap["function"].(map[string]any)
+		function, ok := asMap[toolType].(map[string]any)
 		if !ok {
-			return nil, unsupportedContentError("tool entries must contain a function object")
+			return nil, unsupportedContentError("tool entries must contain a " + toolType + " object")
 		}
 		name, _ := function["name"].(string)
 		if err := validateToolName(name); err != nil {
 			return nil, err
+		}
+		if toolType == "custom" {
+			tools = append(tools, chatToolDefinition{Kind: toolType, Name: name})
+			continue
 		}
 		description, _ := function["description"].(string)
 		parameters, _ := function["parameters"].(map[string]any)
@@ -206,6 +221,7 @@ func parseChatTools(value any) ([]chatToolDefinition, error) {
 		}
 		strict, _ := function["strict"].(bool)
 		tools = append(tools, chatToolDefinition{
+			Kind:        toolType,
 			Name:        name,
 			Description: description,
 			Parameters:  parameters,
@@ -235,11 +251,15 @@ func validateToolName(name string) error {
 
 // chatToolChoice is the normalized form of the OpenAI tool_choice field.
 type chatToolChoice struct {
-	Mode string // "auto", "required", "none" or "function"
-	Name string // set when Mode is "function"
+	Mode string // "auto", "required", "none" or a named tool type
+	Name string // set for a named tool
 }
 
 func parseChatToolChoice(value any) (chatToolChoice, error) {
+	return parseChatToolChoiceWithCustom(value, false)
+}
+
+func parseChatToolChoiceWithCustom(value any, allowCustom bool) (chatToolChoice, error) {
 	switch typed := value.(type) {
 	case nil:
 		return chatToolChoice{Mode: "auto"}, nil
@@ -252,18 +272,40 @@ func parseChatToolChoice(value any) (chatToolChoice, error) {
 		}
 	case map[string]any:
 		choiceType, _ := typed["type"].(string)
-		if choiceType != "function" {
+		if choiceType != "function" && !(allowCustom && choiceType == "custom") {
 			return chatToolChoice{}, unsupportedCapabilityError(fmt.Sprintf("tool_choice type %q is not supported by this provider", choiceType))
 		}
-		function, _ := typed["function"].(map[string]any)
-		name, _ := function["name"].(string)
+		tool, _ := typed[choiceType].(map[string]any)
+		name, _ := tool["name"].(string)
 		if name == "" {
-			return chatToolChoice{}, unsupportedContentError("tool_choice function name is required")
+			return chatToolChoice{}, unsupportedContentError("tool_choice " + choiceType + " name is required")
 		}
-		return chatToolChoice{Mode: "function", Name: name}, nil
+		return chatToolChoice{Mode: choiceType, Name: name}, nil
 	default:
 		return chatToolChoice{}, unsupportedContentError("tool_choice must be a string or an object")
 	}
+}
+
+func validateForcedChatTools(choice chatToolChoice, raw any, allowCustom bool) error {
+	if choice.Mode == "auto" || choice.Mode == "none" {
+		return nil
+	}
+	tools, err := parseChatToolsWithCustom(raw, allowCustom)
+	if err != nil {
+		return err
+	}
+	if len(tools) == 0 {
+		return modelRouteIncompatible("unsupported_tool_choice", "A forced tool choice requires tool definitions")
+	}
+	if choice.Mode == "required" {
+		return nil
+	}
+	for _, tool := range tools {
+		if tool.Kind == choice.Mode && tool.Name == choice.Name {
+			return nil
+		}
+	}
+	return modelRouteIncompatible("unsupported_tool_choice", "The forced tool must be declared in tools")
 }
 
 // chatToolCall is the normalized form of one assistant tool call.

@@ -1554,16 +1554,15 @@ models:
       verified_at: '2026-10-10'
       availability: active
       pricing_status: unverified
-      pricing_note: Verified CNY standard online inference prices; no USD conversion supplied. Cache storage CNY 0.017 per million
-        tokens per hour; flex and priority tiers differ.
-      original_currency: CNY
-      original_unit: per_million_tokens
-      original_prices: '{"input":6,"output":30,"cache_read":1.2}'
-      pricing_source: https://docs.volcengine.com/docs/ark/model-pricing?lang=zh
+      pricing_note: "Standard online inference. Audio and non-audio inputs are priced separately. Cache storage costs CNY 0.017 per million tokens per hour. Other tiers differ."
+      original_currency: "CNY"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":3,\"input_audio\":45,\"cache_read\":0.15,\"cache_read_audio\":2.25,\"output\":15}"
+      pricing_source: "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh"
       default_output_tokens: '4096'
       reasoning_source: https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh
       alias_note: Rolling latest model; preserve alias semantics rather than pinning it silently.
-      catalog_reviewed_at: '2026-10-10'
+      catalog_reviewed_at: "2026-12-25"
       lifecycle_status: active
       reasoning_supported: 'true'
       reasoning_default: 'true'
@@ -1572,6 +1571,9 @@ models:
       source: tokenhub-standard-catalog
       provider_catalog_id: doubao
       provider_model_id: doubao-seed-evolving
+      upstream_input_modalities: "text,image,video,audio"
+      input_modalities_note: "Audio is upstream-only until the gateway audio contract is verified."
+      modality_source: "https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh"
   - name: doubao-seed-2-1-pro-260915
     title: Doubao Seed 2.1 Pro
     category: doubao
@@ -3189,6 +3191,12 @@ models:
       pricing_unit: "10k-characters"
       tool_call: "false"
       reasoning_supported: "false"
+      lifecycle_status: "deprecated"
+      planned_shutdown_date: "2026-12-24"
+      replacement_model: "stepaudio-3-tts"
+      lifecycle_source: "https://platform.stepfun.com/docs/zh/guides/models/deprecations"
+      lifecycle_note: "China direct API only. December 24, 2026 was an estimated date. Confirm status and test the replacement protocol or voices before migration."
+      catalog_reviewed_at: "2026-12-25"
   - name: "step-router-v1"
     title: "Step Router V1"
     description: "Step Plan's smart router, which selects DeepSeek V4 Pro or Step 3.5 Flash according to task complexity."
@@ -3213,12 +3221,13 @@ models:
       tool_call: "true"
       reasoning_supported: "true"
       reasoning_effort_supported: "false"
-      lifecycle_status: "deprecated"
+      lifecycle_status: "retired"
       shutdown_at: "2026-12-22T12:00:00+08:00"
-      replacement_model: "step-5"
+      replacement_model: "step-3.7-flash"
       lifecycle_source: "https://platform.stepfun.com/docs/zh/announcements/step-router-v1-retirement"
-      lifecycle_note: "China Step Plan only. Select step-5 or step-3.7-flash before the cutoff."
-      catalog_reviewed_at: "2026-12-19"
+      lifecycle_note: "China Step Plan ended service at noon Beijing time. Check access to step-5 or step-3.7-flash before switching."
+      catalog_reviewed_at: "2026-12-25"
+      availability: "retired"
   - name: step-image-edit-2
     title: Step Image Edit 2
     description: StepFun's lightweight model for text-to-image generation and reference-image editing.
@@ -9728,7 +9737,7 @@ models:
       pricing_status: unverified
       migration_source: https://ai.google.dev/gemini-api/docs/latest-model
       context_note: 'Unified input and output limit: 1048576 tokens.'
-      cache_note: Implicit caching only; explicit caching is unsupported.
+      cache_note: "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads. Argon redirects use Carbon rates."
       output_limit_note: Single segment is limited to 32768 tokens non-streaming or 65536 streaming. Long decode requires native continuation.
       max_output_tokens_non_streaming: '32768'
       upstream_input_modalities: text,image,video,audio,pdf
@@ -9740,7 +9749,7 @@ models:
       provider_model_id: gemini-4-argon
       native_endpoints: generateContent,streamGenerateContent
       verified_at: "2026-12-07"
-      catalog_reviewed_at: "2026-12-19"
+      catalog_reviewed_at: "2026-12-25"
       lifecycle_status: "redirected"
       lifecycle_source: "https://aistudio.google.com/docs/changelog#12-15-2026"
       redirect_date: "2026-12-15"
@@ -9751,6 +9760,9 @@ models:
       reference_token_prices: "{\"input\":4,\"cache_read\":0.2,\"output\":20}"
       pricing_effective_from: "2026-12-01"
       new_user_restriction_date: "2026-12-15"
+      cache_write_effective_from: "2027-01-12"
+      cache_write_pricing_source: "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes"
+      cache_write_policy: "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
   - name: claude-mythos-5-1
     title: Claude Mythos 5.1
     category: claude
@@ -10063,7 +10075,7 @@ models:
       upstream_input_modalities: text,image,video,audio,pdf
       input_modalities_note: The chat adapter accepts text and inline base64 images.
       output_limit_source: https://aistudio.google.com/docs/long-decode
-      cache_note: Implicit caching only.
+      cache_note: "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads."
       reasoning_effort_options: low,medium,high
       reasoning_effort_default: medium
       reasoning_effort_parameter: thinking_level
@@ -10074,7 +10086,7 @@ models:
       provider_catalog_id: google
       provider_model_id: gemini-4-carbon
       verified_at: "2026-12-07"
-      catalog_reviewed_at: "2026-12-07"
+      catalog_reviewed_at: "2026-12-25"
       reference_token_prices: "{\"input\":4,\"cache_read\":0.2,\"output\":20}"
       pricing_source: "https://aistudio.google.com/docs/pricing"
       pricing_note: "Standard USD per million tokens from 2026-12-01. Native thinking output is billed."
@@ -10083,6 +10095,9 @@ models:
       interactions_system_input_status: "public-preview"
       interactions_system_input_source: "https://aistudio.google.com/docs/changelog#12-03-2026"
       interactions_system_input_note: "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
+      cache_write_effective_from: "2027-01-12"
+      cache_write_pricing_source: "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes"
+      cache_write_policy: "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
   - name: gemini-4-hydrogen
     title: Gemini 4 Hydrogen
     category: gemini
@@ -10112,7 +10127,7 @@ models:
       lifecycle_status: active
       pricing_status: unverified
       verified_at: '2026-11-19'
-      catalog_reviewed_at: '2026-11-19'
+      catalog_reviewed_at: "2026-12-25"
       upstream_source: https://aistudio.google.com/docs/models/gemini-4-hydrogen
       release_date: '2026-11-12'
       max_output_tokens: '65536'
@@ -10129,7 +10144,7 @@ models:
       upstream_input_modalities: text,image,video,audio,pdf
       input_modalities_note: The chat adapter accepts text and inline base64 images.
       output_limit_source: https://aistudio.google.com/docs/long-decode
-      cache_note: Implicit caching only.
+      cache_note: "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads."
       reasoning_effort_options: low,medium,high,xhigh
       reasoning_effort_default: high
       reasoning_effort_parameter: thinking_level
@@ -10143,6 +10158,9 @@ models:
       interactions_system_input_status: "public-preview"
       interactions_system_input_source: "https://aistudio.google.com/docs/changelog#12-03-2026"
       interactions_system_input_note: "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
+      cache_write_effective_from: "2027-01-12"
+      cache_write_pricing_source: "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes"
+      cache_write_policy: "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
   - name: gemini-4-neon
     title: Gemini 4 Neon
     category: gemini
@@ -10172,7 +10190,7 @@ models:
       lifecycle_status: active
       pricing_status: unverified
       verified_at: '2026-11-19'
-      catalog_reviewed_at: '2026-11-19'
+      catalog_reviewed_at: "2026-12-25"
       upstream_source: https://aistudio.google.com/docs/models/gemini-4-neon
       release_date: '2026-11-18'
       max_output_tokens: '65536'
@@ -10188,7 +10206,7 @@ models:
       upstream_input_modalities: text,image,video,audio,pdf
       input_modalities_note: The chat adapter accepts text and inline base64 images.
       output_limit_source: https://aistudio.google.com/docs/long-decode
-      cache_note: Implicit caching only.
+      cache_note: "Implicit cache. From January 12, 2027 only eligible writes incur the write rate. Opting out of new writes preserves reads."
       reasoning_effort_options: low,medium,high,xhigh
       reasoning_effort_default: high
       reasoning_effort_parameter: thinking_level
@@ -10202,6 +10220,9 @@ models:
       interactions_system_input_status: "public-preview"
       interactions_system_input_source: "https://aistudio.google.com/docs/changelog#12-03-2026"
       interactions_system_input_note: "Mid-conversation system_input updates and added_tools/removed_tools belong to the native Interactions API."
+      cache_write_effective_from: "2027-01-12"
+      cache_write_pricing_source: "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes"
+      cache_write_policy: "{\"base\":\"service_tier_input\",\"eligible_write_multiplier\":1.25,\"read_multiplier\":0.05,\"default_minimum_ttl_minutes\":5}"
   - name: gemini-decision-1
     title: Gemini Decision 1
     category: gemini
@@ -11693,3 +11714,609 @@ models:
       source: "tokenhub-standard-catalog"
       provider_catalog_id: "openrouter"
       provider_model_id: "nex-agi/nex-ic"
+  - name: "hy4-flash"
+    title: "Hy4.1 Flash"
+    category: "custom"
+    family: "hunyuan"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://cloud.tencent.com/document/product/1823/130051"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      max_output_tokens: "64000"
+      model_version: "Hy4.1 flash"
+      max_input_tokens: "960000"
+      billing_mode: "payg"
+      original_currency: "CNY"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":0.5,\"output\":2,\"cache_read\":0.02}"
+      pricing_source: "https://cloud.tencent.com/document/product/1823/130055"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "tencent-tokenhub"
+      provider_model_id: "hy4-flash"
+  - name: claude-opus-5-6
+    title: Claude Opus 5.6
+    category: claude
+    family: claude
+    modality: chat
+    context_window: 1000000
+    input_price_usd_per_1m: 4
+    output_price_usd_per_1m: 20
+    cache_read_price_usd_per_1m: 0.2
+    cache_write_5m_price_usd_per_1m: 5
+    cache_write_1h_price_usd_per_1m: 8
+    input_modalities:
+    - text
+    - image
+    output_modalities:
+    - text
+    capabilities:
+    - chat
+    - vision
+    - reasoning
+    - tools
+    supported_parameters:
+    - max_tokens
+    - max_completion_tokens
+    - tool_choice
+    - image_input
+    - reasoning_effort
+    - tools
+    metadata:
+      upstream_source: "https://platform.claude.com/docs/en/models/opus-5-6/overview"
+      verified_at: "2026-12-25"
+      availability: "active"
+      reasoning_effort_options: "low,medium,high,xhigh,max"
+      reasoning_effort_parameter: "output_config.effort"
+      sampling_note: "Omit temperature, top_p and top_k; non-default sampling can fail."
+      pricing_note: "Standard USD per million tokens. Cache write prices apply to the specified 5-minute or 1-hour TTL. Excludes batch, fast and regional pricing."
+      compatibility_source: "https://platform.claude.com/docs/en/release-notes/overview"
+      tool_choice_allowed: "auto,none"
+      thinking_mode: "adaptive"
+      thinking_can_disable: "false"
+      thinking_history_note: "Keep system, tools and previous turns unchanged. Preserve signed thinking across turns on the same account."
+      catalog_reviewed_at: "2026-12-25"
+      lifecycle_status: "active"
+      reasoning_effort_default: "medium"
+      reasoning_supported: "true"
+      reasoning_default: "true"
+      endpoints: "anthropic"
+      max_output_tokens: "128000"
+      pricing_status: "reference"
+      release_date: "2026-12-21"
+      pricing_source: "https://platform.claude.com/docs/en/about-claude/pricing"
+      access_requirement: "30-day retention required unless eligible for zero data retention. Check account and cloud deployment policy."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "anthropic"
+      provider_model_id: "claude-opus-5-6"
+  - name: claude-sonnet-5-6
+    title: Claude Sonnet 5.6
+    category: claude
+    family: claude
+    modality: chat
+    context_window: 1000000
+    input_price_usd_per_1m: 2
+    output_price_usd_per_1m: 10
+    cache_read_price_usd_per_1m: 0.1
+    cache_write_5m_price_usd_per_1m: 2.5
+    cache_write_1h_price_usd_per_1m: 4
+    input_modalities:
+    - text
+    - image
+    output_modalities:
+    - text
+    capabilities:
+    - chat
+    - vision
+    - reasoning
+    - tools
+    supported_parameters:
+    - max_tokens
+    - max_completion_tokens
+    - tool_choice
+    - image_input
+    - reasoning_effort
+    - tools
+    metadata:
+      upstream_source: "https://platform.claude.com/docs/en/models/sonnet-5-6/overview"
+      verified_at: "2026-12-25"
+      availability: "active"
+      reasoning_effort_options: "low,medium,high,xhigh,max"
+      reasoning_effort_parameter: "output_config.effort"
+      sampling_note: "Omit temperature, top_p and top_k; non-default sampling can fail."
+      pricing_note: "Standard USD per million tokens. Cache write prices apply to the specified 5-minute or 1-hour TTL. Excludes batch, fast and regional pricing."
+      compatibility_source: "https://platform.claude.com/docs/en/release-notes/overview"
+      tool_choice_allowed: "auto,none"
+      thinking_mode: "adaptive"
+      thinking_can_disable: "false"
+      thinking_history_note: "Keep system, tools and previous turns unchanged. Preserve signed thinking across turns on the same account."
+      catalog_reviewed_at: "2026-12-25"
+      lifecycle_status: "active"
+      reasoning_effort_default: "medium"
+      reasoning_supported: "true"
+      reasoning_default: "true"
+      endpoints: "anthropic"
+      max_output_tokens: "128000"
+      pricing_status: "reference"
+      release_date: "2026-12-21"
+      pricing_source: "https://platform.claude.com/docs/en/about-claude/pricing"
+      access_requirement: "Check model availability for the account and deployment region."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "anthropic"
+      provider_model_id: "claude-sonnet-5-6"
+  - name: claude-fable-5-2
+    title: Claude Fable 5.2
+    category: claude
+    family: claude
+    modality: chat
+    context_window: 1000000
+    input_price_usd_per_1m: 8
+    output_price_usd_per_1m: 40
+    cache_read_price_usd_per_1m: 0.2
+    cache_write_5m_price_usd_per_1m: 10
+    cache_write_1h_price_usd_per_1m: 16
+    input_modalities:
+    - text
+    - image
+    output_modalities:
+    - text
+    capabilities:
+    - chat
+    - vision
+    - reasoning
+    - tools
+    supported_parameters:
+    - max_tokens
+    - max_completion_tokens
+    - tool_choice
+    - image_input
+    - reasoning_effort
+    - tools
+    metadata:
+      upstream_source: "https://platform.claude.com/docs/en/models/fable-5-2/overview"
+      verified_at: "2026-12-25"
+      availability: "active"
+      reasoning_effort_options: "low,medium,high,xhigh,max"
+      reasoning_effort_parameter: "output_config.effort"
+      sampling_note: "Omit temperature, top_p and top_k; non-default sampling can fail."
+      pricing_note: "Standard USD per million tokens. Cache write prices apply to the specified 5-minute or 1-hour TTL. Excludes batch, fast and regional pricing."
+      compatibility_source: "https://platform.claude.com/docs/en/release-notes/overview"
+      tool_choice_allowed: "auto,none"
+      thinking_mode: "adaptive"
+      thinking_can_disable: "false"
+      thinking_history_note: "Keep system, tools and previous turns unchanged. Preserve signed thinking across turns on the same account."
+      catalog_reviewed_at: "2026-12-25"
+      lifecycle_status: "active"
+      reasoning_effort_default: "high"
+      reasoning_supported: "true"
+      reasoning_default: "true"
+      endpoints: "anthropic"
+      max_output_tokens: "128000"
+      pricing_status: "reference"
+      release_date: "2026-11-09"
+      pricing_source: "https://platform.claude.com/docs/en/about-claude/pricing"
+      access_requirement: "30-day retention required unless eligible for zero data retention. Check account and cloud deployment policy."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "anthropic"
+      provider_model_id: "claude-fable-5-2"
+  - name: "gemini-nano-banana-3"
+    title: "Gemini Nano Banana 3"
+    category: "gemini"
+    family: "gemini"
+    modality: "image-generation"
+    context_window: 131072
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text","image"]
+    capabilities: ["image-generation"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://aistudio.google.com/docs/models/gemini-nano-banana-3"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      max_output_tokens: "65536"
+      release_date: "2026-12-08"
+      native_endpoints: "generateContent,interactions"
+      access_requirement: "Paid tier only."
+      output_note: "1K through 8K. Verify layered SVG, alpha PNG and segmentation handling."
+      pricing_note: "Standard tier. Batch and service-specific fees are separate."
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":1.5,\"output_text_and_thinking\":7.5,\"output_image\":30}"
+      pricing_source: "https://aistudio.google.com/docs/pricing#gemini-nano-banana-3"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "google"
+      provider_model_id: "gemini-nano-banana-3"
+  - name: "gpt-6.2-cyber"
+    title: "GPT-6.2 Cyber"
+    category: "openai"
+    family: "openai"
+    modality: "chat"
+    context_window: 1050000
+    input_modalities: ["text"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://developers.openai.com/api/docs/models/gpt-6.2-cyber"
+      availability: "restricted"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      max_output_tokens: "128000"
+      release_date: "2026-12-21"
+      native_endpoints: "responses"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      max_input_tokens: "922000"
+      access_requirement: "Requires Daybreak Red and separate model approval. Verify the access program and account before use."
+      pricing_source: "https://developers.openai.com/api/docs/models/gpt-6.2-cyber"
+      pricing_note: "Standard tier USD per million tokens. Threshold uses input tokens only."
+      pricing_tiers: "[{\"max_input_tokens\":272000,\"input\":40,\"output\":200,\"cache_read\":2,\"cache_write_30m\":50,\"cache_write_12h\":100},{\"min_input_tokens\":272001,\"input\":80,\"output\":300,\"cache_read\":4,\"cache_write_30m\":100,\"cache_write_12h\":200}]"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "openai"
+      provider_model_id: "gpt-6.2-cyber"
+  - name: "kimi-k3.2-flash"
+    title: "Kimi K3.2 Flash"
+    category: "kimi"
+    family: "kimi-k3"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image","video"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://www.kimi.com/code/docs/kimi-code/models.html"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-21"
+      billing_mode: "subscription"
+      access_requirement: "Plus or legacy Andante and above. Use the exact ID in a new session to avoid falling back to K2.8 Preview without thinking."
+      thinking_can_disable: "false"
+      upstream_reasoning_effort_options: "low,high,max"
+      upstream_reasoning_effort_default: "high"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "kimi-for-coding"
+      provider_model_id: "k3.2-flash"
+  - name: "doubao-seed-2-2-turbo-261215"
+    title: "Doubao Seed 2.2 Turbo"
+    category: "doubao"
+    family: "doubao"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image","video","audio"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.volcengine.com/docs/ark/coze-seed-2-2-turbo?lang=zh"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      max_output_tokens: "262144"
+      original_currency: "CNY"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":3,\"input_audio\":45,\"cache_read\":0.15,\"cache_read_audio\":2.25,\"output\":15}"
+      pricing_source: "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh"
+      pricing_note: "Standard online inference. Audio and non-audio inputs are priced separately. Cache storage costs CNY 0.017 per million tokens per hour. Other tiers differ."
+      default_output_tokens: "262144"
+      upstream_reasoning_effort_options: "none,low,high,max"
+      upstream_reasoning_effort_default: "high"
+      sampling_note: "Fixed temperature 1.0 and top_p 0.95. Stop applies only without thinking. Reasoning and answer share the output budget."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "doubao"
+      provider_model_id: "doubao-seed-2-2-turbo-261215"
+  - name: "coze-2-2-turbo-261215"
+    title: "Coze 2.2 Turbo"
+    category: "doubao"
+    family: "doubao"
+    modality: "chat"
+    context_window: 1048576
+    input_modalities: ["text","image","video","audio"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.volcengine.com/docs/ark/coze-seed-2-2-turbo?lang=zh"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      max_output_tokens: "262144"
+      original_currency: "CNY"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":3,\"input_audio\":45,\"cache_read\":0.15,\"cache_read_audio\":2.25,\"output\":15}"
+      pricing_source: "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh"
+      pricing_note: "Standard online inference. Audio and non-audio inputs are priced separately. Cache storage costs CNY 0.017 per million tokens per hour. Other tiers differ."
+      default_output_tokens: "262144"
+      upstream_reasoning_effort_options: "none,low,high,max"
+      upstream_reasoning_effort_default: "high"
+      sampling_note: "Fixed temperature 1.0 and top_p 0.95. Stop applies only without thinking. Reasoning and answer share the output budget."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "doubao"
+      provider_model_id: "coze-2-2-turbo-261215"
+  - name: "doubao-seedance-2-6-flash-261215"
+    title: "Doubao Seedance 2.6 Flash"
+    category: "doubao"
+    family: "seedance"
+    modality: "video"
+    context_window: 0
+    input_modalities: ["text","image","video","audio"]
+    output_modalities: ["video"]
+    capabilities: ["video"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      original_currency: "CNY"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"without_video_input\":{\"480p\":31,\"720p\":28,\"1080p\":25},\"with_video_input\":{\"480p\":19,\"720p\":17,\"1080p\":15}}"
+      pricing_source: "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh"
+      pricing_note: "List prices before temporary discounts. Verify resolution, input video and active promotion."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "doubao"
+      provider_model_id: "doubao-seedance-2-6-flash-261215"
+  - name: "doubao-seed-world-1-0-preview-261215"
+    title: "Doubao Seed World 1.0 Preview"
+    category: "doubao"
+    family: "doubao"
+    modality: "video"
+    context_window: 0
+    input_modalities: ["text"]
+    output_modalities: ["video"]
+    capabilities: ["video"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh"
+      availability: "preview"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      access_requirement: "Invitation only. Real-time interactive world generation."
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "doubao"
+      provider_model_id: "doubao-seed-world-1-0-preview-261215"
+  - name: "happyoyster-1.5-adventure"
+    title: "HappyOyster 1.5 Adventure"
+    category: "custom"
+    family: "custom"
+    modality: "video"
+    context_window: 0
+    input_modalities: ["text","image"]
+    output_modalities: ["video"]
+    capabilities: ["video"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://help.aliyun.com/zh/model-studio/newly-released-models"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-22"
+      access_region: "China (Beijing)"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "alibaba-cn"
+      provider_model_id: "happyoyster-1.5-adventure"
+  - name: "happyshrimp-2.0"
+    title: "HappyShrimp 2.0"
+    category: "custom"
+    family: "custom"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text","audio"]
+    output_modalities: ["audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://help.aliyun.com/zh/model-studio/newly-released-models"
+      availability: "active"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-25"
+      access_region: "China (Beijing)"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "alibaba-cn"
+      provider_model_id: "happyshrimp-2.0"
+  - name: "voxtral-mini-transcribe-3-1"
+    title: "Voxtral Mini Transcribe 3.1"
+    category: "mistral"
+    family: "voxtral"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      availability: "preview"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-21"
+      operation: "transcription"
+      original_currency: "USD"
+      original_unit: "per_audio_minute"
+      original_prices: "{\"rate\":0.0035}"
+      pricing_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "mistral"
+      provider_model_id: "voxtral-mini-transcribe-3-1"
+  - name: "voxtral-mini-transcribe-realtime-3-1"
+    title: "Voxtral Mini Transcribe Realtime 3.1"
+    category: "mistral"
+    family: "voxtral"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      availability: "preview"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-21"
+      operation: "realtime_transcription"
+      original_currency: "USD"
+      original_unit: "per_audio_minute"
+      original_prices: "{\"rate\":0.008}"
+      pricing_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "mistral"
+      provider_model_id: "voxtral-mini-transcribe-realtime-3-1"
+  - name: "voxtral-small-transcribe-3-1"
+    title: "Voxtral Small Transcribe 3.1"
+    category: "mistral"
+    family: "voxtral"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["audio"]
+    output_modalities: ["text"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      availability: "preview"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-21"
+      operation: "transcription"
+      original_currency: "USD"
+      original_unit: "per_audio_minute"
+      original_prices: "{\"rate\":0.004}"
+      pricing_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "mistral"
+      provider_model_id: "voxtral-small-transcribe-3-1"
+  - name: "voxtral-mini-tts-3-1"
+    title: "Voxtral Mini TTS 3.1"
+    category: "mistral"
+    family: "voxtral"
+    modality: "audio"
+    context_window: 0
+    input_modalities: ["text"]
+    output_modalities: ["audio"]
+    capabilities: ["audio"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      availability: "preview"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      release_date: "2026-12-21"
+      operation: "tts"
+      original_currency: "USD"
+      original_unit: "per_million_characters"
+      original_prices: "{\"rate\":13}"
+      pricing_source: "https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family/"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "mistral"
+      provider_model_id: "voxtral-mini-tts-3-1"
+  - name: "claude-mythos-5-2"
+    title: "Claude Mythos 5.2"
+    category: "claude"
+    family: "claude"
+    modality: "chat"
+    context_window: 1000000
+    input_modalities: ["text","image"]
+    output_modalities: ["text"]
+    capabilities: ["chat"]
+    supported_parameters: []
+    metadata:
+      upstream_source: "https://platform.claude.com/docs/en/models/mythos-5-2/overview"
+      availability: "restricted"
+      lifecycle_status: "active"
+      verified_at: "2026-12-25"
+      catalog_reviewed_at: "2026-12-25"
+      pricing_status: "unverified"
+      call_support: "unsupported"
+      call_support_scope: "catalog-only"
+      support_note: "Verify request compatibility, account access and provider costs before enabling a route."
+      max_output_tokens: "128000"
+      release_date: "2026-11-09"
+      access_requirement: "Only for organizations verified through an eligible Anthropic program."
+      thinking_can_disable: "false"
+      original_currency: "USD"
+      original_unit: "per_million_tokens"
+      original_prices: "{\"input\":8,\"output\":40,\"cache_read\":0.2,\"cache_write_5m\":10,\"cache_write_1h\":16}"
+      pricing_source: "https://platform.claude.com/docs/en/about-claude/pricing"
+      source: "tokenhub-standard-catalog"
+      provider_catalog_id: "anthropic"
+      provider_model_id: "claude-mythos-5-2"

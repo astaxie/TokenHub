@@ -49,7 +49,15 @@ func TestMagpiePlanCatalogPreservesVersionedURLsAndUnknownPrices(t *testing.T) {
 			if model.Metadata["pricing_status"] != "unverified" {
 				t.Fatalf("%s/%s lost unknown-price provenance: %+v", entry.ID, model.ID, model.Metadata)
 			}
-			if model.ID == "kimi-k3.1-pro" {
+			switch model.ID {
+			case "doubao-seed-2.2-turbo", "coze-2.2-turbo", "kimi-k3.2-flash":
+				plan := map[string]string{"volcengine-coding-plan": "coding", "volcengine-agent-plan": "agent"}[entry.ID]
+				source := "https://docs.volcengine.com/docs/ark/" + plan + "-plan-personal-model-release?lang=zh"
+				if plan == "" || model.Metadata["listing_source"] != source || model.Metadata["upstream_commit"] != "" || model.Metadata["call_support"] != "unsupported" {
+					t.Fatalf("%s/%s lost official release or publication restrictions: %+v", entry.ID, model.ID, model.Metadata)
+				}
+				continue
+			case "kimi-k3.1-pro":
 				// The Ark review added this offer after the pinned Magpie inventory.
 				notice := map[string]string{
 					"volcengine-coding-plan": "https://docs.volcengine.com/docs/ark/coding-plan-personal-model-deprecation?lang=zh",

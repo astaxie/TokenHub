@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -41,53 +40,16 @@ func (c geminiCatalogContract) validate(modelID string, req ChatCompletionReques
 		return nil
 	}
 	if req.requestedMaxTokens() > outputLimit {
-		return geminiRouteIncompatible("model_output_limit_exceeded",
+		return modelRouteIncompatible("model_output_limit_exceeded",
 			fmt.Sprintf("%s supports at most %d output tokens per request through this adapter", modelID, outputLimit))
 	}
 	if raw := req.raw["reasoning"]; c.rejectNestedReasoning && len(raw) > 0 && string(raw) != "null" {
-		return geminiRouteIncompatible("unsupported_reasoning_effort",
+		return modelRouteIncompatible("unsupported_reasoning_effort",
 			fmt.Sprintf("%s requires reasoning_effort instead of nested reasoning", modelID))
 	}
 	if effort := normalizedReasoningEffort(req.ReasoningEffort); effort != nil && !slices.Contains(c.levels, *effort) {
-		return geminiRouteIncompatible("unsupported_reasoning_effort",
+		return modelRouteIncompatible("unsupported_reasoning_effort",
 			fmt.Sprintf("%s supports these thinking levels: %s", modelID, strings.Join(c.levels, ", ")))
 	}
 	return nil
-}
-
-// Rejections from local model checks do not indicate an upstream failure.
-func geminiRouteIncompatible(code, message string) error {
-	return &ProviderInvocationError{
-		Err:         NewHTTPError(http.StatusBadRequest, code, message),
-		Disposition: ProviderErrorRouteSkipped,
-	}
-}
-
-// Fast admission avoids acquiring provider capacity for a request the native
-// adapter will reject. A matching plugin can change or handle that request.
-func (s *Server) geminiChatRouteCompatibility(call CallContext, route RouteSelection, req ChatCompletionRequest) error {
-	modelID := geminiModelID(route.ProviderModel)
-	contract := geminiContractFor(modelID)
-	if contract.nonStreamLimit == 0 {
-		return nil
-	}
-	adapter, err := s.adapterForRoute(route)
-	if err != nil {
-		return nil
-	}
-	stream := req.Stream
-	switch adapter.(type) {
-	case GeminiAdapter, *GeminiAdapter:
-	case *GoogleSubscriptionAdapter:
-		// The subscription transport always uses streamGenerateContent.
-		stream = true
-	default:
-		return nil
-	}
-	const protocol = providerRouteProtocolChatCompletions
-	if len(s.gatewayRequestTransformHooksForRoute(route, protocol)) > 0 ||
-		len(s.gatewayProviderCallHooksForRoute(call, route, protocol, req.Stream)) > 0 {
-		return nil
-	}
-	return contract.validate(modelID, req, contract.outputLimit(stream))
 }
