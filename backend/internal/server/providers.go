@@ -303,6 +303,7 @@ func openAICompatibleRequest(ctx context.Context, provider Provider, method stri
 	}
 	applyOpenAICompatibleAccountHeaders(req, provider)
 	applyProviderHeaders(req.Header, provider.Headers)
+	applyOpenCodeSessionHeader(ctx, req.Header, provider, body)
 	return req, nil
 }
 
