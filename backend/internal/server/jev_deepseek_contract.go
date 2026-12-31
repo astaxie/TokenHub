@@ -19,6 +19,21 @@ func jevDeepSeekConditions(modelID, endpoint string, raw map[string]json.RawMess
 			return jevReject("logprobs_required", "top_logprobs")
 		}
 	}
+	// DeepSeek treats required as auto when its web tools are declared,
+	// including in non-thinking mode and on the Responses endpoint.
+	var choice string
+	if json.Unmarshal(raw["tool_choice"], &choice) == nil && choice == "required" {
+		var tools []struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(raw["tools"], &tools) == nil {
+			for _, tool := range tools {
+				if tool.Type == "deepseek_web_search" || tool.Type == "deepseek_read_url" {
+					return jevReject("unsupported_tool_choice", "tool_choice")
+				}
+			}
+		}
+	}
 	if endpoint == "responses" {
 		// A Jev binding preserves route ownership, not upstream conversation state.
 		if v := raw["previous_response_id"]; len(v) > 0 && string(v) != "null" {
@@ -98,18 +113,6 @@ func jevDeepSeekChatControls(raw map[string]json.RawMessage) jevCompatibility {
 		switch string(choice) {
 		case `"auto"`, `"none"`:
 			return jevCompatibility{}
-		case `"required"`:
-			// With online tools the upstream treats required as auto.
-			var tools []struct {
-				Type string `json:"type"`
-			}
-			if json.Unmarshal(raw["tools"], &tools) == nil {
-				for _, tool := range tools {
-					if tool.Type == "deepseek_web_search" || tool.Type == "deepseek_read_url" {
-						return jevCompatibility{}
-					}
-				}
-			}
 		}
 		return jevReject("tools_reasoning_conflict", "tool_choice")
 	}

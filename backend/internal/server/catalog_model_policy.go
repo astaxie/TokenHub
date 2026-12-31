@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -90,8 +91,23 @@ func (s *Server) catalogAdvisories() (catalogAdvisoryIndex, error) {
 	return index, nil
 }
 
+// Manual providers may have no catalog ID. Infer the official offer only
+// from a matching adapter and HTTPS origin, never from the model name.
+func publicationCatalogID(provider Provider) string {
+	id := strings.TrimSpace(provider.Options["catalog_id"])
+	if id != "" || provider.Type != "deepseek" {
+		return id
+	}
+	u, err := url.Parse(strings.TrimSpace(provider.BaseURL))
+	if err == nil && u.Scheme == "https" && u.User == nil &&
+		strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), "api.deepseek.com") && (u.Port() == "" || u.Port() == "443") {
+		return "deepseek"
+	}
+	return ""
+}
+
 func (index catalogAdvisoryIndex) apply(provider Provider, model ProviderModel) ProviderModel {
-	catalogID := strings.TrimSpace(provider.Options["catalog_id"])
+	catalogID := publicationCatalogID(provider)
 	// Standard templates retain the source offer's provenance. Its retirement
 	// notice does not govern an independently hosted catalog or deployment ID.
 	sourceCatalogID := strings.TrimSpace(model.Metadata["provider_catalog_id"])
@@ -131,6 +147,12 @@ func (s *Server) validateCatalogModelPublication(provider Provider, route ModelR
 	if err != nil {
 		return err
 	}
+	// A route pinned to a resource can override the provider's default host.
+	if route.ProviderResourceID != "" && provider.Type == "deepseek" && strings.TrimSpace(provider.Options["catalog_id"]) == "" {
+		if resource, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && resource.ProviderID == provider.ID && resource.BaseURL != "" {
+			provider.BaseURL = resource.BaseURL
+		}
+	}
 	for _, model := range s.store.ListProviderModels() {
 		if model.ProviderID == provider.ID && model.UpstreamModel == route.ProviderModel {
 			model = index.apply(provider, model)
@@ -142,7 +164,7 @@ func (s *Server) validateCatalogModelPublication(provider Provider, route ModelR
 	}
 	// Custom routes can name an upstream before importing its inventory. Apply
 	// the same exact catalog/provider rule, without matching a model globally.
-	metadata := index[strings.TrimSpace(provider.Options["catalog_id"])][route.ProviderModel]
+	metadata := index[publicationCatalogID(provider)][route.ProviderModel]
 	if err := catalogModelPublicationError(metadata, time.Now()); err != nil {
 		return err
 	}

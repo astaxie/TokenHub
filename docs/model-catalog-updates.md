@@ -18,9 +18,11 @@ If the Claude adapter rejects a model’s token budget, thinking settings or too
 
 ## December 20, 2026 · DeepSeek direct API
 
-Use `deepseek-flash` for V4.1 Flash 1214. The official API still accepts `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` at current Flash rates. It discontinued `deepseek-chat` and `deepseek-reasoner` on July 24. New routes to those two IDs are blocked in the official catalog. Migrate existing routes explicitly. For Chat, set `reasoning_effort` to `none` for the former or `high` for the latter. Independent hosts retain their own policies.
+Use `deepseek-flash` for V4.1 Flash 1214. The official API still accepts `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` at current Flash rates. It discontinued `deepseek-chat` and `deepseek-reasoner` on July 24. New routes to those IDs are blocked in the official catalog and on direct `deepseek` providers at `https://api.deepseek.com` even without a catalog ID. Migrate existing routes explicitly. For Chat, set `reasoning_effort` to `none` for the former or `high` for the latter. Independent hosts retain their own policies.
 
 Refresh the catalog and check existing inventory before importing the updated declarations. Reimport can replace configured costs, so record prices and verify them afterward. Jev accepts JSON output and automatic tool selection. Chat uses `response_format` and requires `logprobs: true` with `top_logprobs` (0–20). Disable thinking to force a function. Responses uses `text.format` and accepts `top_logprobs` on its own.
+
+In Chat and Responses, Jev skips DeepSeek when `tool_choice` is `required` and the request includes `deepseek_web_search` or `deepseek_read_url`. The [web tools API](https://api-docs.deepseek.com/guides/web_tools/) treats this choice as `auto`.
 
 For direct DeepSeek routes with Jev, use `max_tokens` for Chat and `max_output_tokens` for Responses. Chat rejects `max_completion_tokens`. DeepSeek Responses is stateless. A bound continuation with `previous_response_id` returns HTTP 409 before dispatch. Resend the full history in `input` without that ID.
 

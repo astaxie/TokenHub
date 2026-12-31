@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -97,7 +98,10 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		{tools + `"tool_choice":"required","reasoning_effort":" none "`, false},
 		{tools + `"tool_choice":"required","reasoning_effort":"n\u006fne"`, false},
 		{tools + `"tool_choice":{"type":"function","function":{"name":"find"}},"thinking":{"type":"disabled"}`, false},
-		{`"tools":[{"type":"deepseek_web_search"}],"tool_choice":"required"`, false},
+		{`"tools":[{"type":"deepseek_web_search"}],"tool_choice":"required"`, true},
+		{`"tools":[{"type":"deepseek_read_url"}],"tool_choice":"required","thinking":{"type":"enabled"}`, true},
+		{`"tools":[{"type":"deepseek_web_search"}],"tool_choice":"required","reasoning_effort":"none"`, true},
+		{`"tools":[{"type":"deepseek_read_url"}],"tool_choice":"auto"`, false},
 		{tools + `"tool_choice":"required"`, true},
 		{tools + `"tool_choice":{"type":"function","function":{"name":"find"}}`, true},
 		{tools + `"tool_choice":"required","thinking":{"type":"enabled"},"reasoning_effort":"none"`, true},
@@ -130,6 +134,9 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		{`"tools":[{"type":"custom","name":"other"}]`, true},
 		{`"tools":[{"type":"file_search"}]`, true},
 		{`"tools":[{"type":"deepseek_read_url"},{"type":"deepseek_web_search"}]`, false},
+		{`"tools":[{"type":"deepseek_web_search"}],"tool_choice":"required"`, true},
+		{`"tools":[{"type":"deepseek_read_url"}],"tool_choice":"required"`, true},
+		{`"tools":[{"type":"function","name":"lookup"}],"tool_choice":"required"`, false},
 		{`"tools":[{"type":"web_search"},{"type":"deepseek_read_url"}]`, true},
 		{`"max_tokens":512`, true},
 		{`"max_completion_tokens":512`, true},
@@ -224,6 +231,76 @@ func TestDeepSeekRequestScopePreservesDeclaredContracts(t *testing.T) {
 		got := scopedRequestMetadata(metadata, tc.target)
 		if got["request_parameter_profile"] != jevDeepSeekProfile || got["responses_stateful"] != "false" {
 			t.Errorf("%s -> %s lost declared contract: %v", tc.source, tc.target, got)
+		}
+	}
+}
+
+func TestDeepSeekManualProviderRetirementWithoutCatalogID(t *testing.T) {
+	for _, tc := range []struct {
+		name, base string
+		retired    bool
+	}{
+		{"default", "", true},
+		{"official", "https://api.deepseek.com", true},
+		{"versioned", "https://API.DeepSeek.com:443/v1/", true},
+		{"independent", "https://api.deepseek.com.example.org/v1", false},
+		{"independent-path", "https://example.org/api.deepseek.com", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewMemoryStore()
+			s := New(store)
+			t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+			create := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/providers", map[string]any{
+				"name": "Manual DeepSeek", "type": "deepseek", "base_url": tc.base, "api_key": "synthetic", "healthy": true,
+			}, "")
+			var created ProviderCreateResult
+			if create.Code != http.StatusCreated || json.Unmarshal([]byte(create.Body), &created) != nil {
+				t.Fatalf("create: %d %.180s", create.Code, create.Body)
+			}
+			provider, found := store.GetProvider(created.Provider.ID)
+			if !found || provider.Options["catalog_id"] != "" {
+				t.Fatal("expected an uncatalogued provider")
+			}
+			for _, id := range []string{"deepseek-chat", "deepseek-reasoner"} {
+				route := ModelRoute{ProviderID: provider.ID, ProviderModel: id, ModelName: "alias-" + id, Status: StatusActive}
+				if err := s.validateCatalogModelPublication(provider, route); (err != nil) != tc.retired || err != nil && AsHTTPError(err).Code != "provider_model_retired" {
+					t.Errorf("unimported %s on %s: %v", id, provider.BaseURL, err)
+				}
+				row := ProviderCatalogModel{ID: id, Type: "chat", InputPriceUSDPer1M: 1, OutputPriceUSDPer1M: 2}
+				imp := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/provider-models/import", ProviderModelImportRequest{ProviderID: provider.ID, Models: []ProviderCatalogModel{row}}, "")
+				if imp.Code != http.StatusCreated {
+					t.Fatal(imp.Body)
+				}
+				store.AddModel(Model{Name: route.ModelName, Modality: "chat", Status: StatusActive})
+				res := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/routing-rules", route, "")
+				if tc.retired && (res.Code != 400 || !strings.Contains(res.Body, "provider_model_retired")) || !tc.retired && res.Code != http.StatusCreated {
+					t.Errorf("imported %s on %s: %d %.180s", id, provider.BaseURL, res.Code, res.Body)
+				}
+			}
+		})
+	}
+}
+
+func TestDeepSeekPublicationUsesPinnedResourceOrigin(t *testing.T) {
+	store := NewMemoryStore()
+	s := New(store)
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	provider := store.AddProvider(Provider{ID: "manual", Name: "Manual", Type: "deepseek", BaseURL: "https://api.deepseek.com", Status: StatusActive, Healthy: true})
+	for _, tc := range []struct {
+		name, base string
+		retired    bool
+	}{
+		{"direct", "https://api.deepseek.com/v1", true},
+		{"hosted", "https://example.org/v1", false},
+	} {
+		resource, err := store.AddProviderResource(ProviderResource{ID: tc.name, ProviderID: provider.ID, Name: tc.name, BaseURL: tc.base, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Healthy: true, Status: StatusActive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		route := ModelRoute{ProviderID: provider.ID, ProviderResourceID: resource.ID, ProviderModel: "deepseek-chat"}
+		err = s.validateCatalogModelPublication(provider, route)
+		if (err != nil) != tc.retired || err != nil && AsHTTPError(err).Code != "provider_model_retired" {
+			t.Fatalf("resource %s: %v", tc.name, err)
 		}
 	}
 }
