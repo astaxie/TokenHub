@@ -196,6 +196,43 @@ func TestIndependentHostDoesNotInheritDeepSeekProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	configureJevCandidates(t, store, policy, upstream.URL, provider.Type, string(options), legacy.Models)
+	checkIndependentContinuation(t, s, &recorded)
+}
+
+func TestIndependentHostRetainsInventoryAfterCatalogSwitch(t *testing.T) {
+	sources := deepSeekCatalogSources(t)
+	for _, source := range []string{"source", "builtin", "package"} {
+		t.Run(source, func(t *testing.T) {
+			var recorded recordedResponses
+			upstream := httptest.NewServer(recorded.handler("resp_independent"))
+			defer upstream.Close()
+			s, _, _, policy := jevFixture(t)
+			s.config.SemanticRoutingEnabled = false
+			store := s.store.(*GormStore)
+			row := providerModelsByID(sources[source].Models)["deepseek-flash"]
+			row = catalogModelWithProvenance(row, "deepseek")
+			configureJevCandidates(t, store, policy, upstream.URL, "deepseek", `{"catalog_id":"deepseek"}`, []ProviderCatalogModel{row})
+			// Omitting selected_models leaves previously imported inventory in place.
+			for _, candidate := range policy.SemanticRouting.Candidates {
+				patch := map[string]any{
+					"catalog_id": "ollama-cloud", "type": ProviderOpenAICompatible,
+					"base_url": "https://example.com", "options": map[string]string{"responses_store": "on"},
+				}
+				res := doJSON(t, s.Handler(), http.MethodPatch, "/api/admin/providers/"+candidate.ProviderID, patch, "")
+				if res.Code != http.StatusOK {
+					t.Fatal(res.Body)
+				}
+				if err := store.db.Model(&Provider{}).Where("id = ?", candidate.ProviderID).Update("base_url", upstream.URL).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkIndependentContinuation(t, s, &recorded)
+		})
+	}
+}
+
+func checkIndependentContinuation(t *testing.T, s *Server, recorded *recordedResponses) {
+	t.Helper()
 	body := map[string]any{"model": "auto-chat", "input": "test"}
 	first := doJSON(t, s.Handler(), http.MethodPost, "/v1/responses", body, "thk_semantic_test")
 	if first.Code != 200 {
