@@ -379,7 +379,7 @@ func TestDeepSeekExplicitResourceCatalogMatchesRouting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := providerOfferCatalogID(inventoryOfferProvider(p, store.ListProviderResources())); got != tc.catalog {
+			if got := inventoryCatalogIDs(map[string]Provider{p.ID: p}, store.ListProviderResources())[p.ID]; !slices.Equal(got, []string{tc.catalog}) {
 				t.Errorf("inventory catalog %q", got)
 			}
 			for _, route := range []ModelRoute{{ProviderResourceID: r.ID}, {ResourceGroup: "pool"}, {}} {
@@ -470,5 +470,56 @@ func TestPublicationChecksEveryPossiblePoolCatalog(t *testing.T) {
 	route.ProviderResourceID = "independent"
 	if err := s.validateCatalogModelPublication(p, route); err != nil {
 		t.Fatalf("pinned independent offer: %v", err)
+	}
+}
+
+func TestNativeProviderUsesExplicitResourceCatalogForRetirement(t *testing.T) {
+	store := NewMemoryStore()
+	s := New(store)
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	raw, err := os.ReadFile("../../../data/builtin-plugins/providers/openai/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog map[string]any
+	if err := json.Unmarshal(raw, &catalog); err != nil {
+		t.Fatal(err)
+	}
+	entry := normalizeProviderCatalogEntry("openai", catalog)
+	if err := store.SaveProviderCatalogSnapshot([]ProviderCatalogEntry{entry}, "test", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	p := store.AddProvider(Provider{ID: "native", Name: "Native", Type: ProviderOpenAI, BaseURL: "https://example.org",
+		Options: map[string]string{"catalog_id": "independent"}, Status: StatusActive, Healthy: true})
+	add := func(id string) {
+		t.Helper()
+		_, err := store.AddProviderResource(ProviderResource{ID: id, Name: id, ProviderID: p.ID, Group: "pool",
+			Options: map[string]string{"catalog_id": id}, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Status: StatusActive, Healthy: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("openai")
+	const model = "gpt-5-chat-latest"
+	store.AddProviderModel(providerModelFromCatalog(p.ID, ProviderCatalogModel{ID: model, Type: "chat", InputPriceUSDPer1M: 1, OutputPriceUSDPer1M: 2}))
+	checkInventory := func(supported bool) {
+		t.Helper()
+		res := doJSON(t, s.Handler(), http.MethodGet, "/api/admin/provider-models?provider_id="+p.ID, nil, "")
+		var list struct {
+			Data []ProviderModel `json:"data"`
+		}
+		if res.Code != 200 || json.Unmarshal([]byte(res.Body), &list) != nil || len(list.Data) != 1 || list.Data[0].CallSupported == nil || *list.Data[0].CallSupported != supported {
+			t.Fatalf("inventory support mismatch: want %v", supported)
+		}
+	}
+	checkInventory(false)
+	add("independent")
+	checkInventory(true)
+	for _, pin := range []string{"", "openai", "independent"} {
+		route := ModelRoute{ProviderID: p.ID, ProviderModel: model, ResourceGroup: "pool", ProviderResourceID: pin}
+		err := s.validateCatalogModelPublication(p, route)
+		if (err != nil) != (pin != "independent") || err != nil && AsHTTPError(err).Code != "provider_model_retired" {
+			t.Fatalf("pin=%s: %v", pin, err)
+		}
 	}
 }

@@ -101,8 +101,9 @@ func (s *Server) handleAdminProviderModels(w http.ResponseWriter, r *http.Reques
 	resources := s.store.ListProviderResources()
 	providers := make(map[string]Provider)
 	for _, provider := range s.store.ListProviders() {
-		providers[provider.ID] = inventoryOfferProvider(provider, resources)
+		providers[provider.ID] = provider
 	}
+	catalogs := inventoryCatalogIDs(providers, resources)
 	advisories, err := s.catalogAdvisories()
 	if err != nil {
 		writeError(w, r, err)
@@ -110,7 +111,7 @@ func (s *Server) handleAdminProviderModels(w http.ResponseWriter, r *http.Reques
 	}
 	for i := range models {
 		if provider, ok := providers[models[i].ProviderID]; ok {
-			models[i] = advisories.apply(provider, models[i])
+			models[i] = advisories.inventoryOffer(provider, models[i], catalogs[provider.ID], time.Now())
 			supported := s.providerInventoryRetrievalSupport(provider, models[i], resources) && catalogModelPublicationError(models[i].Metadata, time.Now()) == nil
 			models[i].CallSupported = &supported
 		}

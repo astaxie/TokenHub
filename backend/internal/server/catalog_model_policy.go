@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -108,9 +109,6 @@ func providerOfferCatalogID(provider Provider) string {
 // including the catalog explicitly selected on a resource, group membership
 // and the provider-level fallback when no eligible resource remains.
 func (s *Server) routePublicationCatalogIDs(provider Provider, route ModelRoute) []string {
-	if provider.Type != "deepseek" && provider.Type != ProviderOpenAICompatible {
-		return []string{providerOfferCatalogID(provider)}
-	}
 	if route.ProviderResourceID != "" {
 		if r, ok := s.store.GetProviderResource(route.ProviderResourceID); ok && r.ProviderID == provider.ID {
 			provider = effectiveProviderResourceConfig(provider, &r)
@@ -150,20 +148,33 @@ func (s *Server) routePublicationCatalogIDs(provider Provider, route ModelRoute)
 	return ids
 }
 
-// Inventory is selectable before the operator picks a resource. A mixed
-// pool must keep independent offers visible. Publication then validates
-// the exact resource or group the operator actually selected.
-func inventoryOfferProvider(provider Provider, resources []ProviderResource) Provider {
-	if provider.Type != "deepseek" && provider.Type != ProviderOpenAICompatible {
-		return provider
-	}
-	offer := provider
-	for _, resource := range resources {
-		if resource.ProviderID != provider.ID || resource.Status != StatusActive {
+// Inventory precedes resource selection. Keep a model selectable when
+// an active resource offers it. Publication separately checks every target
+// of the requested route, including its fallback.
+func inventoryCatalogIDs(providers map[string]Provider, resources []ProviderResource) map[string][]string {
+	ids := make(map[string][]string)
+	for i := range resources {
+		r := &resources[i]
+		provider, ok := providers[r.ProviderID]
+		if !ok || r.Status != StatusActive {
 			continue
 		}
-		offer = effectiveProviderResourceConfig(provider, &resource)
-		if providerOfferCatalogID(offer) != "deepseek" {
+		id := providerOfferCatalogID(effectiveProviderResourceConfig(provider, r))
+		if !slices.Contains(ids[provider.ID], id) {
+			ids[provider.ID] = append(ids[provider.ID], id)
+		}
+	}
+	return ids
+}
+
+func (index catalogAdvisoryIndex) inventoryOffer(provider Provider, model ProviderModel, ids []string, now time.Time) ProviderModel {
+	if len(ids) == 0 {
+		return index.apply(provider, model)
+	}
+	var offer ProviderModel
+	for _, id := range ids {
+		offer = index.applyCatalog(id, model)
+		if catalogModelPublicationError(offer.Metadata, now) == nil {
 			break
 		}
 	}
