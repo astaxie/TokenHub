@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestQuotaApprovalRejectsStalePolicy(t *testing.T) {
@@ -234,5 +235,56 @@ func TestQuotaApprovalPersistenceRetry(t *testing.T) {
 				t.Fatal("retry must only queue a single approval")
 			}
 		})
+	}
+}
+
+func TestQuotaWorkspaceSaveChecksCurrentProjectPolicy(t *testing.T) {
+	for _, syncKeys := range []bool{true, false} {
+		store, _ := newRateLimitedGateway(t, APIKey{Limits: QuotaLimits{DailyRequests: 1, MaxConcurrency: 3}})
+		key := store.ListAPIKeys()[0]
+		app := New(store).Handler()
+		path := "/api/admin/resources/quota-policies"
+		fields := map[string]any{"scope": "project", "scope_id": key.ProjectID, "daily_requests": 20}
+		form := map[string]any{"name": "Workspace quota", "status": "active", "project_quota_edit": true, "sync_existing_keys": syncKeys, "fields": fields}
+		if err := store.db.Exec("CREATE TRIGGER fail_link BEFORE UPDATE OF default_quota_ref ON projects BEGIN SELECT RAISE(ABORT, 'forced failure'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		if resp := doJSON(t, app, http.MethodPost, path, form, ""); resp.Code != 500 || len(store.ListResources("quota-policies")) != 0 || store.ListAPIKeys()[0].Limits != key.Limits {
+			t.Fatalf("failed link did not roll back: %d", resp.Code)
+		}
+		if err := store.db.Exec("DROP TRIGGER fail_link").Error; err != nil {
+			t.Fatal(err)
+		}
+		if resp := doJSON(t, app, http.MethodPost, path, form, ""); resp.Code != 201 {
+			t.Fatal(resp.Body)
+		}
+		policy := store.ListResources("quota-policies")[0]
+		project, _ := store.GetProject(key.ProjectID)
+		if project.DefaultQuotaRef != policy.ID || (store.ListAPIKeys()[0].Limits.DailyRequests == 0) != syncKeys {
+			t.Fatal("unexpected link or key limit")
+		}
+		fields["max_concurrency"] = 40
+		if resp := doJSON(t, app, http.MethodPost, path, form, ""); resp.Code != 409 || len(store.ListResources("quota-policies")) != 1 {
+			t.Fatalf("stale initial form: %d", resp.Code)
+		}
+		store.CreateResource("approval-flows", AdminResource{Name: "Approval", Fields: map[string]any{"trigger": "quota_increase"}})
+		form["updated_at"] = policy.CreatedAt.Add(-time.Second)
+		if resp := doJSON(t, app, http.MethodPatch, path+"/"+policy.ID, form, ""); resp.Code != 409 || len(store.ListApprovalRequests()) != 0 {
+			t.Fatal("stale workspace form queued an approval")
+		}
+		form["updated_at"] = policy.UpdatedAt
+		if resp := doJSON(t, app, http.MethodPatch, path+"/"+policy.ID, form, ""); resp.Code != 202 {
+			t.Fatal(resp.Body)
+		}
+		approval := store.ListApprovalRequests()[0]
+		other := store.CreateResource("quota-policies", AdminResource{Name: "Replacement", Fields: fields})
+		if err := store.db.Model(&Project{}).Where("id = ?", project.ID).Update("default_quota_ref", other.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		resp := doJSON(t, app, http.MethodPost, "/api/admin/approvals/"+approval.ID+"/approve", nil, "")
+		project, _ = store.GetProject(key.ProjectID)
+		if resp.Code != 409 || project.DefaultQuotaRef != other.ID || store.ListAPIKeys()[0].Limits.MaxConcurrency != 3 || store.ListApprovalRequests()[0].Status != "pending" {
+			t.Fatalf("relinked project: %d %s", resp.Code, resp.Body)
+		}
 	}
 }

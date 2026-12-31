@@ -791,6 +791,7 @@ type AuditEvent struct {
 }
 
 type AdminResource struct {
+	ProjectQuotaEdit        bool              `json:"project_quota_edit,omitempty" gorm:"-"`
 	SyncExistingKeys        bool              `json:"sync_existing_keys,omitempty" gorm:"-"`
 	ID                      string            `json:"id" gorm:"primaryKey"`
 	Kind                    string            `json:"kind" gorm:"primaryKey;index"`

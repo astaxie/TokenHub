@@ -1,11 +1,11 @@
 import { capture, expect, test } from "./harness";
 import { project, user } from "./fixtures/shell";
 
-for (const view of ["projects", "quota-policies"]) {
-  test("project-quota-sync defaults to checked in " + view, async ({ page, api }, testInfo) => {
+for (const [view, enabled] of [["projects", true], ["projects", false], ["quota-policies", false]] as const) {
+  test("project-quota-sync defaults to checked in " + view + (enabled ? " with sync" : " with opt-out"), async ({ page, api }, testInfo) => {
     const policy = { updated_at: "2026-02-13T08:10:11.123456Z", id: "quota_project", name: "Project quota", status: "active", fields: { scope: "project", scope_id: project.id, daily_requests: 1000 } };
     const key = { id: "key_project", project_id: project.id, status: "active", limits: { daily_requests: 1000 } };
-    api.respond("GET", "/api/admin/api-keys", { data: [key, { ...key, id: "other", project_id: "other" }] });
+    api.respond("GET", "/api/admin/api-keys", { data: [key, { ...key, id: "other", project_id: "other" }, { ...key, id: "legacy", limits: { rate_limit_rpm: 10 } }] });
     api.respond("GET", "/api/admin/users", { data: [user] });
     api.respond("GET", "/api/admin/resources/teams", { data: [] });
     api.define("GET", "/api/admin/resources/quota-policies", () => ({ json: { data: [policy] } }));
@@ -19,7 +19,8 @@ for (const view of ["projects", "quota-policies"]) {
     }
     api.define("PATCH", "/api/admin/resources/quota-policies/" + policy.id, input => {
       expect(input.body).toMatchObject({ updated_at: policy.updated_at, fields: { scope: "project", scope_id: project.id, daily_requests: 2000 } });
-      expect(Boolean((input.body as { sync_existing_keys?: boolean }).sync_existing_keys)).toBe(view === "projects");
+      if (view === "projects") expect(input.body).toMatchObject({ project_quota_edit: true });
+      expect(Boolean((input.body as { sync_existing_keys?: boolean }).sync_existing_keys)).toBe(enabled);
       policy.fields.daily_requests = 2000;
       return { json: policy };
     });
@@ -30,9 +31,13 @@ for (const view of ["projects", "quota-policies"]) {
     await expect(sync).toBeChecked();
     await dialog.getByRole("spinbutton", { name: "日请求", exact: true }).fill("2000");
     await expect(dialog.getByText(/预计清除 1 个 Key/)).toBeVisible();
+    if (view === "projects") {
+      await dialog.getByRole("spinbutton", { name: "每分钟请求（RPM）" }).fill("20");
+      await expect(dialog.getByText(/预计清除 2 个 Key/)).toBeVisible();
+    }
     await sync.scrollIntoViewIfNeeded();
     await capture(page, testInfo, dialog.locator(".project-key-sync"), "sync-" + view, "项目额度变更默认同步到已有 Key");
-    if (view === "quota-policies") await sync.uncheck();
+    if (!enabled) await sync.uncheck();
     await dialog.getByRole("button", { name: view === "projects" ? "保存额度" : "保存", exact: true }).click();
     await expect.poll(() => policy.fields.daily_requests).toBe(2000);
     await expect.poll(() => api.calls.filter(call => call.path === "/api/admin/resources/quota-policies").length).toBe(2);

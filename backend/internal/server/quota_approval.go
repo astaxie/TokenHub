@@ -63,22 +63,3 @@ func checkReviewedQuota(tx *gorm.DB, request ApprovalRequest) error {
 func quotaPolicyChanged() error {
 	return NewHTTPError(http.StatusConflict, "quota_policy_changed", "Quota policy changed. Reload the current policy and retry.")
 }
-
-func (s *Server) checkInitialQuotaTarget(payload map[string]any) error {
-	projectID := stringFromPayload(payload, "project_id")
-	if projectID == "" {
-		return nil
-	}
-	project, ok := s.store.GetProject(projectID)
-	if !ok {
-		return quotaPolicyChanged()
-	}
-	_, exists, err := s.projectQuotaPolicy(project)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return quotaPolicyChanged()
-	}
-	return nil
-}

@@ -295,6 +295,7 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 	default:
 		return ApprovalRequest{}, false, nil
 	}
+	projectEdit := resource.ProjectQuotaEdit
 	syncKeys := resource.SyncExistingKeys
 	requestedRevision := resource.UpdatedAt
 	if resourceID != "" {
@@ -316,6 +317,9 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 			requestedRevision = resource.UpdatedAt
 		}
 		payload["policy_updated_at"] = requestedRevision.UTC()
+	}
+	if projectEdit {
+		payload["project_quota_edit"] = true
 	}
 	if syncKeys {
 		payload["sync_existing_keys"] = true
@@ -952,6 +956,11 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 		}
 		if request.ResourceType == "quota-policies" {
 			resource.SyncExistingKeys, _ = payload["sync_existing_keys"].(bool)
+			resource.ProjectQuotaEdit, _ = payload["project_quota_edit"].(bool)
+			// Older project increase requests recorded only whether a policy existed.
+			if _, ok := payload["policy_exists"]; ok || request.ResourceID == "" && projectScopedResourceProjectID(resource) != "" {
+				resource.ProjectQuotaEdit = true
+			}
 			if resource.SyncExistingKeys {
 				if err := s.validateQuotaKeySync(actor, request.ResourceType, resource); err != nil {
 					return nil, err
@@ -970,11 +979,6 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 		var saved AdminResource
 		var err error
 		if request.ResourceID == "" {
-			if request.ResourceType == "quota-policies" {
-				if err := s.checkInitialQuotaTarget(payload); err != nil {
-					return nil, err
-				}
-			}
 			saved, err = s.store.CreateResourceChecked(request.ResourceType, resource)
 			if err != nil {
 				return nil, err
@@ -985,7 +989,7 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 				return nil, err
 			}
 		}
-		if request.ResourceType == "quota-policies" && !resource.SyncExistingKeys {
+		if request.ResourceType == "quota-policies" && !resource.SyncExistingKeys && !resource.ProjectQuotaEdit {
 			if err := s.linkProjectQuotaPolicy(saved, payload); err != nil {
 				return nil, err
 			}

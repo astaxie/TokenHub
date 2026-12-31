@@ -117,6 +117,8 @@ New Keys issued in the console follow applicable quota policies by default. A po
 
 When editing an active project quota in the project workspace or Quota Policies, **Apply these quota changes to existing project Keys** is selected by default. Saving or approving a change clears individual limits, including custom values, for the edited fields on all non-revoked Keys in that project. Other limits and usage counters are preserved. Clear the checkbox to keep Key overrides. API clients can opt in with the top-level field `sync_existing_keys: true`.
 
+The project workspace saves the policy and its project link together, even when you opt out of Key synchronization. If another administrator creates, edits or replaces the project policy before you save or receive approval, refresh the page and review the current limits before resubmitting.
+
 Use nonnegative integers for request, token and concurrency limits. Costs also accept nonnegative decimals. Set a field to zero to remove its limit. If a policy changes while approval is pending, approval returns HTTP 409 (`quota_policy_changed`). Review the latest policy and submit a new request. A failed batch decision rolls back the reset so you can retry the same approval.
 
 For active global quotas, platform administrators see **Apply these global quota changes to existing Keys across all projects** selected by default. The preview counts Keys with overrides on edited fields. Saving or approving clears those overrides across all projects, including disabled Keys and excluding revoked Keys. Stricter project limits and aggregate user quotas still apply. Clear the checkbox to keep custom limits.

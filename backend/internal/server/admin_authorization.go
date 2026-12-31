@@ -220,16 +220,21 @@ func (s *Server) projectQuotaPolicy(project Project) (AdminResource, bool, error
 	if err != nil {
 		return AdminResource{}, false, err
 	}
+	quota := selectProjectQuota(project, policies)
+	return quota, quota.ID != "", nil
+}
+
+func selectProjectQuota(project Project, policies []AdminResource) AdminResource {
 	var scoped AdminResource
 	for _, quota := range policies {
 		if quota.ID == project.DefaultQuotaRef {
-			return quota, true, nil
+			return quota
 		}
 		if scoped.ID == "" && projectScopedResourceProjectID(quota) == project.ID {
 			scoped = quota
 		}
 	}
-	return scoped, scoped.ID != "", nil
+	return scoped
 }
 
 func (s *Server) linkProjectQuotaPolicy(quota AdminResource, payload map[string]any) error {
@@ -988,6 +993,23 @@ func (s *Server) validateScopedResourceMutation(user AdminUser, kind string, res
 	}
 	if kind == "project-members" {
 		return s.validateProjectMemberMutation(user, resourceID, req)
+	}
+	if req.ProjectQuotaEdit {
+		projectID := projectScopedResourceProjectID(req)
+		if kind != "quota-policies" || projectID == "" || stringField(req.Fields, "scope_id") != projectID {
+			return NewHTTPError(400, "invalid_quota_scope", "Project quota edits require a project scope")
+		}
+		project, ok := s.store.GetProject(projectID)
+		if !ok || !s.canManageProject(user, project) {
+			return NewHTTPError(403, "project_forbidden", "Project management permission required")
+		}
+		quota, _, err := s.projectQuotaPolicy(project)
+		if err != nil {
+			return err
+		}
+		if quota.ID != resourceID || (!req.UpdatedAt.IsZero() && !req.UpdatedAt.Equal(quota.UpdatedAt)) {
+			return quotaPolicyChanged()
+		}
 	}
 	if req.SyncExistingKeys {
 		if err := s.validateQuotaKeySync(user, kind, req); err != nil {

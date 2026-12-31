@@ -453,7 +453,7 @@ export function projectQuotaPayload(project: Project, values: ProjectQuotaValues
 }
 
 export async function saveProjectQuota(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
-  const payload = { ...projectQuotaPayload(project, values, quota), sync_existing_keys: syncExistingKeys };
+  const payload = { ...projectQuotaPayload(project, values, quota), project_quota_edit: true, sync_existing_keys: syncExistingKeys };
   const path = quota ? `/api/admin/resources/quota-policies/${quota.id}` : "/api/admin/resources/quota-policies";
   const resp = await adminFetch(ctx, path, {
     method: quota ? "PATCH" : "POST",
@@ -463,23 +463,8 @@ export async function saveProjectQuota(ctx: ApiContext, project: Project, quota:
     await handleApprovalOrJSON(resp);
     return;
   }
-  if (!resp.ok) throw new Error(`save project quota ${resp.status}`);
-  const saved = (await resp.json()) as AdminResource;
-  if (!syncExistingKeys && saved.id && project.default_quota_ref !== saved.id) {
-    const projectResp = await adminFetch(ctx, `/api/admin/projects/${project.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        name: project.name,
-        team_id: project.team_id ?? "",
-        owner_user_id: project.owner_user_id ?? "",
-        cost_center: project.cost_center ?? "",
-        status: project.status,
-        default_quota_ref: saved.id,
-      }),
-    });
-    if (!projectResp.ok) throw new Error(`link project quota ${projectResp.status}`);
-    await projectResp.json().catch(() => undefined);
-  }
+  if (!resp.ok) throw new Error(await readAdminError(resp, tx("保存额度")));
+  await resp.json();
 }
 
 export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
@@ -498,7 +483,7 @@ export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Proj
     await handleApprovalOrJSON(resp);
     return;
   }
-  if (!resp.ok) throw new Error(`request project quota increase ${resp.status}`);
+  if (!resp.ok) throw new Error(await readAdminError(resp, tx("提升额度申请")));
   await resp.json().catch(() => undefined);
 }
 
@@ -877,6 +862,9 @@ export async function readAdminError(resp: Response, fallback: string) {
 
 function localizedAdminErrorCode(code?: string) {
   switch (code) {
+    case "quota_policy_changed":
+    case "quota_scope_changed":
+      return tx("额度策略已变更，请刷新页面后重试。");
     case "grok_api_scope_missing":
       return tx("Grok 授权缺少模型调用所需的 api:access 权限。请编辑此账号，重新授权并同意所需权限，然后保存账号。");
     case "google_subscription_location_unsupported":

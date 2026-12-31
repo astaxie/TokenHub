@@ -77,15 +77,15 @@ func (s *Server) handleAdminProjectQuotaIncrease(w http.ResponseWriter, r *http.
 		resourceID = quota.ID
 	}
 	payload := map[string]any{
-		"kind":             "quota-policies",
-		"resource_id":      resourceID,
-		"project_id":       project.ID,
-		"name":             req.Name,
-		"description":      req.Description,
-		"status":           req.Status,
-		"fields":           req.Fields,
-		"requested_action": "quota_increase",
-		"policy_exists":    hasQuota,
+		"kind":               "quota-policies",
+		"resource_id":        resourceID,
+		"project_id":         project.ID,
+		"name":               req.Name,
+		"description":        req.Description,
+		"status":             req.Status,
+		"fields":             req.Fields,
+		"requested_action":   "quota_increase",
+		"project_quota_edit": true,
 	}
 	if hasQuota {
 		payload["policy_updated_at"] = quota.UpdatedAt.UTC()

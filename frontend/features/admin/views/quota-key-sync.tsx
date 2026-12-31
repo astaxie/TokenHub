@@ -18,7 +18,7 @@ export function QuotaKeySync({ keys, projectID, quota, values, checked, onChange
     return previous !== Number(values[key] || 0);
   });
   const affected = keys.filter(item => (projectID === null || item.project_id === projectID) && item.status !== "revoked" && changed.some(({ key }) => {
-    if (key === "rate_limit_rpm" || key === "token_limit_tpm") return Boolean(item[key]);
+    if (key === "rate_limit_rpm" || key === "token_limit_tpm") return Boolean(item[key] || item.limits?.[key]);
     return Boolean(item.limits?.[key]);
   }));
   const global = projectID === null;

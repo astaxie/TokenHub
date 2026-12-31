@@ -61,7 +61,7 @@ func keyQuotaUpdates(before, after AdminResource) map[string]any {
 	return updates
 }
 
-func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (AdminResource, error) {
+func (s *GormStore) saveQuotaPolicyLocked(id string, patch AdminResource) (AdminResource, error) {
 	global := globalQuotaTarget(patch) && firstStringField(patch.Fields, "scope", "scope_type") != ""
 	projectID := projectScopedResourceProjectID(patch)
 	if !global && projectID == "" {
@@ -76,7 +76,10 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 			if err != nil {
 				return err
 			}
-			if globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID {
+			// Older project defaults can have no scope. Only the linked project
+			// may adopt one through an opt-out edit, checked under its lock below.
+			legacyDefault := patch.ProjectQuotaEdit && !patch.SyncExistingKeys && firstStringField(before.Fields, "scope", "scope_type", "scope_id") == ""
+			if !legacyDefault && (globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID) {
 				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
 			}
 			if !patch.UpdatedAt.IsZero() && !before.UpdatedAt.Equal(patch.UpdatedAt) {
@@ -89,7 +92,7 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 		if !global {
 			keys = keys.Where("project_id = ?", projectID)
 		}
-		if s.dbDriver == "postgres" {
+		if patch.SyncExistingKeys && s.dbDriver == "postgres" {
 			ids := keys.Session(&gorm.Session{}).Select("id")
 			if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended('tokenhub:api_key:' || id, 0)) FROM (?) AS targets ORDER BY id COLLATE "C"`, ids).Error; err != nil {
 				return err
@@ -105,6 +108,17 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 				return err
 			}
 		}
+		// The policy revision alone cannot detect a project relink. Repeat the
+		// workspace selection under the project lock, including first-time saves.
+		if patch.ProjectQuotaEdit && (id == "" || project.DefaultQuotaRef != id) {
+			var policies []AdminResource
+			if err := tx.Where("kind = ?", "quota-policies").Order("created_at asc").Find(&policies).Error; err != nil {
+				return err
+			}
+			if selectProjectQuota(project, policies).ID != id {
+				return quotaPolicyChanged()
+			}
+		}
 		if id == "" {
 			saved, err = createResourceInDB(tx, "quota-policies", patch, false)
 			if err != nil {
@@ -118,7 +132,7 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 			}
 			patch.Fields = fields
 			saved = mergedAdminResource(before, patch)
-			saved.SyncExistingKeys = true
+			saved.SyncExistingKeys = patch.SyncExistingKeys
 			saved.UpdatedAt = time.Now().UTC()
 			if err := tx.Save(&saved).Error; err != nil {
 				return err
@@ -128,6 +142,9 @@ func (s *GormStore) saveQuotaWithKeySyncLocked(id string, patch AdminResource) (
 			if err := tx.Model(&Project{}).Where("id = ?", projectID).Update("default_quota_ref", saved.ID).Error; err != nil {
 				return err
 			}
+		}
+		if !patch.SyncExistingKeys {
+			return nil
 		}
 		updates := keyQuotaUpdates(before, saved)
 		if len(updates) == 0 {
