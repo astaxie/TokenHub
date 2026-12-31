@@ -57,13 +57,17 @@ func (a *SubscriptionWorkerAdapter) validateWorkerToolChoice(model subscriptionW
 	if !slices.Contains(a.modelParameters(model), "tool_choice") {
 		return modelRouteIncompatible("unsupported_tool_choice", "This subscription model cannot enforce a mandatory tool selection")
 	}
-	// Trae's private translator maps only named functions and string modes.
-	if a.Definition.ID == "trae-cn" || a.Definition.ID == "trae-global" {
-		choice, err := parseChatToolChoice(request.ToolChoice)
-		if err != nil {
-			return err
+	// These Chat translators flatten or strip object choices and filter
+	// unsupported tools. Accept only choices their wire format preserves.
+	if model.Protocol == "chat" {
+		switch a.Definition.ID {
+		case "trae-cn", "trae-global", "workbuddy", "workbuddy-ai", "grok":
+			choice, err := parseChatToolChoice(request.ToolChoice)
+			if err != nil {
+				return err
+			}
+			return validateForcedChatTools(choice, request.Tools, false)
 		}
-		return validateForcedChatTools(choice, request.Tools, false)
 	}
 	return validateDelegatedChatTools(request)
 }

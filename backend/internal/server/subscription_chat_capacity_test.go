@@ -211,74 +211,90 @@ func TestSubscriptionToolFallbackPreservesDeclaredRestrictions(t *testing.T) {
 		{"named", []any{custom}, custom},
 		{"subset", []any{lookup, tool("function", "delete")}, map[string]any{"type": "allowed_tools", "allowed_tools": map[string]any{"mode": "required", "tools": []any{lookup}}}},
 	} {
-		for _, stream := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
-				var calls, fetches atomic.Int32
-				copilot, first := copilotSubscriptionFixture(t, func(w http.ResponseWriter, r *http.Request) {
-					switch r.URL.Path {
-					case "/token":
-						_, _ = fmt.Fprintf(w, `{"token":"session","expires_at":%d}`, time.Now().Add(time.Hour).Unix())
-					case "/models":
-						_, _ = io.WriteString(w, `{"data":[{"id":"first","supported_endpoints":["/responses"],"capabilities":{"type":"chat"}}]}`)
-					default:
-						t.Errorf("unexpected Responses call %s", r.URL.Path)
-						w.WriteHeader(400)
-					}
-				})
-				qoder, second := subscriptionWorkerJSONFixture(t, "chat", "")
-				qoder.Definition = subscriptionWorkerDefinition{"qoder", "Qoder"}
-				qoder.Pool.start = func(_ *http.Client, auth string, _ func(context.Context, string, string) error) (*subscriptionWorkerProcess, error) {
-					return fakeSubscriptionProcess(auth, func(cmd map[string]any) []subscriptionWorkerEvent {
-						if cmd["operation"] == "models" {
-							return []subscriptionWorkerEvent{{Event: "result", Result: json.RawMessage(`{"models":[{"id":"second","protocol":"chat","capabilities":{"toolcall":true}}]}`)}}
+		for _, workerID := range []string{"qoder", "workbuddy", "workbuddy-ai", "trae-global", "trae-cn", "grok"} {
+			for _, stream := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/stream=%t", workerID, tc.name, stream), func(t *testing.T) {
+					var calls, fetches atomic.Int32
+					copilot, first := copilotSubscriptionFixture(t, func(w http.ResponseWriter, r *http.Request) {
+						switch r.URL.Path {
+						case "/token":
+							_, _ = fmt.Fprintf(w, `{"token":"session","expires_at":%d}`, time.Now().Add(time.Hour).Unix())
+						case "/models":
+							_, _ = io.WriteString(w, `{"data":[{"id":"first","supported_endpoints":["/responses"],"capabilities":{"type":"chat"}}]}`)
+						default:
+							t.Errorf("unexpected Responses call %s", r.URL.Path)
+							w.WriteHeader(400)
 						}
-						fetches.Add(1)
-						return []subscriptionWorkerEvent{{Event: "response", Status: 400}, {Event: "end"}}
-					}), nil
-				}
-				final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					calls.Add(1)
-					var body map[string]any
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !reflect.DeepEqual(body["tools"], tc.tools) || !reflect.DeepEqual(body["tool_choice"], tc.choice) {
-						t.Errorf("lost tool constraints: %v %v", body, err)
+					})
+					worker, second := subscriptionWorkerJSONFixture(t, "chat", "")
+					worker.Definition = subscriptionWorkerDefinition{workerID, workerID}
+					worker.Pool.start = func(_ *http.Client, auth string, _ func(context.Context, string, string) error) (*subscriptionWorkerProcess, error) {
+						return fakeSubscriptionProcess(auth, func(cmd map[string]any) []subscriptionWorkerEvent {
+							if cmd["operation"] == "models" {
+								return []subscriptionWorkerEvent{{Event: "result", Result: json.RawMessage(`{"models":[{"id":"second","protocol":"chat","capabilities":{"toolcall":true}}]}`)}}
+							}
+							fetches.Add(1)
+							return []subscriptionWorkerEvent{{Event: "response", Status: 400}, {Event: "end"}}
+						}), nil
 					}
-					if stream {
-						w.Header().Set("Content-Type", "text/event-stream")
-						_, _ = io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"served"},"finish_reason":"stop"}]}
+					final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						calls.Add(1)
+						var body map[string]any
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !reflect.DeepEqual(body["tools"], tc.tools) || !reflect.DeepEqual(body["tool_choice"], tc.choice) {
+							t.Errorf("lost tool constraints: %v %v", body, err)
+						}
+						if stream {
+							w.Header().Set("Content-Type", "text/event-stream")
+							_, _ = io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"served"},"finish_reason":"stop"}]}
 
 data: [DONE]
 
 `)
-					} else {
-						w.Header().Set("Content-Type", "application/json")
-						_, _ = io.WriteString(w, `{"choices":[{"index":0,"message":{"role":"assistant","content":"served"},"finish_reason":"stop"}]}`)
+						} else {
+							w.Header().Set("Content-Type", "application/json")
+							_, _ = io.WriteString(w, `{"choices":[{"index":0,"message":{"role":"assistant","content":"served"},"finish_reason":"stop"}]}`)
+						}
+					}))
+					defer final.Close()
+					store := NewMemoryStore()
+					prj := store.CreateProject(Project{Name: "Fallback"})
+					_, token, err := store.CreateAPIKey(prj.ID, APIKey{Name: "test", Allowed: []string{"alias"}, Status: StatusActive}, "thk_fallback_fixture")
+					if err != nil {
+						t.Fatal(err)
 					}
-				}))
-				defer final.Close()
-				store := NewMemoryStore()
-				prj := store.CreateProject(Project{Name: "Fallback"})
-				_, token, err := store.CreateAPIKey(prj.ID, APIKey{Name: "test", Allowed: []string{"alias"}, Status: StatusActive}, "thk_fallback_fixture")
-				if err != nil {
-					t.Fatal(err)
-				}
-				store.AddModel(Model{Name: "alias", Modality: "chat", Status: StatusActive})
-				s := New(store)
-				t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
-				for i, p := range []Provider{first, second, {BaseURL: final.URL}} {
-					name := []string{"first", "second", "third"}[i]
-					p.ID, p.Type, p.Name, p.Status, p.Healthy = name, name, name, StatusActive, true
-					store.AddProvider(p)
-					adapter := []ProviderAdapter{copilot, qoder, OpenAICompatibleAdapter{Client: final.Client(), StreamClient: final.Client()}}[i]
-					s.adapterRegistry.Register(name, adapter, AdapterCapabilityChat, AdapterCapabilityChatStream)
-					store.AddRoute(ModelRoute{ModelName: "alias", ProviderID: name, ProviderModel: name, Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
-				}
-				result := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{
-					"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "stream": stream, "tools": tc.tools, "tool_choice": tc.choice,
-				}, token)
-				if result.Code != 200 || !strings.Contains(result.Body, "served") || calls.Load() != 1 || fetches.Load() != 0 {
-					t.Fatalf("status=%d chat=%d qoder=%d %.200s", result.Code, calls.Load(), fetches.Load(), result.Body)
-				}
-			})
+					store.AddModel(Model{Name: "alias", Modality: "chat", Status: StatusActive})
+					s := New(store)
+					t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+					for i, p := range []Provider{first, second, {BaseURL: final.URL}} {
+						name := []string{"first", "second", "third"}[i]
+						p.ID, p.Type, p.Name, p.Status, p.Healthy = name, name, name, StatusActive, true
+						store.AddProvider(p)
+						adapter := []ProviderAdapter{copilot, worker, OpenAICompatibleAdapter{Client: final.Client(), StreamClient: final.Client()}}[i]
+						s.adapterRegistry.Register(name, adapter, AdapterCapabilityChat, AdapterCapabilityChatStream)
+						store.AddRoute(ModelRoute{ModelName: "alias", ProviderID: name, ProviderModel: name, Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
+					}
+					result := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{
+						"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "stream": stream, "tools": tc.tools, "tool_choice": tc.choice,
+					}, token)
+					if result.Code != 200 || !strings.Contains(result.Body, "served") || calls.Load() != 1 || fetches.Load() != 0 {
+						t.Fatalf("status=%d chat=%d worker=%d %.200s", result.Code, calls.Load(), fetches.Load(), result.Body)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestSubscriptionWorkerKeepsRepresentableFunctionChoices(t *testing.T) {
+	tool := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	model := subscriptionWorkerModel{ID: "test", Protocol: "chat"}
+	model.Capabilities.ToolCall = true
+	for _, id := range []string{"trae-cn", "trae-global", "workbuddy", "workbuddy-ai", "grok"} {
+		a := SubscriptionWorkerAdapter{Definition: subscriptionWorkerDefinition{id, id}}
+		for _, choice := range []any{"auto", "none", "required", tool} {
+			if err := a.validateWorkerToolChoice(model, ChatCompletionRequest{Tools: []any{tool}, ToolChoice: choice}); err != nil {
+				t.Errorf("%s rejected supported choice %v: %v", id, choice, err)
+			}
 		}
 	}
 }
