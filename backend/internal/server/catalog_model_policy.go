@@ -110,7 +110,7 @@ func providerOfferCatalogID(provider Provider) string {
 // including the catalog explicitly selected on a resource, group membership
 // and the provider-level fallback when no eligible resource remains.
 func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) string {
-	if provider.Type != "deepseek" {
+	if provider.Type != "deepseek" && provider.Type != ProviderOpenAICompatible {
 		return providerOfferCatalogID(provider)
 	}
 	if route.ProviderResourceID != "" {
@@ -145,7 +145,10 @@ func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) 
 			}
 		}
 	}
-	if !eligible && !required {
+	// A pool can fall back to its provider when its last resource enters
+	// cooldown. Never weaken an explicitly selected official catalog for
+	// that fallback. Pinning an independent resource avoids the fallback.
+	if !required && (!eligible || strings.TrimSpace(provider.Options["catalog_id"]) == "deepseek") {
 		return providerOfferCatalogID(provider)
 	}
 	return independentID
@@ -155,7 +158,7 @@ func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) 
 // pool must keep independent offers visible. Publication then validates
 // the exact resource or group the operator actually selected.
 func inventoryOfferProvider(provider Provider, resources []ProviderResource) Provider {
-	if provider.Type != "deepseek" {
+	if provider.Type != "deepseek" && provider.Type != ProviderOpenAICompatible {
 		return provider
 	}
 	offer := provider
