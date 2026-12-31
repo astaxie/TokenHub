@@ -63,6 +63,11 @@
 .model-create-capability-summary { display: flex; flex-wrap: wrap; gap: 6px; }
 .model-create-capability-summary > span { padding: 3px 7px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 5px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .model-create-advanced-fields { padding-top: 8px; border-top: 1px solid var(--border); }
+.key-value-field .key-value-rows { display: grid; gap: 6px; }
+.key-value-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.key-value-row > input { min-width: 0; }
+.key-value-field > .secondary-button { justify-self: start; margin-top: 6px; }
+.model-create-form-grid > .model-create-field[data-model-field="tool_call_prices_usd"] { grid-column: 1 / -1; }
 .directory-model-name > div { grid-template-columns: minmax(0, 1fr); }
 .directory-model-name > div > span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .directory-model-name .model-detail-trigger { padding: 0; height: auto; min-height: 0; line-height: 1.4; font-size: 12px; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--text); background: transparent; }

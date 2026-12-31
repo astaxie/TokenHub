@@ -48,6 +48,7 @@ type meteringShadowCharge struct {
 	AudioEvidence *AudioUsageEvidence     `json:"audio_usage_evidence,omitempty"`
 	TextEvidence  *TextUsageEvidence      `json:"text_usage_evidence,omitempty"`
 	Evidence      *RetrievalUsageEvidence `json:"usage_evidence,omitempty"`
+	ToolCalls     map[string]int64        `json:"tool_calls,omitempty"`
 	Status        string                  `json:"status"`
 	Reason        string                  `json:"reason,omitempty"`
 	UsageSource   string                  `json:"usage_source"`
@@ -72,6 +73,8 @@ func legacyMeteringPrice(model Model, at time.Time, provider bool) meteringPrice
 		}
 	}
 	snapshot := meteringPriceSnapshot{Modality: model.Modality, AudioPricePerSecond: model.Metadata[audioSecondPriceKey], TextPrice: model.Metadata[textPriceKey], TextPriceQuantum: model.Metadata[textPriceQuantumKey], SearchUnitPrice: model.Metadata[retrievalSearchUnitPriceKey], Currency: "USD", Source: "legacy_float_configuration", At: at, Rates: rates}
+	snapshot.ToolCallEnabled = model.Metadata[toolCallBillingEnabledKey] == "true"
+	snapshot.ToolCallRates = parseToolCallPrices(model.Metadata[toolCallPricesKey])
 	snapshot.ProviderReference = model.pricingReference
 	for _, period := range model.PricingPeriods {
 		if pricingPeriodMatches(period, at) {
@@ -156,6 +159,7 @@ func (s *GormStore) PrepareMeteringAttempt(requestID string, number int, route R
 func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) meteringShadowCharge {
 	result := meteringShadowCharge{Status: "pending", UsageSource: "legacy_adapter_unverified", Price: price, LegacyUSD: strconv.FormatFloat(legacy, 'f', -1, 64)}
 	result.DocumentCount = usage.DocumentCount
+	result.ToolCalls = usage.ToolCalls
 	result.AudioEvidence = audioDurationEvidence(usage)
 	result.TextEvidence = usage.TextEvidence
 	if textUsageBillable(usage) {
@@ -222,8 +226,21 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 		return result
 	}
 	result.Units = units
+	toolCharge, hasToolCharge, toolErr := toolCallShadowCharge(price, usage)
+	if toolErr != nil {
+		result.Reason = "tool_call_price_invalid"
+		return result
+	}
 	if usage.PromptTokens == 0 && usage.CompletionTokens == 0 && evidence == nil {
-		result.Reason = "usage_presence_unknown"
+		if !hasToolCharge {
+			result.Reason = "usage_presence_unknown"
+			return result
+		}
+		// Confirmed per-call tool charges are billable even when token evidence
+		// is absent; a completely unreported usage stays pending above.
+		result.Charge = &toolCharge
+		result.Status = "estimated"
+		result.Reason = "usage_presence_and_provider_time_basis_unverified"
 		return result
 	}
 	charge, err := metering.Price(price.Rates, units, price.Currency, price.ExchangeRate)
@@ -231,10 +248,28 @@ func shadowPrice(price *meteringPriceSnapshot, usage Usage, legacy float64) mete
 		result.Reason = "missing_or_invalid_price"
 		return result
 	}
+	if hasToolCharge {
+		charge, err = metering.MergeCharges(charge, toolCharge)
+		if err != nil {
+			result.Reason = "tool_call_price_invalid"
+			return result
+		}
+	}
 	result.Status = "estimated"
 	result.Reason = "usage_presence_and_provider_time_basis_unverified"
 	result.Charge = &charge
 	return result
+}
+
+// toolCallShadowCharge prices confirmed per-call tool counters under a shadow
+// rate snapshot. The boolean distinguishes a configured tool charge from an
+// empty charge so missing token evidence does not hide a known fee.
+func toolCallShadowCharge(price *meteringPriceSnapshot, usage Usage) (metering.Charge, bool, error) {
+	if price == nil || !price.ToolCallEnabled || len(usage.ToolCalls) == 0 {
+		return metering.Charge{}, false, nil
+	}
+	charge, err := metering.PricePerCall(price.ToolCallRates, usage.ToolCalls, price.Currency, price.ExchangeRate)
+	return charge, true, err
 }
 
 func (s *GormStore) settleMeteringShadow(tx *gorm.DB, call CallContext, usage Usage, status int, at time.Time) error {

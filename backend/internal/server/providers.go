@@ -1038,6 +1038,7 @@ func usageFromMap(body map[string]any) Usage {
 		)),
 		TotalTokens: int64FromAny(usageMap["total_tokens"]),
 	}
+	applyToolCallUsage(&usage, body)
 	if usage.TotalTokens == 0 {
 		usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 	}

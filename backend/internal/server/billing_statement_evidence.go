@@ -214,6 +214,13 @@ func appendTenantStatement(out *statementResult, item *statementEvidence, model 
 			if t.TextEvidence != nil && t.TextEvidence.Unit == "character" {
 				charge, err = priceTextEvidence(t.TextEvidence, price.TextPrice, price.TextPriceQuantum)
 			}
+			if err == nil && price.ToolCallEnabled && len(t.ToolCalls) > 0 {
+				var extra metering.Charge
+				extra, err = metering.PricePerCall(price.ToolCallRates, t.ToolCalls, "USD", "")
+				if err == nil {
+					charge, err = metering.MergeCharges(charge, extra)
+				}
+			}
 			if err == nil && equalStatementMoney(charge.Amount, t.LegacyUSD) && t.Status == "estimated" {
 				row.Status = "estimated"
 				row.Reason = "recorded_tenant_charge"

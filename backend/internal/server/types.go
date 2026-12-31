@@ -453,8 +453,20 @@ type Usage struct {
 	AudioDurationRaw     string                  `json:"audio_duration_raw,omitempty"`
 	TextEvidence         *TextUsageEvidence      `json:"text_evidence,omitempty"`
 	RetrievalEvidence    *RetrievalUsageEvidence `json:"retrieval_evidence,omitempty"`
+	ToolCalls            map[string]int64        `json:"tool_calls,omitempty"`
+	ToolCallCostUSD      float64                 `json:"tool_call_cost_usd,omitempty"`
 	MeteringRaw          *metering.Units         `json:"-"`
 	MeteringInvalid      bool                    `json:"-"`
+	// toolCallPricingApplied marks that applyToolCallPricing has already added
+	// this usage's per-call surcharge. priceUsageAt runs on both the gateway
+	// completion path and the store persistence path; without this guard the
+	// second pass would add the same tool fee twice.
+	toolCallPricingApplied bool
+	// serverToolUseReported records that an upstream usage object explicitly
+	// included server_tool_use, including an all-zero counter map. Streamed
+	// responses re-apply tool evidence after output items are reconstructed;
+	// this marker prevents that later pass from falling back to output items.
+	serverToolUseReported bool
 
 	PromptTokens             int64       `json:"prompt_tokens"`
 	CachedInputTokens        int64       `json:"cached_input_tokens,omitempty"`

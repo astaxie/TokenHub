@@ -557,6 +557,8 @@ export function modelConfig(): ResourceConfig<Model> {
         visible: (values) => values.modality !== "embedding",
       },
       { key: "output_price_usd_per_1m", label: "对外输出价 USD/1M", type: "number" },
+      { key: "tool_call_billing_enabled", label: "按次计费", type: "boolean", help: "开启后，上游返回的服务端工具调用按下方配置的单价叠加扣费；关闭时完全不生效。", visible: (values) => values.modality === "chat" },
+      { key: "tool_call_prices_usd", label: "工具调用单价 USD/次", type: "key-value", help: "键为上游返回的工具类型（如 web_search_call、tool_search），值为每次调用的美元单价；未列出的工具类型不扣费。", visible: (values) => values.modality === "chat" && values.tool_call_billing_enabled === "true" },
       { key: "search_unit_price_usd", label: "搜索单元价格 USD/次", type: "number", visible: (values) => values.modality === "rerank" },
       { key: "text_price_usd", label: "文本价格（按计价单位）", type: "number", step: "any", visible: (values) => values.modality === "audio" },
       { key: "text_price_quantum", label: "文本计价单位（字符数）", type: "number", placeholder: "例如 10000", visible: (values) => values.modality === "audio" },

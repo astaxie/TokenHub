@@ -87,6 +87,13 @@ func (s *Server) handleMeteringPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	snapshot := request.Card.at(request.At)
 	charge, err := metering.Price(snapshot.Rates, units, snapshot.Currency, request.ExchangeRate)
+	if err == nil && snapshot.ToolCallEnabled && len(request.Usage.ToolCalls) > 0 {
+		var extra metering.Charge
+		extra, err = metering.PricePerCall(snapshot.ToolCallRates, request.Usage.ToolCalls, snapshot.Currency, request.ExchangeRate)
+		if err == nil {
+			charge, err = metering.MergeCharges(charge, extra)
+		}
+	}
 	if err != nil {
 		writeError(w, r, NewHTTPError(400, "pricing_incomplete", err.Error()))
 		return
