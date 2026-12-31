@@ -155,6 +155,14 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 		return nil
 	}
 	if s.canAdaptChatRequest(call, route, req.Stream) {
+		switch adapter.(type) {
+		case AnthropicAdapter, *AnthropicAdapter:
+			choice, err := parseChatToolChoice(req.ToolChoice)
+			if err != nil {
+				return err
+			}
+			return validateAnthropicForcedTools(choice, req.Tools)
+		}
 		return nil
 	}
 	stream := req.Stream

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -57,9 +56,6 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 		return nil, err
 	}
 	if len(tools) > 0 {
-		if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
-			return nil, unsupportedContentError(fmt.Sprintf("tool_choice names %q which is not present in tools", choice.Name))
-		}
 		payload["tools"] = anthropicToolDefinitions(tools)
 		// tool_choice "none" keeps the tool definitions in place. Dropping them
 		// would change the tool system prompt, token usage and prompt-cache

@@ -333,4 +333,22 @@ func TestClaudeJevHonorsScopedToolChoiceTransform(t *testing.T) {
 	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body, "jev_no_eligible_candidates") || hooks.Load() != 1 || calls.Load() != 1 {
 		t.Fatalf("unrelated constraint bypassed: %d %s hooks=%d calls=%d", blocked.Code, blocked.Body, hooks.Load(), calls.Load())
 	}
+
+	delete(body, "top_k")
+	body["tool_choice"] = map[string]any{"type": "function", "function": map[string]any{"name": "absent"}}
+	invalid := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", body, "thk_semantic_test")
+	if invalid.Code != http.StatusBadRequest || hooks.Load() != 1 || calls.Load() != 1 {
+		t.Fatalf("missing function reached transform: %d hooks=%d calls=%d", invalid.Code, hooks.Load(), calls.Load())
+	}
+	body["tool_choice"] = "required"
+	for _, tools := range []any{nil, []any{}} {
+		body["tools"] = tools
+		for _, stream := range []bool{false, true} {
+			body["stream"] = stream
+			resp := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", body, "thk_semantic_test")
+			if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body, "unsupported_tool_choice") || hooks.Load() != 1 || calls.Load() != 1 {
+				t.Fatalf("empty forced choice reached transform: %d hooks=%d calls=%d", resp.Code, hooks.Load(), calls.Load())
+			}
+		}
+	}
 }
