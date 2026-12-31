@@ -129,20 +129,53 @@ func (s *Server) runProviderMonitoring(ctx context.Context, sweep time.Time, tic
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	// Keep retry deadlines live while unrelated probes are still running.
-	// All dispatches share the same cluster lease and concurrency limit.
+	// A slow quota refresh must not suppress a probe or vice versa.
+	// Both share the same cluster lease and concurrency limit.
+	type task struct {
+		id         string
+		capability AdapterCapability
+	}
 	type result struct {
-		id    string
+		task  task
 		retry time.Time
 	}
 	done := make(chan result)
-	pending := make(map[string]bool)
+	pending := make(map[task]bool)
 	semaphore := make(chan struct{}, providerMonitoringCheckConcurrency)
 	var next time.Time
 	schedule := func(due time.Time) {
 		if !due.IsZero() && (next.IsZero() || due.Before(next)) {
 			next = due
 		}
+	}
+	start := func(provider Provider, capability AdapterCapability) {
+		key := task{provider.ID, capability}
+		if pending[key] {
+			return
+		}
+		pending[key] = true
+		go func() {
+			completed := result{task: key}
+			defer func() { done <- completed }()
+			select {
+			case semaphore <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			defer func() { <-semaphore }()
+			s.pluginRuntimeMu.RLock()
+			defer s.pluginRuntimeMu.RUnlock()
+			if s.integrations == nil || ctx.Err() != nil {
+				return
+			}
+			if capability == AdapterCapabilityQuota {
+				quotaCtx, cancel := context.WithTimeout(ctx, providerMonitoringProbeTimeout)
+				defer cancel()
+				s.refreshProviderMonitoringQuota(quotaCtx, provider)
+			} else {
+				completed.retry = s.checkProviderMonitoring(ctx, provider)
+			}
+		}()
 	}
 	dispatch := func(retriesOnly bool) error {
 		// Re-read on every wake-up: a manual success may have reset a streak.
@@ -153,45 +186,21 @@ func (s *Server) runProviderMonitoring(ctx context.Context, sweep time.Time, tic
 		next = time.Time{}
 		now := time.Now()
 		for _, provider := range s.store.ListProviders() {
-			if provider.Status != StatusActive || pending[provider.ID] {
+			if provider.Status != StatusActive {
 				continue
 			}
-			failure, failed := failures[provider.ID]
-			if retriesOnly && !failed {
-				continue
+			if !retriesOnly {
+				start(provider, AdapterCapabilityQuota)
 			}
-			var due time.Time
-			if failed {
-				due = failure.Add(providerMonitoringRetryInterval)
-				if retriesOnly && now.Before(due) {
+			if failure, failed := failures[provider.ID]; failed {
+				if due := failure.Add(providerMonitoringRetryInterval); now.Before(due) {
 					schedule(due)
 					continue
 				}
+			} else if retriesOnly {
+				continue
 			}
-			pending[provider.ID] = true
-			go func() {
-				defer func() { done <- result{provider.ID, due} }()
-				select {
-				case semaphore <- struct{}{}:
-				case <-ctx.Done():
-					return
-				}
-				defer func() { <-semaphore }()
-				s.pluginRuntimeMu.RLock()
-				defer s.pluginRuntimeMu.RUnlock()
-				if s.integrations == nil {
-					return
-				}
-				deadline := time.Now().Add(providerMonitoringProbeTimeout)
-				if !time.Now().Before(due) {
-					due = s.checkProviderMonitoring(ctx, provider)
-				}
-				if !retriesOnly && ctx.Err() == nil {
-					quotaCtx, cancel := context.WithDeadline(ctx, deadline)
-					defer cancel()
-					s.refreshProviderMonitoringQuota(quotaCtx, provider)
-				}
-			}()
+			start(provider, AdapterCapabilityProbe)
 		}
 		return nil
 	}
@@ -208,7 +217,7 @@ func (s *Server) runProviderMonitoring(ctx context.Context, sweep time.Time, tic
 			case <-roundCtx.Done():
 				return roundCtx.Err()
 			case completed := <-done:
-				delete(pending, completed.id)
+				delete(pending, completed.task)
 				schedule(completed.retry)
 			case sweep = <-ticks:
 				return nil

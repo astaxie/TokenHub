@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	pluginmeta "tokenhub/backend/internal/plugin"
 )
 
 func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
@@ -71,6 +73,7 @@ type overlappingProbe struct {
 	failures   int32
 	slowAt     int32
 	firstDelay time.Duration
+	slowDelay  time.Duration
 }
 
 func (p *overlappingProbe) ProbeProvider(ctx context.Context, _ Provider) (any, error) {
@@ -79,6 +82,10 @@ func (p *overlappingProbe) ProbeProvider(ctx context.Context, _ Provider) (any, 
 		time.Sleep(p.firstDelay)
 	}
 	if attempt == p.slowAt {
+		if p.slowDelay > 0 {
+			time.Sleep(p.slowDelay)
+			return map[string]any{"ok": true}, nil
+		}
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
@@ -86,6 +93,103 @@ func (p *overlappingProbe) ProbeProvider(ctx context.Context, _ Provider) (any, 
 		return nil, errors.New("temporary failure")
 	}
 	return map[string]any{"ok": true}, nil
+}
+
+func registerMonitoringQuotaFixture(t *testing.T, server *Server, provider Provider, probe *overlappingProbe, delay time.Duration) (*atomic.Int32, ProviderResource) {
+	t.Helper()
+	resource, err := server.store.AddProviderResource(ProviderResource{
+		ProviderID: provider.ID, Name: "Account", ResourceType: "monitoring_account", Status: StatusActive, Healthy: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pluginID := "tokenhub.provider.monitoring-overlap"
+	if err := server.adapterRegistry.RegisterPlugin(pluginmeta.BuiltInProvider(pluginID, "Monitoring overlap", []string{provider.Type}, []string{string(AdapterCapabilityQuota)}), AdapterRegistration{
+		Type: provider.Type, Adapter: probe, Capabilities: []AdapterCapability{AdapterCapabilityProbe, AdapterCapabilityQuota},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	calls := &atomic.Int32{}
+	if err := server.pluginActions.Register(pluginmeta.ActionDescriptor{
+		PluginID: pluginID, ActionID: "monitoring.quota.read", Kind: pluginmeta.ActionKindRead,
+		Capability: "quota.read", Subject: provider.Type, Metadata: map[string]string{"provider_resource_type": resource.ResourceType},
+	}, pluginmeta.ActionHandlerFunc(func(_ context.Context, _ pluginmeta.ActionInvocation) (pluginmeta.ActionResult, error) {
+		call := calls.Add(1)
+		if call == 2 {
+			time.Sleep(delay)
+		}
+		return pluginmeta.ActionResult{Data: map[string]any{"plan_type": "test", "remaining_percent": float64(call)}}, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	return calls, resource
+}
+
+func TestProviderMonitoringQuotaRefreshDuringSlowRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := NewMemoryStore()
+		defer func() { _ = store.Close() }()
+		provider := store.AddProvider(Provider{Name: "Retrying", Type: "quota_retry"})
+		server := New(store)
+		defer func() { _ = server.Shutdown(context.Background()) }()
+		probe := &overlappingProbe{firstDelay: 50 * time.Second, failures: 2, slowAt: 3, slowDelay: time.Minute}
+		quotaCalls, resource := registerMonitoringQuotaFixture(t, server, provider, probe, 0)
+		server.providerMonitoring.StartScheduler(5 * time.Minute)
+		replica := newProviderMonitoringScheduler(store, server.runProviderMonitoring)
+		replica.StartScheduler(5 * time.Minute)
+		defer func() { _ = replica.Shutdown(context.Background()) }()
+
+		time.Sleep(5*time.Minute + time.Second)
+		synctest.Wait()
+		snapshot, ok := server.cachedProviderMonitoringQuota(resource.ID, 0)
+		remaining, valid := providerQuotaRemainingPercent(snapshot)
+		if probe.calls.Load() != 3 || quotaCalls.Load() != 2 || !ok || !valid || remaining != 2 {
+			t.Errorf("minute 5: probes=%d quota calls=%d snapshot=%v, want 3, 2, refreshed snapshot", probe.calls.Load(), quotaCalls.Load(), snapshot)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if probe.calls.Load() != 3 || quotaCalls.Load() != 2 {
+			t.Errorf("after retry drained: probes=%d quota calls=%d, want 3 and 2", probe.calls.Load(), quotaCalls.Load())
+		}
+	})
+}
+
+func TestProviderMonitoringRetryDuringSlowQuotaRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := NewMemoryStore()
+		defer func() { _ = store.Close() }()
+		provider := store.AddProvider(Provider{Name: "Recovering", Type: "recovering"})
+		store.AddModel(Model{Name: "solo", Modality: "chat", Status: StatusActive})
+		store.AddRoute(ModelRoute{ModelName: "solo", ProviderID: provider.ID, ProviderModel: "solo"})
+		server := New(store)
+		defer func() { _ = server.Shutdown(context.Background()) }()
+		probe := &overlappingProbe{failures: 3}
+		quotaCalls, _ := registerMonitoringQuotaFixture(t, server, provider, probe, 110*time.Second)
+		server.providerMonitoring.StartScheduler(5 * time.Minute)
+		replica := newProviderMonitoringScheduler(store, server.runProviderMonitoring)
+		replica.StartScheduler(5 * time.Minute)
+		defer func() { _ = replica.Shutdown(context.Background()) }()
+
+		time.Sleep(5*time.Minute + time.Second)
+		synctest.Wait()
+		if probe.calls.Load() != 3 || quotaCalls.Load() != 2 {
+			t.Errorf("minute 5: probes=%d quota calls=%d, want 3 and 2", probe.calls.Load(), quotaCalls.Load())
+		}
+		if _, err := store.SelectRouteCandidates("solo"); !errors.Is(err, ErrProviderMissing) {
+			t.Errorf("expected unavailable route after three failures, got %v", err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		routes, err := store.SelectRouteCandidates("solo")
+		if probe.calls.Load() != 4 || err != nil || len(routes) != 1 {
+			t.Errorf("minute 6: probes=%d routes=%d err=%v, want 4 probes and one route", probe.calls.Load(), len(routes), err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if probe.calls.Load() != 4 || quotaCalls.Load() != 2 {
+			t.Errorf("after quota drained: probes=%d quota calls=%d, want 4 and 2", probe.calls.Load(), quotaCalls.Load())
+		}
+	})
 }
 
 func TestProviderMonitoringRetryDuringSlowSweep(t *testing.T) {
