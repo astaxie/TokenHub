@@ -430,8 +430,9 @@ export function quotaFieldValue(quota: AdminResource | undefined, key: string) {
   return String(value);
 }
 
-export function projectQuotaPayload(project: Project, values: ProjectQuotaValues) {
+export function projectQuotaPayload(project: Project, values: ProjectQuotaValues, quota?: AdminResource) {
   return {
+    updated_at: quota?.updated_at,
     name: `${project.name || project.id} 项目额度`,
     description: "项目空间内配置的专属模型调用额度",
     status: values.status || "active",
@@ -451,8 +452,8 @@ export function projectQuotaPayload(project: Project, values: ProjectQuotaValues
   };
 }
 
-export async function saveProjectQuota(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues) {
-  const payload = projectQuotaPayload(project, values);
+export async function saveProjectQuota(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
+  const payload = { ...projectQuotaPayload(project, values, quota), project_quota_edit: true, sync_existing_keys: syncExistingKeys };
   const path = quota ? `/api/admin/resources/quota-policies/${quota.id}` : "/api/admin/resources/quota-policies";
   const resp = await adminFetch(ctx, path, {
     method: quota ? "PATCH" : "POST",
@@ -462,30 +463,15 @@ export async function saveProjectQuota(ctx: ApiContext, project: Project, quota:
     await handleApprovalOrJSON(resp);
     return;
   }
-  if (!resp.ok) throw new Error(`save project quota ${resp.status}`);
-  const saved = (await resp.json()) as AdminResource;
-  if (saved.id && project.default_quota_ref !== saved.id) {
-    const projectResp = await adminFetch(ctx, `/api/admin/projects/${project.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        name: project.name,
-        team_id: project.team_id ?? "",
-        owner_user_id: project.owner_user_id ?? "",
-        cost_center: project.cost_center ?? "",
-        status: project.status,
-        default_quota_ref: saved.id,
-      }),
-    });
-    if (!projectResp.ok) throw new Error(`link project quota ${projectResp.status}`);
-    await projectResp.json().catch(() => undefined);
-  }
+  if (!resp.ok) throw new Error(await readAdminError(resp, tx("保存额度")));
+  await resp.json();
 }
 
-export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues) {
+export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Project, quota: AdminResource | undefined, values: ProjectQuotaValues, syncExistingKeys = false) {
   if (!projectQuotaValuesHaveLimit(values)) {
     throw new Error("请先填写至少一项希望提升后的目标额度");
   }
-  const payload = projectQuotaPayload(project, values);
+  const payload = { ...projectQuotaPayload(project, values, quota), sync_existing_keys: syncExistingKeys };
   const resp = await adminFetch(ctx, `/api/admin/projects/${project.id}/quota-increase`, {
     method: "POST",
     body: JSON.stringify({
@@ -497,7 +483,7 @@ export async function requestProjectQuotaIncrease(ctx: ApiContext, project: Proj
     await handleApprovalOrJSON(resp);
     return;
   }
-  if (!resp.ok) throw new Error(`request project quota increase ${resp.status}`);
+  if (!resp.ok) throw new Error(await readAdminError(resp, tx("提升额度申请")));
   await resp.json().catch(() => undefined);
 }
 
@@ -571,9 +557,19 @@ export function parseApprovalPayload(payload?: string): Record<string, unknown> 
   }
 }
 
+export const inheritedKeyQuota = {
+  rate_limit_rpm: "", token_limit_tpm: "", max_concurrency: "",
+  daily_requests: "", monthly_requests: "", daily_tokens: "", monthly_tokens: "",
+  daily_cost_usd: "", monthly_cost_usd: "",
+};
+
 export function defaultFormValues<T>(config: ResourceConfig<T>, data: AppData, currentUser?: AdminUser | null) {
   const values: Record<string, string> = {};
   for (const field of config.fields) {
+    if (config.view === "api-keys" && Object.hasOwn(inheritedKeyQuota, field.key)) {
+      values[field.key] = "";
+      continue;
+    }
     if (field.key === "status") values[field.key] = "active";
     if (field.key === "pricing_mode") values[field.key] = "custom";
     if (field.key === "healthy") values[field.key] = "true";
@@ -595,8 +591,8 @@ export function defaultFormValues<T>(config: ResourceConfig<T>, data: AppData, c
     if (field.key === "model_access_mode") values[field.key] = "inherit";
     if (field.key === "daily_requests") values[field.key] = "1000";
     if (field.key === "monthly_requests") values[field.key] = "30000";
-    if (field.key === "daily_tokens") values[field.key] = config.view === "api-keys" ? "100000000" : "1000000";
-    if (field.key === "monthly_tokens") values[field.key] = config.view === "api-keys" ? "2000000000" : "20000000";
+    if (field.key === "daily_tokens") values[field.key] = "1000000";
+    if (field.key === "monthly_tokens") values[field.key] = "20000000";
     if (field.key === "daily_cost_usd") values[field.key] = "100";
     if (field.key === "monthly_cost_usd") values[field.key] = "2000";
     if (field.key === "max_concurrency") values[field.key] = "20";
@@ -810,7 +806,7 @@ export function numberPayload(values: Record<string, string>, keys: string[]) {
   return payload;
 }
 
-export function resourcePayload(values: Record<string, string>, customFields: FieldConfig[]) {
+export function resourcePayload(values: Record<string, string>, customFields: FieldConfig[], existing?: AdminResource) {
   const fields: Record<string, unknown> = {};
   for (const field of customFields) {
     fields[field.key] = field.type === "number" ? numberOr(values[field.key], 0) : parseLooseValue(values[field.key]);
@@ -819,12 +815,14 @@ export function resourcePayload(values: Record<string, string>, customFields: Fi
     name: values.name,
     description: values.description,
     status: values.status || "active",
+    ...(existing?.updated_at ? { updated_at: existing.updated_at } : {}),
+    ...((values.scope === "project" || values.scope === "global") && values.status === "active" && values.sync_existing_keys === "true" ? { sync_existing_keys: true } : {}),
     fields,
   };
 }
 
 export function identityProviderPayload(values: Record<string, string>, fields: FieldConfig[], existing?: AdminResource) {
-  const payload = resourcePayload(values, fields);
+  const payload = resourcePayload(values, fields, existing);
   if (existing && !values.client_secret) {
     payload.fields.client_secret = stringifyValue(existing.fields?.client_secret);
   }
@@ -864,6 +862,9 @@ export async function readAdminError(resp: Response, fallback: string) {
 
 function localizedAdminErrorCode(code?: string) {
   switch (code) {
+    case "quota_policy_changed":
+    case "quota_scope_changed":
+      return tx("额度策略已变更，请刷新页面后重试。");
     case "grok_api_scope_missing":
       return tx("Grok 授权缺少模型调用所需的 api:access 权限。请编辑此账号，重新授权并同意所需权限，然后保存账号。");
     case "google_subscription_location_unsupported":

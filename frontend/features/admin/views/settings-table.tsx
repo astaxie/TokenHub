@@ -2,13 +2,14 @@ import { Edit3, Info, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useMemo, useState } from "react";
 import { type AdminResource, type AdminUser, type ApiContext, type APIKey, type AppData, type ModalState, type Model, type ModelRoute, type ResourceAction, type ResourceConfig, type SettingsTabKey, type ToolbarAction, type ViewKey } from "../core/types";
+import { appRole } from "../core/navigation";
 import { filterRows } from "../domain/catalog";
 import { readPath, rowID, stringifyValue } from "../domain/entities";
 import { formatNumber, formatTime } from "../domain/formatting";
 import { settingsTabLabel } from "../domain/labels";
 import { LanguageSwitcher, languageOptionLabel } from "../i18n/language-switcher";
 import { type AppLanguage, countWithLabel, displayText, languageOptions, translatedCell, tx } from "../i18n/runtime";
-import { defaultFormValues, testProviderEgress } from "../resources/payloads";
+import { defaultFormValues, inheritedKeyQuota, testProviderEgress } from "../resources/payloads";
 import { apiKeyStatusAction, APIKeyDownloadMenu, APIKeyStatusSwitch } from "../resources/project-key-config";
 import { identityProviderConfig, roleConfig, systemSettingConfig } from "../resources/settings-config";
 import { usePagination } from "../shared/pagination";
@@ -17,6 +18,7 @@ import { ConfirmDialog, FieldInput, StatusPill } from "../shared/ui";
 import { identityProviderInitialFormValues, identityProviderTemplatesFromData } from "../shared/auth";
 import { CrudView } from "./crud-projects";
 import { IdentityProviderEditModal } from "./modals";
+import { QuotaKeySync } from "./quota-key-sync";
 import { ModelCreateModal } from "./model-create-modal";
 import { ModelPricingSource } from "./model-pricing-source";
 import { AdminUIRouteDetailPanels } from "./admin-ui-route-detail-panels";
@@ -519,6 +521,14 @@ export function EditModal<T>({
     }
   }
 
+  const [syncExistingKeys, setSyncExistingKeys] = useState(true);
+  const policy = state.config.view === "quota-policies" ? state.item as AdminResource | undefined : undefined;
+  const projectTarget = values.scope === "project" && values.scope_id
+    && (!policy || (initial.scope === "project" && initial.scope_id === values.scope_id));
+  const globalTarget = values.scope === "global" && values.scope_id === "global" && currentUser && appRole(currentUser.role) === "admin"
+    && (!policy || (initial.scope === "global" && initial.scope_id === "global"));
+  const showSync = state.config.view === "quota-policies" && values.status === "active" && (projectTarget || globalTarget);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const missingRequired = state.config.fields.find((field) =>
@@ -535,7 +545,7 @@ export function EditModal<T>({
       return;
     }
     setValidationError("");
-    onSave(values);
+    onSave(showSync && syncExistingKeys ? { ...values, sync_existing_keys: "true" } : values);
   }
 
   if (state.config.view === "identity-providers") {
@@ -583,6 +593,15 @@ export function EditModal<T>({
         <div className="modal-body">
           {submitError ? <p className="inline-notice error" role="alert">{submitError}</p> : null}
           {validationError ? <p className="inline-notice error" role="alert">{validationError}</p> : null}
+          {state.config.view === "api-keys" && state.item ? (
+            <div className="inline-notice key-quota-notice">
+              <span>{tx("额度留空或填 0 时跟随策略。填写正数会额外限制此 Key，策略提额后仍受该值限制。")}</span>
+              <button type="button" className="secondary-button" disabled={loading}
+                onClick={() => setValues(current => ({ ...current, ...inheritedKeyQuota }))}>
+                {tx("清除全部 Key 限额")}
+              </button>
+            </div>
+          ) : null}
           {state.config.fields.filter((field) => (!state.item || !field.createOnly) && (field.visible?.(values, data, currentUser) ?? true)).map((field) => state.config.view === "models" && field.key === "pricing_mode" ? <ModelPricingSource key={field.key} data={data} values={values} initialModel={state.item as Model} onChange={updates => setValues(current => ({ ...current, ...updates }))} /> : (
             <FieldInput
               key={field.key}
@@ -597,11 +616,16 @@ export function EditModal<T>({
                 setValues((prev) => ({
                   ...prev,
                   [field.key]: value,
+                  ...(state.config.view === "quota-policies" && field.key === "scope" && prev.scope !== value ? { scope_id: value === "global" ? "global" : "" } : {}),
                   ...(state.config.view === "routes" && field.key === "provider_id" && prev.provider_id !== value ? { provider_model: "" } : {}),
                 }));
               }}
             />
           ))}
+          {showSync && (
+            <QuotaKeySync keys={data.keys} projectID={globalTarget ? null : values.scope_id} quota={policy} values={values}
+              checked={syncExistingKeys} onChange={setSyncExistingKeys} />
+          )}
           {state.config.view === "settings" && values.provider_egress_mode === "configured_proxy" ? (
             <div className="inline-notice settings-proxy-test">
               <label className="field">

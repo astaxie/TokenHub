@@ -826,7 +826,7 @@ export const enTranslations: Record<string, string> = {
     "关闭额度配置": "Close quota settings",
     "已配置项目专属额度": "Project-specific quota configured",
     "未配置项目专属额度": "No project-specific quota configured",
-    "留空或填 0 表示该项不限额；Key 自身额度仍会叠加生效。": "Leave blank or 0 for unlimited; Key-level quotas still apply.",
+    "留空或填 0 表示项目不限制该项。": "Leave blank or enter 0 to remove the project limit for this field.",
     "已有额度提升申请待审批": "Quota increase request is pending approval",
     "最近触发了项目额度限制": "Project quota limit was recently triggered",
     "可在审批记录中处理。": "Handle it in approval records.",

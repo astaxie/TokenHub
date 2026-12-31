@@ -1091,7 +1091,10 @@ func (s *Server) handleAdminAPIKeyCreate(w http.ResponseWriter, r *http.Request,
 		"expires_at":        req.ExpiresAt,
 		"requested_action":  "api_key_create",
 	}
-	if approval, required := s.approvalRequired(user, "api_key_create", "api_key", "", payload); required {
+	if approval, required, approvalErr := s.approvalRequired(user, "api_key_create", "api_key", "", payload); approvalErr != nil {
+		writeError(w, r, approvalErr)
+		return
+	} else if required {
 		s.recordAdminAudit(r, user, "request_approval", "api_key", approval.ID, "", approval)
 		writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval": approval})
 		return
@@ -1307,7 +1310,10 @@ func (s *Server) serveAdminAPIKeyPatch(w http.ResponseWriter, r *http.Request, u
 		writeError(w, r, err)
 		return
 	}
-	if approval, required := s.apiKeyUpdateApproval(user, existing, patch); required {
+	if approval, required, approvalErr := s.apiKeyUpdateApproval(user, existing, patch); approvalErr != nil {
+		writeError(w, r, approvalErr)
+		return
+	} else if required {
 		s.recordAdminAudit(r, user, "request_approval", "api_key", approval.ID, "", approval)
 		writeJSON(w, http.StatusAccepted, map[string]any{"approval_required": true, "approval": approval})
 		return

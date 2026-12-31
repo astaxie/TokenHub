@@ -130,6 +130,7 @@ type Store interface {
 	ListProjectKeys(projectID string) []APIKey
 	ListAPIKeys() []APIKey
 	GetAPIKey(id string) (APIKey, bool)
+	ResetAPIKeyQuotas(expected map[string]KeyQuotaSnapshot) error
 	UpdateAPIKey(id string, patch APIKey) (APIKey, error)
 	RotateAPIKey(id string, graceUntil *time.Time) (APIKey, string, error)
 	DeleteAPIKey(id string) error
@@ -265,8 +266,10 @@ type Store interface {
 	DeleteTeam(id string) error
 	RunMonitor(id string) (MonitorRunResult, error)
 	CreateApprovalRequest(request ApprovalRequest) ApprovalRequest
+	CreateApprovalRequestChecked(request ApprovalRequest) (ApprovalRequest, error)
 	ListApprovalRequests() []ApprovalRequest
 	GetApprovalRequest(id string) (ApprovalRequest, error)
+	ApproveQuotaRequest(request ApprovalRequest, actorID, reason string, apply func(Store) (any, error)) (ApprovalRequest, any, error)
 	UpdateApprovalRequestStatus(id string, status string, decidedBy string, reason string) (ApprovalRequest, error)
 	CreateAdminUser(user AdminUser, password string) (AdminUser, error)
 	CreateBootstrapAdmin(user AdminUser, password string, retainInitialPassword bool) (AdminUser, bool, error)

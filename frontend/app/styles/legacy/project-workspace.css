@@ -529,3 +529,27 @@
 .project-list-team-cell > span.missing strong {
   color: #c2410c;
 }
+
+.project-key-sync {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.project-key-sync input {
+  margin: 4px 0 0;
+}
+
+.project-key-sync small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-strong);
+  font-size: 13px;
+}

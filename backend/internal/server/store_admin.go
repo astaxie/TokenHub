@@ -20,20 +20,23 @@ func (s *GormStore) CreateResource(kind string, resource AdminResource) AdminRes
 func (s *GormStore) CreateResourceChecked(kind string, resource AdminResource) (AdminResource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.createResourceLocked(kind, resource, true)
+	if kind == "quota-policies" && (resource.SyncExistingKeys || resource.ProjectQuotaEdit) {
+		return s.saveQuotaPolicyLocked("", resource)
+	}
+	return createResourceInDB(s.db, kind, resource, true)
 }
 
 func (s *GormStore) CreateRoutingPolicy(resource AdminResource) (AdminResource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	resource, err := s.createResourceLocked(routingPolicyResourceKind, resource, false)
+	resource, err := createResourceInDB(s.db, routingPolicyResourceKind, resource, false)
 	if err != nil {
 		return AdminResource{}, writeConflict(err, "routing_policy_binding_conflict", "A routing policy is already bound to this scope")
 	}
 	return resource, nil
 }
 
-func (s *GormStore) createResourceLocked(kind string, resource AdminResource, upsert bool) (AdminResource, error) {
+func createResourceInDB(db *gorm.DB, kind string, resource AdminResource, upsert bool) (AdminResource, error) {
 	now := time.Now().UTC()
 	if resource.ID == "" {
 		resource.ID = NewID(resourcePrefix(kind))
@@ -53,7 +56,7 @@ func (s *GormStore) createResourceLocked(kind string, resource AdminResource, up
 		resource.CreatedAt = now
 	}
 	resource.UpdatedAt = now
-	query := s.db
+	query := db
 	if upsert {
 		query = query.Clauses(clause.OnConflict{UpdateAll: true})
 	}
@@ -83,20 +86,14 @@ func (s *GormStore) UpdateResource(kind string, id string, patch AdminResource) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if kind == "quota-policies" && (patch.SyncExistingKeys || patch.ProjectQuotaEdit || !patch.UpdatedAt.IsZero()) {
+		return s.saveQuotaPolicyLocked(id, patch)
+	}
 	var resource AdminResource
 	if err := s.db.First(&resource, "kind = ? AND id = ?", kind, id).Error; err != nil {
 		return AdminResource{}, notFound(err, "resource_not_found", "Resource not found")
 	}
-	if patch.Name != "" {
-		resource.Name = patch.Name
-	}
-	resource.Description = patch.Description
-	if patch.Status != "" {
-		resource.Status = patch.Status
-	}
-	if patch.Fields != nil {
-		resource.Fields = patch.Fields
-	}
+	resource = mergedAdminResource(resource, patch)
 	resource.RoutingPolicyBindingKey = nil
 	if kind == routingPolicyResourceKind {
 		resource.RoutingPolicyBindingKey = routingPolicyBindingKey(resource.Fields)
@@ -274,6 +271,11 @@ func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
 }
 
 func (s *GormStore) CreateApprovalRequest(request ApprovalRequest) ApprovalRequest {
+	created, _ := s.CreateApprovalRequestChecked(request)
+	return created
+}
+
+func (s *GormStore) CreateApprovalRequestChecked(request ApprovalRequest) (ApprovalRequest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -286,8 +288,7 @@ func (s *GormStore) CreateApprovalRequest(request ApprovalRequest) ApprovalReque
 	if request.CreatedAt.IsZero() {
 		request.CreatedAt = time.Now().UTC()
 	}
-	_ = s.db.Create(&request).Error
-	return request
+	return request, s.db.Create(&request).Error
 }
 
 func (s *GormStore) ListApprovalRequests() []ApprovalRequest {
@@ -320,8 +321,12 @@ func (s *GormStore) UpdateApprovalRequestStatus(id string, status string, decide
 	item.Reason = reason
 	item.DecidedAt = &now
 	item.DecidedBy = decidedBy
-	if err := s.db.Save(&item).Error; err != nil {
-		return ApprovalRequest{}, err
+	result := s.db.Model(&item).Where("status = ?", "pending").Select("Status", "Reason", "DecidedAt", "DecidedBy").Updates(&item)
+	if result.Error != nil {
+		return ApprovalRequest{}, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ApprovalRequest{}, NewHTTPError(http.StatusConflict, "approval_already_decided", "Approval request has already been decided")
 	}
 	return item, nil
 }

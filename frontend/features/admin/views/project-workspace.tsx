@@ -8,6 +8,7 @@ import { countWithUnit, tx } from "../i18n/runtime";
 import { adminFetch, pendingProjectQuotaApproval, projectQuotaIssue, projectQuotaPolicy, projectQuotaValues, readAdminError, requestProjectQuotaIncrease, saveProjectQuota } from "../resources/payloads";
 import { SearchableSelect, StatusPill } from "../shared/ui";
 import { projectQuotaFields, type ProjectQuotaValues } from "../domain/project-quota";
+import { QuotaKeySync } from "./quota-key-sync";
 import { ProjectMemberRow } from "./crud-projects";
 
 export type ProjectWorkspaceMode = "create" | "view" | "edit";
@@ -706,12 +707,15 @@ function ProjectQuotaSection({
   onAction: (action: ResourceAction<Project>) => void;
 }) {
   const quota = projectQuotaPolicy(data, project);
+  const [syncKeys, setSyncKeys] = useState(true);
   const [values, setValues] = useState<ProjectQuotaValues>(() => projectQuotaValues(quota));
 
   useEffect(() => {
     setValues(projectQuotaValues(quota));
+    setSyncKeys(true);
   }, [project.id, quota]);
 
+  const syncExistingKeys = values.status === "active" && syncKeys;
   const hasQuota = Boolean(quota);
   const quotaIssue = projectQuotaIssue(data, project);
   const pendingApproval = pendingProjectQuotaApproval(data, project);
@@ -720,7 +724,7 @@ function ProjectQuotaSection({
       <div className="quota-status-row">
         <div>
           <strong>{hasQuota ? tx("已配置项目专属额度") : tx("未配置项目专属额度")}</strong>
-          <span>{tx("留空或填 0 表示该项不限额；Key 自身额度仍会叠加生效。")}</span>
+          <span>{tx("留空或填 0 表示项目不限制该项。")}</span>
         </div>
         <StatusPill status={values.status || "active"} />
       </div>
@@ -762,6 +766,9 @@ function ProjectQuotaSection({
         ))}
       </div>
 
+      {values.status === "active" && (
+        <QuotaKeySync keys={data.keys} projectID={project.id} quota={quota} values={values} checked={syncKeys} onChange={setSyncKeys} />
+      )}
       <div className="project-quota-actions">
         {quotaIssue && !pendingApproval ? (
           <button
@@ -769,7 +776,7 @@ function ProjectQuotaSection({
             onClick={() => onAction({
               label: "提升额度申请",
               title: "提交项目额度提升审批",
-              run: (ctx) => requestProjectQuotaIncrease(ctx, project, quota, values),
+              run: (ctx) => requestProjectQuotaIncrease(ctx, project, quota, values, syncExistingKeys),
               doneMessage: () => `${project.name || project.id} 的额度提升申请已提交`,
             })}
             type="button"
@@ -782,7 +789,7 @@ function ProjectQuotaSection({
           onClick={() => onAction({
             label: "保存额度",
             title: "保存项目额度",
-            run: (ctx) => saveProjectQuota(ctx, project, quota, values),
+            run: (ctx) => saveProjectQuota(ctx, project, quota, values, syncExistingKeys),
             doneMessage: () => `${project.name || project.id} 的额度已保存`,
           })}
           type="button"

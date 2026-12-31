@@ -215,23 +215,26 @@ func higherProjectAccessRole(left string, right string) string {
 	return normalizeProjectAccessRole(left)
 }
 
-func (s *Server) projectQuotaPolicy(project Project) (AdminResource, bool) {
-	if strings.TrimSpace(project.DefaultQuotaRef) != "" {
-		if quota, err := s.findResource("quota-policies", project.DefaultQuotaRef); err == nil {
-			return quota, true
+func (s *Server) projectQuotaPolicy(project Project) (AdminResource, bool, error) {
+	policies, err := s.store.ListResourcesChecked("quota-policies")
+	if err != nil {
+		return AdminResource{}, false, err
+	}
+	quota := selectProjectQuota(project, policies)
+	return quota, quota.ID != "", nil
+}
+
+func selectProjectQuota(project Project, policies []AdminResource) AdminResource {
+	var scoped AdminResource
+	for _, quota := range policies {
+		if quota.ID == project.DefaultQuotaRef {
+			return quota
+		}
+		if scoped.ID == "" && projectScopedResourceProjectID(quota) == project.ID {
+			scoped = quota
 		}
 	}
-	for _, quota := range s.store.ListResources("quota-policies") {
-		scope := strings.ToLower(strings.TrimSpace(stringField(quota.Fields, "scope")))
-		if scope == "" {
-			scope = strings.ToLower(strings.TrimSpace(stringField(quota.Fields, "scope_type")))
-		}
-		scopeID := strings.TrimSpace(stringField(quota.Fields, "scope_id"))
-		if scope == "project" && scopeID == project.ID {
-			return quota, true
-		}
-	}
-	return AdminResource{}, false
+	return scoped
 }
 
 func (s *Server) linkProjectQuotaPolicy(quota AdminResource, payload map[string]any) error {
@@ -764,6 +767,9 @@ func (s *Server) filterApprovalRequestsForUser(user AdminUser, approvals []Appro
 	}
 	out := make([]ApprovalRequest, 0, len(approvals))
 	for _, item := range approvals {
+		if item.ResourceType == quotaBatchResource || isGlobalQuotaSyncApproval(item) {
+			continue
+		}
 		if projectID := approvalProjectID(item); projectID != "" {
 			project, ok := projects[projectID]
 			if activeTeam && ok && strings.TrimSpace(user.TeamID) != "" && user.TeamID == project.TeamID {
@@ -988,29 +994,40 @@ func (s *Server) validateScopedResourceMutation(user AdminUser, kind string, res
 	if kind == "project-members" {
 		return s.validateProjectMemberMutation(user, resourceID, req)
 	}
+	if req.ProjectQuotaEdit {
+		projectID := projectScopedResourceProjectID(req)
+		if kind != "quota-policies" || projectID == "" || stringField(req.Fields, "scope_id") != projectID {
+			return NewHTTPError(400, "invalid_quota_scope", "Project quota edits require a project scope")
+		}
+		project, ok := s.store.GetProject(projectID)
+		if !ok || !s.canManageProject(user, project) {
+			return NewHTTPError(403, "project_forbidden", "Project management permission required")
+		}
+		quota, _, err := s.projectQuotaPolicy(project)
+		if err != nil {
+			return err
+		}
+		if quota.ID != resourceID || (!req.UpdatedAt.IsZero() && !req.UpdatedAt.Equal(quota.UpdatedAt)) {
+			return quotaPolicyChanged()
+		}
+	}
+	if req.SyncExistingKeys {
+		if err := s.validateQuotaKeySync(user, kind, req); err != nil {
+			return err
+		}
+	}
 	var quotaFields map[string]any
 	if kind == "quota-policies" {
-		if err := validateQuotaPolicyMinuteLimits(req.Fields); err != nil {
+		if err := validateQuotaPolicyLimits(req.Fields); err != nil {
 			return err
 		}
 		fields := req.Fields
-		if resourceID != "" {
+		if resourceID != "" && fields == nil {
 			existing, err := s.findResource(kind, resourceID)
 			if err != nil {
 				return err
 			}
-			if fields == nil {
-				fields = existing.Fields
-			} else {
-				mergedFields := make(map[string]any, len(existing.Fields)+len(fields))
-				for key, value := range existing.Fields {
-					mergedFields[key] = value
-				}
-				for key, value := range fields {
-					mergedFields[key] = value
-				}
-				fields = mergedFields
-			}
+			fields = existing.Fields
 		}
 		quotaFields = fields
 		scope := strings.ToLower(strings.TrimSpace(firstStringField(fields, "scope", "scope_type")))

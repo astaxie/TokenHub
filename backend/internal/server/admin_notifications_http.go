@@ -129,19 +129,27 @@ func (s *Server) serveAdminApprovalAction(w http.ResponseWriter, r *http.Request
 		writeError(w, r, err)
 		return
 	}
+	var item ApprovalRequest
 	var result any
-	if status == "approved" {
-		result, err = s.applyApprovalRequest(pending, user)
-		if err != nil {
-			writeError(w, r, err)
-			return
+	if status == "approved" && (pending.ResourceType == quotaBatchResource || pending.ResourceType == "quota-policies") {
+		item, result, err = s.store.ApproveQuotaRequest(pending, user.ID, req.Reason, func(store Store) (any, error) {
+			scoped := &Server{store: store}
+			return scoped.applyApprovalRequest(pending, user)
+		})
+	} else {
+		if status == "approved" {
+			result, err = s.applyApprovalRequest(pending, user)
 		}
-		s.recordAdminAudit(r, user, "apply_approval", pending.ResourceType, pending.ResourceID, pending, result)
+		if err == nil {
+			item, err = s.store.UpdateApprovalRequestStatus(approvalID, status, user.ID, req.Reason)
+		}
 	}
-	item, err := s.store.UpdateApprovalRequestStatus(approvalID, status, user.ID, req.Reason)
 	if err != nil {
 		writeError(w, r, err)
 		return
+	}
+	if status == "approved" {
+		s.recordAdminAudit(r, user, "apply_approval", pending.ResourceType, pending.ResourceID, pending, result)
 	}
 	s.recordAdminAudit(r, user, status, "approval", item.ID, "", item)
 	writeJSON(w, http.StatusOK, map[string]any{"approval": item, "result": result})
@@ -149,6 +157,9 @@ func (s *Server) serveAdminApprovalAction(w http.ResponseWriter, r *http.Request
 
 func (s *Server) requireApprovalRole(request ApprovalRequest, user AdminUser) error {
 	role := normalizeAdminRole(user.Role)
+	if !isPlatformAdminRole(role) && (request.ResourceType == quotaBatchResource || isGlobalQuotaSyncApproval(request)) {
+		return quotaBatchForbidden()
+	}
 	if projectID := approvalProjectID(request); projectID != "" && !isPlatformAdminRole(role) {
 		project, ok := s.store.GetProject(projectID)
 		if role != "team_leader" || !s.activeTeamIDSet()[user.TeamID] || !ok || strings.TrimSpace(user.TeamID) == "" || user.TeamID != project.TeamID {
@@ -172,6 +183,14 @@ func (s *Server) requireApprovalRole(request ApprovalRequest, user AdminUser) er
 	return nil
 }
 
+func isGlobalQuotaSyncApproval(request ApprovalRequest) bool {
+	if request.ResourceType != "quota-policies" {
+		return false
+	}
+	var policy AdminResource
+	return json.Unmarshal([]byte(request.Payload), &policy) == nil && policy.SyncExistingKeys && globalQuotaTarget(policy)
+}
+
 func approvalProjectID(request ApprovalRequest) string {
 	payload := map[string]any{}
 	if strings.TrimSpace(request.Payload) == "" || json.Unmarshal([]byte(request.Payload), &payload) != nil {
@@ -187,15 +206,16 @@ func approvalProjectID(request ApprovalRequest) string {
 	return strings.TrimSpace(firstStringField(fields, "scope_id", "project_id"))
 }
 
-func (s *Server) approvalRequired(user AdminUser, trigger string, resourceType string, resourceID string, payload any) (ApprovalRequest, bool) {
-	flow, ok := s.matchApprovalFlow(trigger, payload)
-	if !ok {
-		return ApprovalRequest{}, false
+func (s *Server) approvalRequired(user AdminUser, trigger, resourceType, resourceID string, payload any) (ApprovalRequest, bool, error) {
+	flow, ok, err := s.matchApprovalFlow(trigger, payload)
+	if err != nil || !ok {
+		return ApprovalRequest{}, false, err
 	}
-	return s.createApprovalRequest(user, flow.ID, trigger, resourceType, resourceID, payload), true
+	request, err := s.createApprovalRequest(user, flow.ID, trigger, resourceType, resourceID, payload)
+	return request, true, err
 }
 
-func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger string, resourceType string, resourceID string, payload any) ApprovalRequest {
+func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger string, resourceType string, resourceID string, payload any) (ApprovalRequest, error) {
 	request := ApprovalRequest{
 		FlowID:       flowID,
 		Trigger:      trigger,
@@ -206,11 +226,14 @@ func (s *Server) createApprovalRequest(user AdminUser, flowID string, trigger st
 		Status:       "pending",
 		Payload:      snapshotJSON(payload),
 	}
-	return s.store.CreateApprovalRequest(request)
+	return s.store.CreateApprovalRequestChecked(request)
 }
 
-func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, bool) {
-	flows := s.store.ListResources("approval-flows")
+func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, bool, error) {
+	flows, err := s.store.ListResourcesChecked("approval-flows")
+	if err != nil {
+		return AdminResource{}, false, err
+	}
 	payloadCost := approvalPayloadCost(payload)
 	for _, flow := range flows {
 		if flow.Status != StatusActive {
@@ -223,12 +246,12 @@ func (s *Server) matchApprovalFlow(trigger string, payload any) (AdminResource, 
 		if threshold > 0 && payloadCost > 0 && payloadCost < threshold {
 			continue
 		}
-		return flow, true
+		return flow, true, nil
 	}
-	return AdminResource{}, false
+	return AdminResource{}, false, nil
 }
 
-func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) (ApprovalRequest, bool) {
+func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) (ApprovalRequest, bool, error) {
 	trigger := ""
 	quotaLimitsSet := patch.LimitsSet || patch.Limits != (QuotaLimits{})
 	minuteLimitsSet := patch.RateLimitSet || patch.TokenLimitSet
@@ -239,7 +262,7 @@ func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) 
 		trigger = "model_access"
 	}
 	if trigger == "" {
-		return ApprovalRequest{}, false
+		return ApprovalRequest{}, false, nil
 	}
 	payload := map[string]any{
 		"api_key_id":        key.ID,
@@ -262,7 +285,7 @@ func (s *Server) apiKeyUpdateApproval(user AdminUser, key APIKey, patch APIKey) 
 	return s.approvalRequired(user, trigger, "api_key", key.ID, payload)
 }
 
-func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID string, resource AdminResource) (ApprovalRequest, bool) {
+func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID string, resource AdminResource) (ApprovalRequest, bool, error) {
 	trigger := ""
 	switch kind {
 	case "budgets":
@@ -270,8 +293,11 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 	case "quota-policies":
 		trigger = "quota_increase"
 	default:
-		return ApprovalRequest{}, false
+		return ApprovalRequest{}, false, nil
 	}
+	projectEdit := resource.ProjectQuotaEdit
+	syncKeys := resource.SyncExistingKeys
+	requestedRevision := resource.UpdatedAt
 	if resourceID != "" {
 		if existing, err := s.findResource(kind, resourceID); err == nil {
 			resource = mergedAdminResource(existing, resource)
@@ -286,7 +312,19 @@ func (s *Server) adminResourceApproval(user AdminUser, kind string, resourceID s
 		"fields":           resource.Fields,
 		"requested_action": trigger,
 	}
-	if projectID := s.approvalResourceProjectID(kind, resource); projectID != "" {
+	if kind == "quota-policies" && resourceID != "" {
+		if requestedRevision.IsZero() {
+			requestedRevision = resource.UpdatedAt
+		}
+		payload["policy_updated_at"] = requestedRevision.UTC()
+	}
+	if projectEdit {
+		payload["project_quota_edit"] = true
+	}
+	if syncKeys {
+		payload["sync_existing_keys"] = true
+	}
+	if projectID := s.approvalResourceProjectID(kind, resource); projectID != "" && !(syncKeys && globalQuotaTarget(resource)) {
 		payload["project_id"] = projectID
 	}
 	return s.approvalRequired(user, trigger, kind, resourceID, payload)
@@ -889,6 +927,8 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 			"owner_user_id":           key.OwnerUserID,
 			"plain_text_visible_once": true,
 		}, nil
+	case request.ResourceType == quotaBatchResource:
+		return s.applyApprovedKeyQuotaBatch(request)
 	case request.ResourceType == "api_key":
 		limits, limitsSet := payload["limits"]
 		rateLimitRPM, rateLimitSet := optionalInt64Payload(payload, "rate_limit_rpm")
@@ -915,27 +955,41 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 			Fields:      fieldsFromPayload(payload["fields"]),
 		}
 		if request.ResourceType == "quota-policies" {
+			resource.SyncExistingKeys, _ = payload["sync_existing_keys"].(bool)
+			resource.ProjectQuotaEdit, _ = payload["project_quota_edit"].(bool)
+			// Older project increase requests recorded only whether a policy existed.
+			if _, ok := payload["policy_exists"]; ok || request.ResourceID == "" && projectScopedResourceProjectID(resource) != "" {
+				resource.ProjectQuotaEdit = true
+			}
+			if resource.SyncExistingKeys {
+				if err := s.validateQuotaKeySync(actor, request.ResourceType, resource); err != nil {
+					return nil, err
+				}
+			}
 			if err := s.validateProjectQuotaApprovalTarget(request.ResourceID, payload); err != nil {
 				return nil, err
 			}
 			if err := s.validateDefaultUserQuotaMutation(actor, request.ResourceID, resource.Fields); err != nil {
 				return nil, err
 			}
-			if err := validateQuotaPolicyMinuteLimits(resource.Fields); err != nil {
+			if err := validateQuotaPolicyLimits(resource.Fields); err != nil {
 				return nil, err
 			}
 		}
 		var saved AdminResource
 		var err error
 		if request.ResourceID == "" {
-			saved = s.store.CreateResource(request.ResourceType, resource)
+			saved, err = s.store.CreateResourceChecked(request.ResourceType, resource)
+			if err != nil {
+				return nil, err
+			}
 		} else {
 			saved, err = s.store.UpdateResource(request.ResourceType, request.ResourceID, resource)
 			if err != nil {
 				return nil, err
 			}
 		}
-		if request.ResourceType == "quota-policies" {
+		if request.ResourceType == "quota-policies" && !resource.SyncExistingKeys && !resource.ProjectQuotaEdit {
 			if err := s.linkProjectQuotaPolicy(saved, payload); err != nil {
 				return nil, err
 			}

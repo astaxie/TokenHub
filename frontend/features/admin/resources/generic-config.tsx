@@ -27,7 +27,7 @@ export function genericResourceConfig(kind: string, title: string, description: 
     ],
     list: (ctx) => ctx.resources[kind] ?? [],
     create: (ctx, values) => adminMutate(ctx, `/api/admin/resources/${kind}`, "POST", resourcePayload(values, fields)),
-    update: (ctx, item, values) => adminMutate(ctx, `/api/admin/resources/${kind}/${item.id}`, "PATCH", resourcePayload(values, fields)),
+    update: (ctx, item, values) => adminMutate(ctx, `/api/admin/resources/${kind}/${item.id}`, "PATCH", resourcePayload(values, fields, item)),
     remove: (ctx, item) => adminDelete(ctx, `/api/admin/resources/${kind}/${item.id}`),
     toForm: (item) => {
       const form: Record<string, string> = {

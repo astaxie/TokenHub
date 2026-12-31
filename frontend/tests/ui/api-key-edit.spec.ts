@@ -45,7 +45,8 @@ async function openEditor(page: Page) {
 }
 
 test("api-key-edit updates allowlist and quota in place and reloads saved values", async ({ page, api }, testInfo) => {
-  setup(api);
+  const patch = { ...expectedPatch, limits: { ...expectedPatch.limits, monthly_cost_usd: 2.75 } };
+  setup(api, { patch });
   const { row, modal } = await openEditor(page);
   await expect(modal.getByRole("combobox", { name: /模型访问模式/ })).toHaveValue("restricted");
   const allowed = modal.getByRole("textbox", { name: /模型允许列表/ });
@@ -54,6 +55,7 @@ test("api-key-edit updates allowlist and quota in place and reloads saved values
   await allowed.scrollIntoViewIfNeeded();
   await capture(page, testInfo, modal, "key-edit-model-access", "编辑已有 Key：调整模型允许列表，保留原 Key", "viewport");
   await modal.getByRole("spinbutton", { name: "日 Token", exact: true }).fill("2000");
+  await modal.getByRole("spinbutton", { name: "月成本 USD" }).fill("2.75");
   await modal.getByRole("button", { name: "保存", exact: true }).click();
   await expect(modal).toHaveCount(0);
   await expect(row).toContainText("ui-review-model, replacement-model");
@@ -63,7 +65,7 @@ test("api-key-edit updates allowlist and quota in place and reloads saved values
   await expect(modal.getByRole("spinbutton", { name: "日 Token", exact: true })).toHaveValue("2000");
   await modal.getByRole("button", { name: "取消", exact: true }).click();
   expect(api.calls.filter(call => call.method !== "GET")).toEqual([
-    expect.objectContaining({ method: "PATCH", path: `/api/admin/api-keys/${original.id}`, body: expectedPatch }),
+    expect.objectContaining({ method: "PATCH", path: `/api/admin/api-keys/${original.id}`, body: patch }),
   ]);
 });
 
@@ -114,5 +116,54 @@ test("api-key-edit failed save preserves the draft and existing key", async ({ p
   await modal.getByRole("button", { name: "取消", exact: true }).click();
   await expect(row).toContainText("retired-model, ui-review-model");
   await capture(page, testInfo, page.locator(".app-shell"), "key-edit-save-failure", "保存失败：显示错误并保留原有模型权限", "viewport");
+  expect(api.calls.filter(call => call.method !== "GET")).toHaveLength(1);
+});
+
+test("api-key-edit clears local limits only on save", async ({ page, api }, testInfo) => {
+  const patch = { ...expectedPatch, allowed_models: original.allowed_models!, limits: { ...expectedPatch.limits, daily_tokens: 0, max_concurrency: 0 } };
+  const key = setup(api, { key: { ...original, rate_limit_rpm: 10, token_limit_tpm: 500 }, patch });
+  const { modal } = await openEditor(page);
+  await modal.getByRole("button", { name: "清除全部 Key 限额" }).click();
+  await expect(modal.getByRole("spinbutton", { name: "日 Token", exact: true })).toHaveValue("");
+  expect(key.limits?.daily_tokens).toBe(1000);
+  await capture(page, testInfo, modal, "key-inherit-quota", "清除 Key 独立限额，保存后跟随策略", "viewport");
+  await modal.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(key).toMatchObject(patch);
+});
+
+test("api-key-edit restores matching quotas across pages in one request", async ({ page, api }, testInfo) => {
+  const defaults = {
+    daily_requests: 1000, monthly_requests: 30000, daily_tokens: 100000000, monthly_tokens: 2000000000,
+    daily_cost_usd: 100, monthly_cost_usd: 2000, max_concurrency: 20,
+  };
+  const matches: APIKey[] = Array.from({ length: 1001 }, (_, index) => ({
+    ...original, id: "legacy_" + index, name: "Legacy " + index,
+    limits: index ? defaults : { ...defaults, daily_tokens: 1000000, monthly_tokens: 20000000 },
+  }));
+  const keys = [...matches, { ...original, name: "Legacy custom" },
+    { ...original, id: "disabled", name: "Legacy disabled", status: "disabled", limits: defaults },
+    { ...original, id: "other", name: "Other", limits: defaults },
+    { ...original, id: "other_project", project_id: "prj_other", name: "Legacy elsewhere", limits: defaults }];
+  setup(api);
+  api.replaceResponse("GET", "/api/admin/api-keys", { data: keys });
+  api.define("PATCH", "/api/admin/api-keys/batch/inherit-quota", input => {
+    expect(input.body).toEqual({ keys: Object.fromEntries(matches.map(key => [key.id, { limits: key.limits }])) });
+    api.replaceResponse("GET", "/api/admin/api-keys", { data: keys.map(key => key.id.startsWith("legacy_") ? { ...key, limits: {} } : key) });
+    return { json: { updated: matches.length } };
+  });
+  await page.goto("/api-keys");
+  await page.getByPlaceholder("输入 API Key 名称搜索").fill("Legacy");
+  const open = page.getByRole("button", { name: "批量恢复额度继承" });
+  await open.click();
+  const modal = page.getByRole("dialog", { name: "批量恢复额度继承" });
+  await expect(modal.getByRole("button", { name: "确认恢复 1,002 个 Key" })).toBeEnabled();
+  await modal.getByRole("checkbox").check();
+  await expect(modal.getByRole("button", { name: "确认恢复 1,003 个 Key" })).toBeEnabled();
+  await modal.getByRole("combobox").selectOption(project.id);
+  await expect(modal.getByRole("checkbox")).not.toBeChecked();
+  await capture(page, testInfo, modal, "key-batch-inherit", "跨页恢复历史默认额度，保留自定义限制");
+  await modal.getByRole("button", { name: "确认恢复 1,001 个 Key" }).click();
+  await expect(page.getByText("已为 1,001 个 Key 恢复额度继承")).toBeVisible();
   expect(api.calls.filter(call => call.method !== "GET")).toHaveLength(1);
 });

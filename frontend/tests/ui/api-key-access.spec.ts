@@ -33,7 +33,7 @@ function setup(api: MockAPI, options: { failRotation?: boolean; loading?: Promis
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
   api.respond("GET", "/api/admin/resources/project-members", { data: [] });
   api.define("POST", `/api/admin/projects/${createKey.projectID}/keys`, input => {
-    expect(input.body).toEqual({ name: createKey.name, group: "default", owner_user_id: user.id, model_access_mode: createKey.modelAccessMode, allowed_models: createKey.allowedModels, ip_allowlist: [], limits: { daily_requests: 1000, monthly_requests: 30000, daily_tokens: 100000000, monthly_tokens: 2000000000, daily_cost_usd: 100, monthly_cost_usd: 2000, max_concurrency: 20 } });
+    expect(input.body).toEqual({ name: createKey.name, group: "default", owner_user_id: user.id, model_access_mode: createKey.modelAccessMode, allowed_models: createKey.allowedModels, ip_allowlist: [], limits: { daily_requests: 0, monthly_requests: 0, daily_tokens: 0, monthly_tokens: 0, daily_cost_usd: 0, monthly_cost_usd: 0, max_concurrency: 0 } });
     const created = { ...original, id: "key_ui_created", project_id: createKey.projectID, name: createKey.name, model_access_mode: createKey.modelAccessMode, allowed_models: createKey.allowedModels, key_suffix: "1234" };
     keys.push(created);
     return { status: 201, json: { ...created, api_key: createKey.secret, plain_text_visible_once: true } };
@@ -137,7 +137,11 @@ test("api-key-access creation opens setup and closing clears the full key", asyn
   await page.getByLabel("归属用户").press("Enter");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByLabel("Key 名称").fill("UI Created Key");
-  for (let step = 0; step < 3; step++) await page.getByRole("button", { name: "下一步" }).click();
+  for (let step = 0; step < 2; step++) await page.getByRole("button", { name: "下一步" }).click();
+  const wizard = page.locator(".api-key-wizard-modal");
+  await expect(wizard.getByRole("spinbutton", { name: "日请求", exact: true })).toHaveValue("");
+  await capture(page, testInfo, wizard, "key-create-quota", "新 Key 默认跟随额度策略", "viewport");
+  await page.getByRole("button", { name: "下一步" }).click();
   await page.getByRole("button", { name: "生成 Key" }).click();
   const dialog = page.getByRole("dialog", { name: "使用 API Key" });
   await expect(dialog.getByLabel("完整 Key")).toHaveValue(newSecret);

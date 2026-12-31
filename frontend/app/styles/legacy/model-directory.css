@@ -427,6 +427,16 @@
   color: #b42318;
 }
 
+.key-quota-notice {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.key-quota-notice span {
+  flex: 1 1 280px;
+}
+
 .settings-proxy-test .field {
   flex: 1 1 0;
   min-width: 0;
