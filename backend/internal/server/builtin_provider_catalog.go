@@ -55,6 +55,8 @@ func deepSeekNativeModelIDs() []string {
 	return []string{"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro"}
 }
 
+const deepSeekBuiltinSource = "https://api-docs.deepseek.com/quick_start/pricing/"
+
 func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 	entry := builtinCatalogEntry(
 		"deepseek",
@@ -73,7 +75,7 @@ func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 		model.Capabilities = []string{"chat", "reasoning", "tools", "structured_outputs", "temperature"}
 		model.SupportedParameters = []string{"tools", "tool_choice", "response_format", "reasoning", "reasoning_effort", "max_tokens", "max_output_tokens", "logprobs", "top_logprobs", "thinking", "text", "temperature", "top_p"}
 		model.Metadata = map[string]string{
-			"source": "builtin", "upstream_source": "https://api-docs.deepseek.com/quick_start/pricing/",
+			"source": "builtin", "upstream_source": deepSeekBuiltinSource,
 			"catalog_reviewed_at": "2026-12-20", "verified_at": "2026-12-20",
 			"request_parameter_profile": jevDeepSeekProfile,
 			"endpoints":                 "responses,chat/completions,anthropic",
@@ -104,6 +106,7 @@ func deepSeekBuiltinCatalogEntry() ProviderCatalogEntry {
 				model.Metadata["replacement_model"] = "deepseek-flash"
 			}
 		}
+		*model = catalogModelWithProvenance(*model, entry.ID)
 	}
 	return entry
 }
