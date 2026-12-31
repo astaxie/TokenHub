@@ -546,7 +546,7 @@ func (a AnthropicAdapter) buildRequest(providerModel string, req ChatCompletionR
 	reasoningEffort := normalizedReasoningEffort(req.ReasoningEffort)
 	if reasoningEffort != nil && !a.reasoningEfforts[*reasoningEffort] && !anthropicReasoningEffortSupported(providerModel, *reasoningEffort) {
 		if currentAnthropicModelContract(providerModel) != "" {
-			return nil, NewHTTPError(http.StatusBadRequest, "unsupported_reasoning_effort", "This model requires a supported adaptive reasoning effort; use low, medium, high, xhigh, or max")
+			return nil, modelRouteIncompatible("unsupported_reasoning_effort", "This model requires a supported adaptive reasoning effort; use low, medium, high, xhigh, or max")
 		}
 		reasoningEffort = nil
 	}

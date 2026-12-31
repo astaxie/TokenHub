@@ -10,6 +10,8 @@ Language: [English](../model-catalog-updates.md) | 简体中文 | [日本語](..
 
 **Claude 直连聊天。** `claude-opus-5-6`、`claude-sonnet-5-6`、`claude-fable-5-2` 的上下文为 1M，输出上限为 128K。使用 `reasoning_effort`，思考始终开启。工具选择只用 `auto` 或 `none`，省略采样参数。保持历史消息、系统提示和工具定义不变。切换到 Opus 5.6 或 Fable 5.2 前请核对 30 天数据保留要求及零保留资格。结构化输出失败时，丢弃已收到的部分结果。
 
+如果 Claude 适配器在本地判定模型不支持请求的输出长度、思考设置或工具选择，网关可以尝试其他兼容路由。这类拒绝不计入供应商失败次数。
+
 **核对渠道再发布。** Kimi Code 的 `k3.2-flash`、方舟套餐的 `kimi-k3.2-flash` 和 OpenRouter 的 `moonshotai/kimi-k3.2-flash` 分别收录，不能据此判断官方按量账号有权限。新增的受限、托管和媒体条目须先验证端点和计费。Gemini 4 自 2027 年 1 月 12 日起，符合条件的缓存写入按对应服务档输入价的 1.25 倍计，读取为 0.05 倍。此次只记录计费条件。刷新目录后，核对已导入的能力、上游成本和现有路由，已配置的费率不会自动替换。 [Claude](https://platform.claude.com/docs/en/release-notes/overview) · [Gemini](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) · [Tencent](https://cloud.tencent.com/document/product/1823/130060) · [Together](https://docs.together.ai/docs/deprecations) · [SiliconFlow](https://docs.siliconflow.cn/docs/release-notes/overview) · [OpenRouter](https://openrouter.ai/api/v1/models)
 
 ## 2026 年 12 月 20 日 · DeepSeek 官方直连

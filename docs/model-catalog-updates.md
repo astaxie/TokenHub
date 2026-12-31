@@ -10,6 +10,8 @@ Catalog reviews add upstream model offers and record access, retirement, compati
 
 **Direct Claude chat.** `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2` have a 1M context window and 128K output limit. Use `reasoning_effort` with always-on thinking. Choose `auto` or `none` for tools and omit sampling parameters. Keep prior messages, system prompts and tools unchanged. Check 30-day data retention and zero-retention eligibility before switching to Opus 5.6 or Fable 5.2. Discard partial output on schema enforcement failures.
 
+If the Claude adapter rejects a model’s token budget, thinking settings or tool choice locally, the gateway can try another compatible route. The rejection does not count as a provider failure.
+
 **Check the channel before publishing.** Kimi Code `k3.2-flash`, Ark plan `kimi-k3.2-flash` and OpenRouter `moonshotai/kimi-k3.2-flash` are separate listings. Direct pay-as-you-go access requires separate confirmation. Verify the endpoint and billing contract for new restricted, hosted and media offers. Starting January 12, 2027, eligible Gemini 4 cache writes cost 1.25 times the service tier input rate and reads cost 0.05 times that rate. This update records the terms only. Review imported capabilities, costs and existing routes after refresh. Configured rates stay unchanged. [Claude](https://platform.claude.com/docs/en/release-notes/overview) · [Gemini](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) · [Tencent](https://cloud.tencent.com/document/product/1823/130060) · [Together](https://docs.together.ai/docs/deprecations) · [SiliconFlow](https://docs.siliconflow.cn/docs/release-notes/overview) · [OpenRouter](https://openrouter.ai/api/v1/models)
 
 ## December 20, 2026 · DeepSeek direct API

@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"net/http"
 	"time"
 )
 
@@ -25,6 +26,14 @@ type ProviderInvocationError struct {
 	Err         error
 	Disposition ProviderErrorDisposition
 	RetryAfter  time.Duration
+}
+
+// Rejections from local model checks do not indicate an upstream failure.
+func modelRouteIncompatible(code, message string) error {
+	return &ProviderInvocationError{
+		Err:         NewHTTPError(http.StatusBadRequest, code, message),
+		Disposition: ProviderErrorRouteSkipped,
+	}
 }
 
 func (e *ProviderInvocationError) Error() string {

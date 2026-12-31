@@ -1,9 +1,6 @@
 package server
 
-import (
-	"net/http"
-	"strings"
-)
+import "strings"
 
 func currentAnthropicModelContract(model string) string {
 	normalized := strings.ToLower(strings.TrimSpace(model))
@@ -31,7 +28,7 @@ func validateCurrentAnthropicToolChoice(model string, choice chatToolChoice) err
 	family := currentAnthropicModelContract(model)
 	if family != "" && family != "claude-haiku-5-5" {
 		if choice.Mode == "required" || choice.Mode == "function" {
-			return NewHTTPError(http.StatusBadRequest, "unsupported_tool_choice", "This model supports auto or none tool choice, but not forced tool use")
+			return modelRouteIncompatible("unsupported_tool_choice", "This model supports auto or none tool choice, but not forced tool use")
 		}
 	}
 	return nil

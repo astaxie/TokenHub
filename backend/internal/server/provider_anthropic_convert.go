@@ -18,11 +18,11 @@ func buildAnthropicRequest(providerModel string, req ChatCompletionRequest, reas
 	switch currentAnthropicModelContract(providerModel) {
 	case "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2":
 		if req.requestedMaxTokens() > 128000 {
-			return nil, NewHTTPError(400, "model_output_limit_exceeded", "This model supports up to 128000 output tokens")
+			return nil, modelRouteIncompatible("model_output_limit_exceeded", "This model supports up to 128000 output tokens")
 		}
 		for _, key := range []string{"thinking", "reasoning"} {
 			if v := req.raw[key]; len(v) > 0 && string(v) != "null" {
-				return nil, NewHTTPError(400, "unsupported_reasoning_effort", "This chat adapter accepts reasoning_effort for adaptive thinking")
+				return nil, modelRouteIncompatible("unsupported_reasoning_effort", "This chat adapter accepts reasoning_effort for adaptive thinking")
 			}
 		}
 	}

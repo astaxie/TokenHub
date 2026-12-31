@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -41,26 +40,18 @@ func (c geminiCatalogContract) validate(modelID string, req ChatCompletionReques
 		return nil
 	}
 	if req.requestedMaxTokens() > outputLimit {
-		return geminiRouteIncompatible("model_output_limit_exceeded",
+		return modelRouteIncompatible("model_output_limit_exceeded",
 			fmt.Sprintf("%s supports at most %d output tokens per request through this adapter", modelID, outputLimit))
 	}
 	if raw := req.raw["reasoning"]; c.rejectNestedReasoning && len(raw) > 0 && string(raw) != "null" {
-		return geminiRouteIncompatible("unsupported_reasoning_effort",
+		return modelRouteIncompatible("unsupported_reasoning_effort",
 			fmt.Sprintf("%s requires reasoning_effort instead of nested reasoning", modelID))
 	}
 	if effort := normalizedReasoningEffort(req.ReasoningEffort); effort != nil && !slices.Contains(c.levels, *effort) {
-		return geminiRouteIncompatible("unsupported_reasoning_effort",
+		return modelRouteIncompatible("unsupported_reasoning_effort",
 			fmt.Sprintf("%s supports these thinking levels: %s", modelID, strings.Join(c.levels, ", ")))
 	}
 	return nil
-}
-
-// Rejections from local model checks do not indicate an upstream failure.
-func geminiRouteIncompatible(code, message string) error {
-	return &ProviderInvocationError{
-		Err:         NewHTTPError(http.StatusBadRequest, code, message),
-		Disposition: ProviderErrorRouteSkipped,
-	}
 }
 
 // Fast admission avoids acquiring provider capacity for a request the native
