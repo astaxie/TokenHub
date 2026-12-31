@@ -384,7 +384,7 @@ func TestDeepSeekExplicitResourceCatalogMatchesRouting(t *testing.T) {
 			}
 			for _, route := range []ModelRoute{{ProviderResourceID: r.ID}, {ResourceGroup: "pool"}, {}} {
 				route.ProviderID, route.ProviderModel = p.ID, "deepseek-chat"
-				if got := s.routePublicationCatalogID(p, route); got != tc.catalog {
+				if got := s.routePublicationCatalogIDs(p, route); !slices.Equal(got, []string{tc.catalog}) {
 					t.Errorf("publication catalog %q", got)
 				}
 				err := s.validateCatalogModelPublication(p, route)
@@ -431,5 +431,44 @@ func TestExplicitDeepSeekPublicationProtectsProviderFallback(t *testing.T) {
 				t.Fatalf("official resource override not protected: %v", err)
 			}
 		})
+	}
+}
+
+func TestPublicationChecksEveryPossiblePoolCatalog(t *testing.T) {
+	store := NewMemoryStore()
+	s := New(store)
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	raw, err := os.ReadFile("../../../data/builtin-plugins/providers/stepfun-plan/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog map[string]any
+	if err := json.Unmarshal(raw, &catalog); err != nil {
+		t.Fatal(err)
+	}
+	entry := normalizeProviderCatalogEntry("stepfun-plan", catalog)
+	if err := store.SaveProviderCatalogSnapshot([]ProviderCatalogEntry{entry}, "test", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	p := store.AddProvider(Provider{ID: "pool", Name: "Pool", Type: ProviderOpenAICompatible, BaseURL: entry.BaseURL,
+		Options: map[string]string{"catalog_id": entry.ID}, Status: StatusActive, Healthy: true})
+	route := ModelRoute{ProviderID: p.ID, ProviderModel: "step-router-v1", ResourceGroup: "pool"}
+	for _, id := range []string{"independent", "deepseek", "stepfun-plan"} {
+		_, err := store.AddProviderResource(ProviderResource{ID: id, Name: id, ProviderID: p.ID, Group: "pool", BaseURL: "https://example.org",
+			Options: map[string]string{"catalog_id": id}, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Status: StatusActive, Healthy: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id == "stepfun-plan" {
+			// The retired offer is now a pool member, not the provider default.
+			p.Options["catalog_id"] = "independent"
+		}
+		if err := s.validateCatalogModelPublication(p, route); err == nil || AsHTTPError(err).Code != "provider_model_retired" {
+			t.Fatalf("missed retired StepFun offer after adding %s: %v", id, err)
+		}
+	}
+	route.ProviderResourceID = "independent"
+	if err := s.validateCatalogModelPublication(p, route); err != nil {
+		t.Fatalf("pinned independent offer: %v", err)
 	}
 }
