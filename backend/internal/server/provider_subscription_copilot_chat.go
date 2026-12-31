@@ -108,7 +108,7 @@ func (a *CopilotSubscriptionAdapter) chatAnthropic(ctx context.Context, provider
 		return nil, Usage{}, err
 	}
 	usage := anthropicUsage(response)
-	converted, err := anthropicChatResponse(response, request.Model, usage)
+	converted, err := anthropicChatResponseForRequest(response, request, usage)
 	return converted, usage, err
 }
 
@@ -123,5 +123,6 @@ func (a *CopilotSubscriptionAdapter) streamChatAnthropic(ctx context.Context, pr
 		return subscriptionJSONFailureUsage(err), err
 	}
 	defer opened.Body.Close()
-	return streamAnthropicChatForProvider(opened.Body, newOpenAIChatStreamEncoder(w, request.Model, streamUsageRequested(request)), provider)
+	emitHosted := len(anthropicWebSearchTools(request.hostedTools)) > 0
+	return streamAnthropicChatForProviderWithHosted(opened.Body, newOpenAIChatStreamEncoder(w, request.Model, streamUsageRequested(request)), provider, emitHosted)
 }

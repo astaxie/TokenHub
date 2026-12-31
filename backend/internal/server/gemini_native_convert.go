@@ -40,9 +40,6 @@ func geminiToResponsesRequest(model string, payload map[string]any, stream bool)
 	}
 	if len(tools) > 0 {
 		body["tools"] = tools
-		// Coding CLIs are prepared for repeated tool turns. Serializing calls avoids
-		// exhausting a shared Codex subscription account with one assistant turn.
-		body["parallel_tool_calls"] = false
 		choice, err := geminiToolChoiceToCodex(payload["toolConfig"], nameMap)
 		if err != nil {
 			return ResponsesRequest{}, nil, err
@@ -57,6 +54,23 @@ func geminiToResponsesRequest(model string, payload map[string]any, stream bool)
 		return ResponsesRequest{}, nil, err
 	}
 	return request, reverseCodexToolNames(nameMap), nil
+}
+
+// serializeGeminiCodexToolCalls applies the Codex-subscription policy of
+// running tool calls one at a time. Translated Chat/Gemini upstreams must not
+// inherit this constraint: Gemini has no way to disable parallel calls, and
+// other protocols should preserve their natural behavior.
+func serializeGeminiCodexToolCalls(req ResponsesRequest) ResponsesRequest {
+	if len(req.raw) == 0 {
+		return req
+	}
+	var tools []any
+	if len(req.raw["tools"]) == 0 || json.Unmarshal(req.raw["tools"], &tools) != nil || len(tools) == 0 {
+		return req
+	}
+	req.raw = cloneRawJSON(req.raw, 0)
+	req.raw["parallel_tool_calls"] = json.RawMessage("false")
+	return req
 }
 
 func geminiContentsToCodex(value any, names map[string]string) ([]any, error) {
@@ -155,6 +169,10 @@ func geminiContentsToCodex(value any, names map[string]string) ([]any, error) {
 				callIDs[name] = callID
 				if encrypted, valid := geminiCodexThoughtSignature(part); valid {
 					result = append(result, geminiCodexReasoningItem("", encrypted))
+				} else if signature, valid := geminiRawToolSignature(mapStringValue(part, "thoughtSignature")); valid {
+					if carrier := geminiToolSignatureReasoningItem(map[string]string{callID: signature}); carrier != nil {
+						result = append(result, carrier)
+					}
 				}
 				arguments, err := json.Marshal(firstNonNil(call["args"], map[string]any{}))
 				if err != nil {

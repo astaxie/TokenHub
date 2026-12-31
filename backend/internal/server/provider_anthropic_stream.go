@@ -10,9 +10,25 @@ import (
 // anthropicStreamDecoder translates the Anthropic Messages SSE event stream into
 // OpenAI chunk frames. It owns all Anthropic-specific state; the encoder only
 // knows how to render OpenAI frames.
+type anthropicStreamWebSearch struct {
+	index        int
+	id           string
+	initialQuery string
+	input        strings.Builder
+	emitted      bool
+}
+
+func (s *anthropicStreamWebSearch) query() string {
+	return anthropicWebSearchQueryFromInput(s.input.String(), s.initialQuery)
+}
+
 type anthropicStreamDecoder struct {
-	encoder  *openAIChatStreamEncoder
-	provider Provider
+	encoder           *openAIChatStreamEncoder
+	provider          Provider
+	emitHostedTools   bool
+	hostedSearches    map[int]*anthropicStreamWebSearch
+	hostedByID        map[string]*anthropicStreamWebSearch
+	hostedSearchOrder []*anthropicStreamWebSearch
 
 	// toolSlots maps an Anthropic content block index to a dense OpenAI
 	// tool_calls index. The two are not interchangeable: thinking and text
@@ -35,11 +51,13 @@ type anthropicStreamDecoder struct {
 
 func newAnthropicStreamDecoder(encoder *openAIChatStreamEncoder) *anthropicStreamDecoder {
 	return &anthropicStreamDecoder{
-		encoder:       encoder,
-		toolSlots:     map[int]int{},
-		signatures:    map[int]*strings.Builder{},
-		toolArguments: map[int]*strings.Builder{},
-		usage:         map[string]any{},
+		encoder:        encoder,
+		toolSlots:      map[int]int{},
+		signatures:     map[int]*strings.Builder{},
+		toolArguments:  map[int]*strings.Builder{},
+		hostedSearches: map[int]*anthropicStreamWebSearch{},
+		hostedByID:     map[string]*anthropicStreamWebSearch{},
+		usage:          map[string]any{},
 	}
 }
 
@@ -50,8 +68,13 @@ func streamAnthropicChat(body io.Reader, encoder *openAIChatStreamEncoder) (Usag
 }
 
 func streamAnthropicChatForProvider(body io.Reader, encoder *openAIChatStreamEncoder, provider Provider) (Usage, error) {
+	return streamAnthropicChatForProviderWithHosted(body, encoder, provider, false)
+}
+
+func streamAnthropicChatForProviderWithHosted(body io.Reader, encoder *openAIChatStreamEncoder, provider Provider, emitHostedTools bool) (Usage, error) {
 	decoder := newAnthropicStreamDecoder(encoder)
 	decoder.provider = provider
+	decoder.emitHostedTools = emitHostedTools
 	events := newSSEDecoder(body)
 	for {
 		event, err := events.Next()
@@ -91,6 +114,10 @@ func streamAnthropicChatForProvider(body io.Reader, encoder *openAIChatStreamEnc
 	}
 	finishReason, err := anthropicFinishReason(decoder.stopReason, decoder.hasToolCalls)
 	if err != nil {
+		encoder.Abort()
+		return usage, err
+	}
+	if err := decoder.flushHostedWebSearches(); err != nil {
 		encoder.Abort()
 		return usage, err
 	}
@@ -159,6 +186,51 @@ func (d *anthropicStreamDecoder) handleBlockStart(payload map[string]any) error 
 		return nil
 	}
 	switch blockType, _ := block["type"].(string); blockType {
+	case "server_tool_use":
+		if !d.emitHostedTools || mapStringValue(block, "name") != "web_search" {
+			return nil
+		}
+		id := strings.TrimSpace(mapStringValue(block, "id"))
+		if id == "" {
+			id = NewID("srvtoolu")
+		}
+		state := d.hostedByID[id]
+		if state == nil {
+			state = &anthropicStreamWebSearch{id: id}
+			d.hostedByID[id] = state
+			d.hostedSearchOrder = append(d.hostedSearchOrder, state)
+		}
+		state.index = index
+		if input, ok := block["input"].(map[string]any); ok {
+			state.initialQuery = strings.TrimSpace(mapStringValue(input, "query"))
+		}
+		d.hostedSearches[index] = state
+		return nil
+	case "web_search_tool_result":
+		if !d.emitHostedTools {
+			return nil
+		}
+		toolUseID := strings.TrimSpace(mapStringValue(block, "tool_use_id"))
+		if toolUseID == "" {
+			toolUseID = NewID("srvtoolu")
+		}
+		state := d.hostedByID[toolUseID]
+		if state == nil {
+			state = &anthropicStreamWebSearch{id: toolUseID}
+			d.hostedByID[toolUseID] = state
+			d.hostedSearchOrder = append(d.hostedSearchOrder, state)
+		}
+		item := normalizeResponsesWebSearchCall(map[string]any{
+			"id":     "ws_" + state.id,
+			"type":   "web_search_call",
+			"status": "completed",
+			"action": map[string]any{"type": "search", "query": state.query()},
+		})
+		if content, exists := block["content"]; exists {
+			item["results"] = content
+		}
+		state.emitted = true
+		return d.encoder.EmitHostedToolCall(item)
 	case "tool_use":
 		if _, exists := d.toolSlots[index]; exists {
 			return invalidProviderResponseError(fmt.Sprintf("provider reopened content block %d", index))
@@ -207,13 +279,17 @@ func (d *anthropicStreamDecoder) handleBlockDelta(payload map[string]any) error 
 		builder.WriteString(signature)
 		return nil
 	case "input_json_delta":
+		partial, _ := delta["partial_json"].(string)
+		if state := d.hostedSearches[index]; state != nil {
+			state.input.WriteString(partial)
+			return nil
+		}
 		slot, ok := d.toolSlots[index]
 		if !ok {
 			// Forwarding this against an arbitrary slot would corrupt an
 			// unrelated tool call's arguments.
 			return invalidProviderResponseError(fmt.Sprintf("provider sent tool arguments for unopened content block %d", index))
 		}
-		partial, _ := delta["partial_json"].(string)
 		if builder, ok := d.toolArguments[index]; ok {
 			builder.WriteString(partial)
 		}
@@ -228,6 +304,9 @@ func (d *anthropicStreamDecoder) handleBlockStop(payload map[string]any) error {
 	index, err := blockIndex(payload)
 	if err != nil {
 		return err
+	}
+	if d.hostedSearches[index] != nil {
+		return nil
 	}
 
 	// A tool call whose arguments do not parse is unusable to the client, and
@@ -258,6 +337,25 @@ func (d *anthropicStreamDecoder) handleBlockStop(payload map[string]any) error {
 	}
 	delete(d.signatures, index)
 	return d.encoder.EmitReasoningSignature(anthropicSignatureProvider, builder.String())
+}
+
+func (d *anthropicStreamDecoder) flushHostedWebSearches() error {
+	for _, state := range d.hostedSearchOrder {
+		if state == nil || state.emitted {
+			continue
+		}
+		item := normalizeResponsesWebSearchCall(map[string]any{
+			"id":     "ws_" + state.id,
+			"type":   "web_search_call",
+			"status": "in_progress",
+			"action": map[string]any{"type": "search", "query": state.query()},
+		})
+		if err := d.encoder.EmitHostedToolCall(item); err != nil {
+			return err
+		}
+		state.emitted = true
+	}
+	return nil
 }
 
 // blockIndex reads a content block index, rejecting events that omit it.

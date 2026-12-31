@@ -142,6 +142,24 @@ TokenHub treats reasoning effort as a best-effort hint and does not change route
 
 Responses reasoning effort is supported on OpenAI-compatible, Anthropic, and Gemini routes. Azure OpenAI Responses and streaming Responses are not implemented; those requests return `501 provider_capability_not_supported`.
 
+## Protocol translation and upstream protocol
+
+TokenHub decouples the inbound API from the upstream wire protocol. Chat Completions, Responses, Anthropic Messages, and Gemini-compatible text requests can be translated to the selected upstream protocol, including messages, tool calls and results, images, reasoning continuation, usage and cache accounting, and incremental streaming.
+
+For OpenAI-compatible Provider types (`openai`, `openai_compatible`, `deepseek`, `qwen`, `local`, `kronk`), choose **Upstream Protocol** in Provider **Advanced** settings:
+
+| Upstream Protocol | Behavior |
+| --- | --- |
+| Auto | Keeps the Provider's legacy behavior: `/v1/responses` goes to `/responses` and `/v1/chat/completions` goes to `/chat/completions`. |
+| OpenAI Chat Completions | Translates Responses and Anthropic Messages requests to `/chat/completions`, including self-hosted chat-only servers. |
+| OpenAI Responses | Translates Chat Completions and Anthropic Messages requests to `/responses`. |
+
+Anthropic and Gemini Provider types use Anthropic Messages and Gemini respectively and accept Chat Completions, Responses, and Anthropic Messages clients through the same translation layer. A Base URL suffix such as `/v1` or `/anthropic` is only a path prefix; it does not choose the upstream protocol. Anthropic Messages translations add explicit `cache_control` breakpoints to the reusable system and rolling conversation prefix, so OpenAI-style cache hints still enable prompt caching on Anthropic upstreams.
+
+Codex namespace tools are flattened into qualified function names for the upstream and restored to their namespace and local name in the Responses output. On translated routes, hosted `web_search` maps to Anthropic server-side web search or Gemini Google Search when external access is allowed (`external_web_access` is not `false`), and its calls and results are restored as Responses `web_search_call` items for later turns. Other hosted tools without a compatible upstream implementation, such as `file_search`, `computer_use`, and `image_generation`, are omitted from translated upstream tool lists so mixed Codex tool sets remain usable.
+
+Translated Responses requests must be stateless across upstream turns. `store: true`, `previous_response_id`, and `conversation` return a clear `400` response; send the complete conversation history in `input` with `store: false`, as Codex custom Providers do. `background: true` is handled by TokenHub's durable response-job queue and still uses the same stateless upstream translation. Unsupported content blocks fail explicitly instead of being silently dropped.
+
 ## Tool calling and multimodal content on Anthropic and Gemini routes
 
 Chat Completions requests routed to a native Anthropic or Gemini provider translate the whole request and response, not only plain text.

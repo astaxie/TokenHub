@@ -12,8 +12,10 @@ import (
 // functionCall part arrives as a complete JSON object. The arguments are
 // therefore emitted in a single delta rather than being reassembled.
 type geminiStreamDecoder struct {
-	encoder  *openAIChatStreamEncoder
-	provider Provider
+	encoder           *openAIChatStreamEncoder
+	provider          Provider
+	emitHostedTools   bool
+	groundingMetadata map[string]any
 
 	usage          map[string]any
 	finishReason   string
@@ -33,8 +35,13 @@ func streamGeminiChat(body io.Reader, encoder *openAIChatStreamEncoder) (Usage, 
 }
 
 func streamGeminiChatForProvider(body io.Reader, encoder *openAIChatStreamEncoder, provider Provider) (Usage, error) {
+	return streamGeminiChatForProviderWithHosted(body, encoder, provider, false)
+}
+
+func streamGeminiChatForProviderWithHosted(body io.Reader, encoder *openAIChatStreamEncoder, provider Provider, emitHostedTools bool) (Usage, error) {
 	decoder := newGeminiStreamDecoder(encoder)
 	decoder.provider = provider
+	decoder.emitHostedTools = emitHostedTools
 	events := newSSEDecoder(body)
 	for {
 		event, err := events.Next()
@@ -70,6 +77,13 @@ func streamGeminiChatForProvider(body io.Reader, encoder *openAIChatStreamEncode
 	if !decoder.hasToolCalls {
 		if err := encoder.EmitReasoningSignature(geminiTextSignatureProvider, decoder.textSignatures.encode()); err != nil {
 			return usage, err
+		}
+	}
+	if decoder.emitHostedTools {
+		for _, call := range geminiHostedWebSearchCalls(decoder.groundingMetadata) {
+			if err := encoder.EmitHostedToolCall(call); err != nil {
+				return usage, err
+			}
 		}
 	}
 	if err := encoder.Finalize(finishReason, usage); err != nil {
@@ -122,6 +136,11 @@ func (d *geminiStreamDecoder) consume(event serverSentEvent) error {
 		return err
 	}
 
+	if d.emitHostedTools {
+		if grounding, ok := candidate["groundingMetadata"].(map[string]any); ok {
+			d.groundingMetadata = mergeGeminiGroundingMetadata(d.groundingMetadata, grounding)
+		}
+	}
 	content, _ := candidate["content"].(map[string]any)
 	parts, _ := content["parts"].([]any)
 	for _, item := range parts {

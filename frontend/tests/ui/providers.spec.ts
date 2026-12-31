@@ -1,4 +1,4 @@
-import type { Provider, ProviderMonitoringSnapshot } from "../../features/admin/core/types";
+import type { Provider, ProviderCatalogEntry, ProviderMonitoringSnapshot } from "../../features/admin/core/types";
 import type { Locator } from "@playwright/test";
 import { test, expect, capture } from "./harness";
 import type { MockAPI, MockResponse } from "./network";
@@ -279,4 +279,75 @@ test("providers cancels-obsolete-monitoring", async ({ page, api }, testInfo) =>
     await capture(page, testInfo, page.locator(".provider-channel-list"),
       "providers-monitoring-canceled", "离开页面取消旧监控请求，返回后保留新状态");
   } finally { release(); }
+});
+
+test("providers upstream-protocol-chat-only", async ({ page, api }, testInfo) => {
+  const provider: Provider = {
+    id: "prv_ui_protocol",
+    name: "UI Chat-only Upstream",
+    type: "openai_compatible",
+    base_url: "https://chat-only.example.test/v1",
+    priority: 1,
+    status: "active",
+    healthy: true,
+    options: { catalog_id: "ui-protocol", upstream_protocol: "openai_responses", unrelated: "keep" },
+  };
+  const catalog: ProviderCatalogEntry = {
+    id: "ui-protocol",
+    name: provider.name,
+    display_name: provider.name,
+    type: provider.type,
+    base_url: provider.base_url,
+    models_count: 0,
+    models: [],
+    source: "ui-fixture",
+  };
+  let saved = structuredClone(provider);
+  api.define("GET", "/api/admin/providers", () => ({ json: { data: [saved] } }));
+  api.respond("GET", "/api/admin/provider-catalog", { data: [catalog] });
+  api.respond("GET", "/api/admin/provider-catalog/ui-protocol", { data: catalog });
+  api.respond("GET", "/api/admin/provider-adapters", { data: [{
+    type: "openai_compatible",
+    capabilities: ["chat", "chat_stream", "responses", "responses_stream"],
+    plugin_id: "tokenhub.provider.openai-compatible",
+    provider_policy: { api_key_required: true, supports_custom_headers: true, default_catalog_provider_type: true },
+  }] });
+  api.respond("GET", "/api/admin/plugins", { data: [] });
+  api.respond("GET", "/api/admin/plugin-marketplace", { data: { available: true, plugins: [] } });
+  api.respond("GET", "/api/admin/plugin-background-jobs", { data: [], runs: [] });
+  for (const path of ["provider-resources", "routing-rules", "audit/events", "providers/monitoring", "plugin-ui-manifest", "plugin-actions"]) {
+    api.respond("GET", `/api/admin/${path}`, { data: [] });
+  }
+  api.define("GET", "/api/admin/audit/requests", () => ({ json: {
+    data: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 },
+    summary: { all: 0, ok: 0, error: 0, average_latency_ms: 0 },
+  } }), query => {
+    expect(Object.fromEntries(query)).toEqual({ page: "1", page_size: "20", status: "all", q: "" });
+  });
+  let savedPayload: { options?: Record<string, string> } | undefined;
+  api.define("PATCH", "/api/admin/providers/prv_ui_protocol", input => {
+    const payload = input.body as { options?: Record<string, string> };
+    savedPayload = payload;
+    expect(payload.options?.upstream_protocol).toBe("openai_chat");
+    expect(payload.options?.unrelated).toBe("keep");
+    saved = { ...saved, ...payload, options: { ...saved.options, ...payload.options } };
+    return { json: { provider: saved, catalog_source: "ui-fixture", imported_models: 0 } };
+  });
+
+  await page.goto("/providers");
+  const row = page.getByRole("row").filter({ hasText: "UI Chat-only Upstream" });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  const editor = page.locator(".provider-modal");
+  await editor.getByRole("tab", { name: "高级", exact: true }).click();
+  const protocol = editor.getByRole("combobox", { name: "上游协议", exact: true });
+  await expect(protocol).toHaveValue("openai_responses");
+  await expect(protocol.locator("option")).toHaveText(["自动（按渠道类型）", "OpenAI Chat Completions", "OpenAI Responses"]);
+  await protocol.selectOption("openai_chat");
+  await expect(protocol).toHaveValue("openai_chat");
+  await capture(page, testInfo, editor, "providers-upstream-protocol", "配置渠道上游协议与协议转换", "viewport");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).not.toBeVisible();
+  expect(savedPayload?.options?.upstream_protocol).toBe("openai_chat");
+  expect(api.calls.filter(call => call.method === "PATCH" && call.path === "/api/admin/providers/prv_ui_protocol")).toHaveLength(1);
 });

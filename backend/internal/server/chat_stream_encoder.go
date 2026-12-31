@@ -153,6 +153,19 @@ func (e *openAIChatStreamEncoder) EmitToolCallArguments(slot int, delta string) 
 	return e.emitDelta(map[string]any{"tool_calls": []any{call}})
 }
 
+// EmitHostedToolCall carries a provider-executed tool action (currently
+// Responses web_search_call) through the internal Chat stream without
+// pretending it is a client-executable function call.
+func (e *openAIChatStreamEncoder) EmitHostedToolCall(item map[string]any) error {
+	if len(item) == 0 {
+		return nil
+	}
+	if err := e.EmitRole(); err != nil {
+		return err
+	}
+	return e.emitDelta(map[string]any{"hosted_tool_calls": []any{cloneAnyMap(item)}})
+}
+
 // EmitToolCallSignature attaches provider continuation data to a tool call.
 // Gemini binds its thought signature to the function call rather than to the
 // message, so it travels alongside the tool call instead of the reasoning text.

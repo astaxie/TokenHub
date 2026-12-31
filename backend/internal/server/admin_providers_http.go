@@ -337,6 +337,9 @@ func (s *Server) providerFromCreateRequest(ctx context.Context, req ProviderCrea
 		return Provider{}, ProviderCatalogEntry{}, catalogSource, err
 	}
 	applyProviderPluginPolicy(&provider, adapterDescriptor)
+	if err := validateProviderUpstreamProtocol(&provider, adapterDescriptor); err != nil {
+		return Provider{}, ProviderCatalogEntry{}, catalogSource, err
+	}
 	if err := configureProviderAuthMode(&provider, requestedProviderAuthMode(req), adapterDescriptor.ProviderPolicy); err != nil {
 		return Provider{}, ProviderCatalogEntry{}, catalogSource, err
 	}
@@ -1304,8 +1307,10 @@ func (s *Server) validateRouteAdapterForModel(route ModelRoute, pendingModel *Mo
 	if err := s.validateRetrievalRoute(route, pendingModel, provider); err != nil {
 		return err
 	}
-	if err := s.validateRouteModelProtocol(route.ModelName, pendingModel, descriptor); err != nil {
-		return err
+	if !providerUsesProtocolTranslation(provider) || !s.modelUsesTranslatedChatProtocol(route.ModelName, pendingModel) {
+		if err := s.validateRouteModelProtocol(route.ModelName, pendingModel, descriptor); err != nil {
+			return err
+		}
 	}
 	if strings.TrimSpace(route.ProviderResourceID) == "" {
 		return nil

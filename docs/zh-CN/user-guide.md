@@ -142,6 +142,24 @@ TokenHub 将推理强度作为尽力应用的提示字段，不改变路由顺�
 
 Responses 推理强度支持 OpenAI 兼容、Anthropic 和 Gemini 路由。Azure OpenAI Responses 与 Responses 流式响应尚未实现，此类请求返回 `501 provider_capability_not_supported`。
 
+## 协议转换与上游协议
+
+TokenHub 将入站 API 与上游线协议解耦。Chat Completions、Responses、Anthropic Messages 与 Gemini 兼容的文本请求都可以转换到选定的上游协议，并保留消息、工具调用与结果、图片、推理连续性、用量与缓存计费以及增量流式输出。
+
+对 OpenAI 兼容类型的 Provider（`openai`、`openai_compatible`、`deepseek`、`qwen`、`local`、`kronk`），可在 Provider 的「高级」设置中选择「上游协议」：
+
+| 上游协议 | 行为 |
+| --- | --- |
+| 自动 | 保留该 Provider 的原有行为：`/v1/responses` 请求 `/responses`，`/v1/chat/completions` 请求 `/chat/completions`。 |
+| OpenAI Chat Completions | 把 Responses 和 Anthropic Messages 请求转换为 `/chat/completions`，适用于只提供 Chat 接口的自建上游。 |
+| OpenAI Responses | 把 Chat Completions 和 Anthropic Messages 请求转换为 `/responses`。 |
+
+Anthropic 与 Gemini 类型的 Provider 分别固定使用 Anthropic Messages 和 Gemini，并通过同一转换层接受 Chat Completions、Responses 与 Anthropic Messages 客户端。Base URL 中的 `/v1`、`/anthropic` 等后缀只是路径前缀，不会选择上游协议。转换到 Anthropic Messages 时，TokenHub 会在可复用的系统提示和滚动对话前缀上添加明确的 `cache_control` 断点，因此 OpenAI 风格的缓存提示也能让 Anthropic 上游正常吃缓存。
+
+Codex 的命名空间工具会先扁平化为带前缀的函数名发送给上游，并在 Responses 输出中还原所属命名空间和本地名称。在转换路由中，只要请求允许外部访问（`external_web_access` 不为 `false`），托管 `web_search` 会映射为 Anthropic 的服务端网页搜索或 Gemini Google Search，并把搜索调用与结果还原为 Responses `web_search_call` 条目供后续轮次回放。`file_search`、`computer_use`、`image_generation` 等没有兼容上游实现的托管工具仍会从转换后的上游工具列表中省略，以保证包含这些工具的 Codex 请求仍可正常使用。
+
+经过转换的 Responses 请求在跨上游轮次时必须是无状态的。`store: true`、`previous_response_id` 和 `conversation` 会返回明确的 `400`；请像 Codex 自定义 Provider 一样使用 `store: false`，并在 `input` 中发送完整对话历史。`background: true` 由 TokenHub 的持久化响应任务队列处理，仍使用同一套无状态上游转换。无法表达的内容块会明确失败，而不是被静默丢弃。
+
 ## Anthropic 与 Gemini 路由的工具调用与多模态内容
 
 Chat Completions 请求路由到原生 Anthropic 或 Gemini 供应商时，会完整转换请求与响应，而不仅是纯文本。

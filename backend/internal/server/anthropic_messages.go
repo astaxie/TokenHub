@@ -337,6 +337,12 @@ func (s *Server) anthropicGatewayRouteProtocol(call CallContext, route RouteSele
 	if bridge, ok := providerRouteBridgeForRoute(registry, route, anthropicRouteBridgeSupported); ok {
 		return bridge.Protocol
 	}
+	if routeUsesResponsesForAnthropicInput(route) {
+		return providerRouteProtocolResponses
+	}
+	if protocol := routeUpstreamProtocol(route); protocol == UpstreamProtocolOpenAIChat || protocol == UpstreamProtocolGemini {
+		return providerRouteProtocolChatCompletions
+	}
 	if routeSupportsProviderProtocol(registry, route, providerRouteProtocolChatCompletions) {
 		return providerRouteProtocolChatCompletions
 	}
@@ -1075,6 +1081,8 @@ func (s *Server) handleAnthropicMessagesStream(
 					streamUsage, streamErr = s.streamNativeAnthropicMessages(ctx, prepared, attemptReq, r.Header, streamWriter)
 				case providerRouteProtocolChatCompletions:
 					streamUsage, streamErr = s.streamOpenAIAsAnthropic(ctx, prepared, attemptReq, streamWriter)
+				case providerRouteProtocolResponses:
+					streamUsage, streamErr = s.streamCodexAsAnthropic(ctx, prepared, attemptReq, r.Header, streamWriter)
 				default:
 					if bridge, ok := providerRouteBridgeByProtocol(protocol, streamAnthropicRouteBridgeSupported); ok {
 						streamUsage, streamErr = bridge.StreamAnthropic(s, ctx, prepared, attemptReq, r.Header, streamWriter)

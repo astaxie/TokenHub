@@ -175,7 +175,7 @@ Invoke-WebRequest `
   -Body $tokenHubRequestBody
 ```
 
-如果返回 `provider_capability_not_supported`，应由管理员检查模型路由和 Provider 资源类型。修改本机 Codex 配置无法绕过该限制。
+如果返回 `provider_capability_not_supported`，应由管理员让 Provider 与上游线协议一致。自建的纯 Chat 上游可在 Provider 的「高级」设置中选择「OpenAI Chat Completions」；原生 Anthropic 与 Gemini Provider 会自动转换。Base URL 中的 `/v1` 或 `/anthropic` 后缀不会选择协议。Codex 的命名空间工具会自动扁平化并在输出中还原。在转换路由中，只要请求允许外部访问（`external_web_access` 不为 `false`），托管 `web_search` 会映射为 Anthropic 服务端网页搜索或 Gemini Google Search，并把搜索调用与结果还原为 Responses 的 `web_search_call` 条目供后续轮次回放；其他没有兼容上游实现的托管工具会被省略。转换到 Anthropic Messages 时会添加 `cache_control` 断点，让 Codex 的缓存提示能够使用上游提示词缓存。
 
 对于 DeepSeek 官方 Provider，Responses 与 Codex 能力按模型开放，`deepseek-v4-flash` 和 `deepseek-v4-pro` 均可使用。两个模型都支持服务端 `web_search`、Codex 的 `apply_patch` 自定义工具，以及范围为 0–20 的 `top_logprobs`，但不支持图片或文件输入。DeepSeek 的 Responses API 是无状态的，因此客户端每轮都必须在 `input` 中传入完整对话历史，不能依赖 `previous_response_id` 或 `conversation`。DeepSeek 会自动管理上下文缓存。启用 `TOKENHUB_CACHE_AFFINITY_ENABLED=true` 后，TokenHub 会使用 `session-id`、`client_metadata.session_id` 或 `prompt_cache_key` 等稳定的 Codex 会话提示，将连续 Responses 请求固定到同一个上游账号；该标识仅控制网关路由，不会在 TokenHub 内创建另一份响应缓存。
 
@@ -589,7 +589,7 @@ Codex 云端任务的默认模型不受本机 `config.toml` 控制。本文配�
 | HTTP 404 | Base URL 或模型 ID 不正确 | 确认 Base URL 以 `/v1` 结尾，并重新查询 `GET /v1/models` |
 | HTTP 429 / `quota_exceeded` | 请求、Token、成本、并发额度或 Provider 限制已触发 | 等待额度窗口恢复，或由管理员调整策略 |
 | HTTP 503 / `provider_unavailable` | 当前模型没有可用 Provider | 检查模型路由、Provider 和账号资源健康状态 |
-| HTTP 501 / `provider_capability_not_supported` | 路由无法提供 Responses 或流式 Responses API | 调整模型路由或 Provider 资源；Chat Completions 路由不能替代该协议 |
+| HTTP 501 / `provider_capability_not_supported` | 路由无法提供 Responses 或流式 Responses API | 让 Provider 的「上游协议」与上游服务一致，或调整模型路由 |
 
 仅检查环境变量是否存在，不得输出 Key：
 

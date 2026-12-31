@@ -12,6 +12,7 @@ func codexResponsesToGemini(body map[string]any, model string, usage Usage, reve
 	lastSignature := ""
 	hasToolCalls := false
 	outputs, _ := anySlice(body["output"])
+	toolSignatures := geminiToolSignaturesFromResponsesItems(outputs)
 	for _, rawItem := range outputs {
 		item, ok := rawItem.(map[string]any)
 		if !ok {
@@ -21,7 +22,7 @@ func codexResponsesToGemini(body map[string]any, model string, usage Usage, reve
 		case "reasoning":
 			summary := codexReasoningText(item)
 			encrypted, _ := item["encrypted_content"].(string)
-			if encrypted != "" {
+			if _, carrier := decodeGeminiToolSignatureCarrierEither(encrypted); !carrier && encrypted != "" {
 				lastSignature = encodeProviderSignature(codexSignatureProvider, encrypted)
 			}
 			if summary != "" {
@@ -48,8 +49,12 @@ func codexResponsesToGemini(body map[string]any, model string, usage Usage, reve
 			part := map[string]any{"functionCall": map[string]any{
 				"id": codexShortIdentifier(callID), "name": codexRestoreToolName(reverseNames, name), "args": arguments,
 			}}
-			if lastSignature != "" {
-				part["thoughtSignature"] = lastSignature
+			signature := toolSignatures[callID]
+			if signature == "" {
+				signature = lastSignature
+			}
+			if signature != "" {
+				part["thoughtSignature"] = signature
 			}
 			parts = append(parts, part)
 		}
@@ -118,6 +123,7 @@ func geminiUsageMetadata(usage Usage) map[string]any {
 type codexGeminiStreamTool struct {
 	id        string
 	name      string
+	signature string
 	arguments strings.Builder
 }
 
@@ -170,6 +176,17 @@ func (s *codexGeminiStreamSink) ToolStart(key string, id string, name string) er
 	return nil
 }
 
+func (s *codexGeminiStreamSink) ToolSignature(key string, signature string) error {
+	tool := s.tools[key]
+	if tool == nil {
+		return fmt.Errorf("gemini stream received a signature for unknown tool %q", key)
+	}
+	if raw, ok := geminiRawToolSignature(signature); ok {
+		tool.signature = raw
+	}
+	return nil
+}
+
 func (s *codexGeminiStreamSink) ToolArguments(key string, delta string) error {
 	tool := s.tools[key]
 	if tool == nil {
@@ -193,8 +210,12 @@ func (s *codexGeminiStreamSink) ToolDone(key string) error {
 		}
 	}
 	part := map[string]any{"functionCall": map[string]any{"id": tool.id, "name": tool.name, "args": arguments}}
-	if s.signature != "" {
-		part["thoughtSignature"] = s.signature
+	signature := tool.signature
+	if signature == "" {
+		signature = s.signature
+	}
+	if signature != "" {
+		part["thoughtSignature"] = signature
 	}
 	s.wroteContent = true
 	delete(s.tools, key)

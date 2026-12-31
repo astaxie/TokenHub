@@ -29,8 +29,9 @@ Language: [English](../administrator-guide.md) | 简体中文 | [日本語](../j
 
 Anthropic Provider 默认使用 `x-api-key` 认证。如果 Anthropic 兼容上游要求 `Authorization: Bearer`，请打开 Provider 的「高级」页签，保持「渠道商类型」为「Claude / Anthropic」，并在「Anthropic 认证方式」中选择「Authorization Bearer」。TokenHub 会从加密保存的 Provider API Key 生成对应 Header，并且只发送所选的认证 Header；不要在自定义 Headers 中重复填写凭据。
 
-## 管理供应商、模型和路由
+对于自定义上游，请根据认证方式选择「渠道商类型」，并在该类型允许多种线协议时，于「高级」设置中明确选择「上游协议」。OpenAI 兼容类型提供「自动」「OpenAI Chat Completions」「OpenAI Responses」；选择后，Chat Completions、Responses 与 Anthropic Messages 客户端都可以通过协议转换层访问该上游。Anthropic 与 Gemini 类型会显示其固定的上游协议。Base URL 中的 `/v1`、`/anthropic` 等后缀只是路径前缀，不会选择协议。经过转换的 Responses 请求在跨上游轮次时必须是无状态的：`store: true`、`previous_response_id` 和 `conversation` 会被拒绝；`background: true` 由 TokenHub 的持久化响应任务队列处理并复用同一转换路径。模型路由也按转换能力校验，不再仅因模型目录列出另一种原生接口而被拒绝。
 
+## 管理供应商、模型和路由
 点击「添加供应商」即可直接选择供应商卡片。可以搜索已安装的目录或选择自定义接入；已经接入的供应商仍可添加新实例，用于其他账号、地域或环境。API 接入将凭据和模型选择放在同一页面。供应商连接参数未改变时，重复测试连接会保留待引入模型的选择。测试尚未完成时切换供应商，稍后返回的旧测试结果不会改变新供应商的草稿。手动加载或连接测试成功后完成模型加载时，同一连接待执行的自动发现不会再次加载并清空已选模型。账号接入直接打开授权，默认通道以摘要展示，高级设置保留手动凭据及连接覆盖配置。保存供应商只会引入上游模型库存，不会发布对外模型。
 
 供应商选择弹窗顶部支持「全部」「订阅与账号」「供应商」「中转聚合」和「本地部署」分类筛选。切换分类保留搜索内容并显示匹配数量，筛选不会触发连接测试；没有匹配供应商时仍可选择自定义接入。
