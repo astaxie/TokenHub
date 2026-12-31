@@ -51,7 +51,17 @@ func (a *SubscriptionWorkerAdapter) modelParameters(model subscriptionWorkerMode
 // A private worker protocol can represent tools without representing a
 // mandatory choice. Check the resolved model before dispatching a fallback.
 func (a *SubscriptionWorkerAdapter) validateWorkerToolChoice(model subscriptionWorkerModel, request ChatCompletionRequest) error {
-	if request.ToolChoice == nil || request.ToolChoice == "auto" || request.ToolChoice == "none" {
+	if request.ToolChoice == nil || request.ToolChoice == "auto" {
+		return nil
+	}
+	if request.ToolChoice == "none" {
+		// These private encoders can pass on declared functions while
+		// omitting the selection. Never re-enable a caller-disabled tool.
+		if a.Definition.ID == "commandcode-plan" || a.Definition.ID == "kiro" {
+			if entries, ok := anySlice(request.Tools); ok && len(entries) > 0 {
+				return modelRouteIncompatible("unsupported_tool_choice", "This subscription cannot disable declared tools")
+			}
+		}
 		return nil
 	}
 	if !slices.Contains(a.modelParameters(model), "tool_choice") {

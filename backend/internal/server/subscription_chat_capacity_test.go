@@ -207,11 +207,16 @@ func TestSubscriptionToolFallbackPreservesDeclaredRestrictions(t *testing.T) {
 		tools  []any
 		choice any
 	}{
+		{"disabled", []any{custom, tool("function", "delete")}, "none"},
 		{"custom", []any{custom}, "required"},
 		{"named", []any{custom}, custom},
 		{"subset", []any{lookup, tool("function", "delete")}, map[string]any{"type": "allowed_tools", "allowed_tools": map[string]any{"mode": "required", "tools": []any{lookup}}}},
 	} {
-		for _, workerID := range []string{"qoder", "workbuddy", "workbuddy-ai", "trae-global", "trae-cn", "grok"} {
+		workers := []string{"qoder", "workbuddy", "workbuddy-ai", "trae-global", "trae-cn", "grok", "commandcode-plan", "kiro"}
+		if tc.name == "disabled" {
+			workers = []string{"commandcode-plan", "kiro"}
+		}
+		for _, workerID := range workers {
 			for _, stream := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/stream=%t", workerID, tc.name, stream), func(t *testing.T) {
 					var calls, fetches atomic.Int32
