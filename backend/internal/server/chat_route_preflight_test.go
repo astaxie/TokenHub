@@ -21,7 +21,7 @@ func TestChatSharedCapacityAfterPartialTransform(t *testing.T) {
 				continue
 			}
 			for _, transform := range []bool{false, true} {
-				name := endpoint
+				name := strings.TrimPrefix(endpoint, "/")
 				if stream {
 					name += "-stream"
 				}
@@ -63,7 +63,11 @@ data: {"type":"message_stop"}
 					}))
 					defer upstream.Close()
 					s, store := newPlaygroundTestServer(t)
-					defer s.Shutdown(context.Background())
+					t.Cleanup(func() {
+						if err := s.Shutdown(context.Background()); err != nil {
+							t.Error(err)
+						}
+					})
 					_, token, err := store.CreateAPIKey("prj_demo", APIKey{Name: "test", Allowed: []string{"shared-chat"}, Status: StatusActive}, "thk_shared_chat")
 					if err != nil {
 						t.Fatal(err)
@@ -78,7 +82,12 @@ data: {"type":"message_stop"}
 						store.AddRoute(ModelRoute{ModelName: "shared-chat", ProviderID: provider.ID, ProviderResourceID: resource.ID, ProviderModel: m, Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
 					}
 					if transform {
-						hook := pluginmeta.GatewayHookDescriptor{PluginID: "test.shared", HookID: "budget-only", Stage: pluginmeta.StageRequestTransform, Scope: pluginmeta.GatewayHookScope{ProviderIDs: []string{provider.ID}}, Reads: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}}
+						hook := pluginmeta.GatewayHookDescriptor{
+							PluginID: "test.shared", HookID: "budget-only", Stage: pluginmeta.StageRequestTransform,
+							Scope:  pluginmeta.GatewayHookScope{ProviderIDs: []string{provider.ID}},
+							Reads:  []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+							Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest},
+						}
 						if err := s.gatewayChain.RegisterHook(hook); err != nil {
 							t.Fatal(err)
 						}
@@ -94,7 +103,14 @@ data: {"type":"message_stop"}
 							t.Fatal(err)
 						}
 					}
-					payload := map[string]any{"model": "shared-chat", "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "stream": stream, "tool_choice": "required", "tools": []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup", "parameters": map[string]any{"type": "object"}}}}}
+					payload := map[string]any{
+						"model": "shared-chat", "stream": stream,
+						"messages":    []any{map[string]any{"role": "user", "content": "hi"}},
+						"tool_choice": "required",
+						"tools": []any{map[string]any{"type": "function", "function": map[string]any{
+							"name": "lookup", "parameters": map[string]any{"type": "object"},
+						}}},
+					}
 					if playground {
 						token = ""
 						payload["project_id"] = "prj_demo"
