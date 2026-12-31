@@ -1,0 +1,40 @@
+{
+  "id": "rapid-mlx",
+  "api": "http://127.0.0.1:8000/v1",
+  "name": "Rapid-MLX",
+  "doc": "https://rapidmlx.com/docs",
+  "display_name": "Rapid-MLX",
+  "models": [
+    {
+      "id": "mlx-community/Qwen3.5-4B-MLX-4bit",
+      "name": "Qwen3.5 4B MLX 4-bit",
+      "family": "qwen",
+      "attachment": false,
+      "reasoning": {
+        "supported": true,
+        "default": false
+      },
+      "tool_call": true,
+      "temperature": true,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "open_weights": true,
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "display_name": "Qwen3.5 4B MLX 4-bit",
+      "type": "chat"
+    }
+  ]
+}

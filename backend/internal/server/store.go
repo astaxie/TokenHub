@@ -164,6 +164,8 @@ type Store interface {
 	ListModels() []Model
 	UpdateModel(name string, patch Model) (Model, error)
 	DeleteModel(name string) error
+	DeleteModelWithTemplate(name string, template *Model) error
+	RestoreMissingModelTemplates(models []Model) (int, error)
 	AddRoute(route ModelRoute) ModelRoute
 	CreateRoute(route ModelRoute) (ModelRoute, error)
 	ListRoutes() []ModelRoute
@@ -322,14 +324,18 @@ type GormStore struct {
 	secretKey           string
 	metrics             *GatewayMetrics
 	providerProxyPolicy *providerProxyPolicy
-	failureThreshold    int
-	cooldownDuration    time.Duration
-	cooldownMax         time.Duration
-	sqliteDSN           string
-	backupDir           string
-	dbDriver            string        // "sqlite" or "postgres"
-	heartbeatState      *atomic.Int32 // shared across value copies of the store
-	heartbeatStop       *instanceHeartbeatStopper
+
+	failureThreshold            int
+	keyFailureThreshold         int
+	distinctKeyFailureThreshold int
+	cooldownDuration            time.Duration
+	cooldownMax                 time.Duration
+
+	sqliteDSN      string
+	backupDir      string
+	dbDriver       string        // "sqlite" or "postgres"
+	heartbeatState *atomic.Int32 // shared across value copies of the store
+	heartbeatStop  *instanceHeartbeatStopper
 	// instanceHeartbeatID identifies the row this instance published while it
 	// still held the schema migration lock; StartInstanceHeartbeat refreshes
 	// that row instead of creating a second one.

@@ -524,15 +524,15 @@ func TestGatewayRecoversAfterCooldownExpires(t *testing.T) {
 	server.adapterRegistry.Register("flaky_resource", flakyAdapter{failing: &failing, calls: &upstreamCalls}, AdapterCapabilityChat)
 	app := server.Handler()
 
-	chat := func() int {
+	chat := func(token string) int {
 		return doJSON(t, app, http.MethodPost, "/v1/chat/completions", map[string]any{
 			"model":    "gpt-4.1-mini",
 			"messages": []map[string]any{{"role": "user", "content": "hi"}},
-		}, secret).Code
+		}, token).Code
 	}
 
-	for i := 0; i < 2; i++ {
-		if code := chat(); code != http.StatusBadGateway {
+	for i, token := range []string{secret, secondBreakerSecret(t, store)} {
+		if code := chat(token); code != http.StatusBadGateway {
 			t.Fatalf("request %d: expected 502 from the failing upstream, got %d", i+1, code)
 		}
 	}
@@ -543,7 +543,7 @@ func TestGatewayRecoversAfterCooldownExpires(t *testing.T) {
 	// While parked, the resource is not routable at all: the request fails before it
 	// can reach the upstream.
 	callsBeforeParked := upstreamCalls
-	if code := chat(); code == http.StatusOK {
+	if code := chat(secret); code == http.StatusOK {
 		t.Fatal("a parked resource must not serve traffic")
 	}
 	if upstreamCalls != callsBeforeParked {
@@ -554,7 +554,7 @@ func TestGatewayRecoversAfterCooldownExpires(t *testing.T) {
 	expireCooldown(t, store, resourceID)
 	failing = false
 
-	if code := chat(); code != http.StatusOK {
+	if code := chat(secret); code != http.StatusOK {
 		t.Fatalf("the half-open trial must be served once the upstream recovers, got %d", code)
 	}
 	resource := findResource(t, store, resourceID)
@@ -568,7 +568,7 @@ func TestGatewayRecoversAfterCooldownExpires(t *testing.T) {
 		t.Fatalf("recovery must reset the failure count, got %d", resource.FailureCount)
 	}
 
-	if code := chat(); code != http.StatusOK {
+	if code := chat(secret); code != http.StatusOK {
 		t.Fatalf("the recovered resource must keep serving, got %d", code)
 	}
 }
@@ -581,21 +581,20 @@ func TestGatewayReparksResourceWhenHalfOpenTrialFails(t *testing.T) {
 	server.adapterRegistry.Register("flaky_resource", flakyAdapter{failing: &failing}, AdapterCapabilityChat)
 	app := server.Handler()
 
-	chat := func() int {
+	chat := func(token string) int {
 		return doJSON(t, app, http.MethodPost, "/v1/chat/completions", map[string]any{
 			"model":    "gpt-4.1-mini",
 			"messages": []map[string]any{{"role": "user", "content": "hi"}},
-		}, secret).Code
+		}, token).Code
 	}
 
-	for i := 0; i < 2; i++ {
-		chat()
-	}
+	chat(secret)
+	chat(secondBreakerSecret(t, store))
 	expireCooldown(t, store, resourceID)
 
 	// The upstream is still broken, so the trial fails and the resource must go back
 	// to being parked rather than staying open.
-	if code := chat(); code == http.StatusOK {
+	if code := chat(secret); code == http.StatusOK {
 		t.Fatal("a failing half-open trial must not succeed")
 	}
 	resource := findResource(t, store, resourceID)

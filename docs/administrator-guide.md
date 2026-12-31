@@ -115,6 +115,8 @@ When a policy blocks a request, compatible APIs return HTTP 403 with `guardrail_
 
 When issuing an API Key, select the actual user in **Owner User**. The issuer remains in audit metadata, but the Key's usage is attributed to its owner. Platform administrators may select any active user; team leaders may select an active user in their own team; ordinary users can only assign Keys to themselves.
 
+A Key with an owner works only while that owner exists and is active. After the owner is disabled, the Key is refused with HTTP 403 `api_key_disabled`, and enabling the owner again restores it; the Key's own status does not change. A Key whose owner no longer exists is refused; assigning it to another active owner restores it. Keys without an owner depend only on the Key and project status.
+
 Each new usage record snapshots the attributed user, so later ownership changes or Key deletion do not rewrite that recorded history. Records created before this field existed use only attribution that can be proven from their immutable usage record or request history; otherwise they remain `unknown`. Legacy quota buckets are retained as unattributed canonical history and are never silently assigned to the current owner during upgrade. The individual ranking shows distinct used Keys and currently owned non-revoked Keys separately.
 
 The per-Key **Usage** page uses the saved Key ID as an exact boundary for trends, model and error breakdowns, and request details. Rotation links are informational and do not combine predecessor and successor usage. Its current day and month Key quota cards use the configured quota timezone and resolve the same global, project, team, and Key limits used for the gateway's per-Key admission checks. Aggregate user quotas are enforced separately and are not included in this per-Key view. Platform administrators additionally receive Provider and Resource performance breakdowns; other roles retain the existing scoped request-detail visibility, and Provider cost remains restricted to platform administrators.
@@ -315,6 +317,8 @@ Use **Scoped Policies** to bind an independent routing policy to the global gate
 
 Model access is evaluated before routing. Projects and API Keys each support `inherit` and `restricted` access modes. A restricted list is intersected with every upper-level list, so an API Key cannot expand project access; a restricted empty list denies every model. For compatibility, records created before access modes existed that have a blank mode and an empty list continue to inherit. `GET /v1/models` applies the same effective access scope and requires a route allowed by the effective routing policy.
 
+In **Key Management**, search by key name by default. If you can view users, choose **Owner User** to find keys by part of the assigned user’s username, display name, or email address across all pages.
+
 To change an existing key's model access, open **Key Management**, choose **Edit** on the key's row, and set **Model Access Mode**. In `restricted` mode, enter comma-separated model names in the allowlist; leaving it empty denies all models. Select `inherit` to use the project's effective model scope again. Saving updates the existing key without rotating its secret, and the list's **Model** column shows the saved access scope. Editing requires permission to manage that key.
 
 A scoped policy can constrain model names, Providers, Provider Resources, required route tags, resource regions, and resource environments, and can override the routing strategy. Configure tags on model routes and region/environment metadata on Provider Resources. Existing route-level project scopes are intersected with these constraints. Traffic allocation, session/cache affinity, half-open recovery, and failover run only after filtering and can never add an excluded route back to the candidate pool. This makes an internal-only policy fail safely instead of silently crossing to an external Provider.
@@ -325,7 +329,9 @@ The management API uses generic resource CRUD at `/api/admin/resources/routing-p
 
 ## Provider Resource Recovery
 
-A provider resource that fails `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` times in a row is parked: it stops receiving traffic and enters a cooldown. Recovery is automatic and needs no admin action.
+After `TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD` consecutive failures (default `3`), only that API key enters cooldown on the affected resource. The gateway tries other eligible resources and returns `429 api_key_resource_cooling_down` if none are available. Each key uses the resource cooldown and backoff settings.
+
+The resource enters cooldown for everyone when the current streak reaches `TOKENHUB_RESOURCE_FAILURE_THRESHOLD` failures across at least `TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD` distinct keys (default `2`). A success ends the resource streak while other keys keep their individual cooldowns. Set the distinct key threshold to `1` to let a single key trigger global cooldown and `provider_resource_cooling_down` alerts. Unkeyed probes use the resource failure threshold alone.
 
 | Phase | Behaviour |
 | --- | --- |
@@ -367,7 +373,7 @@ Each request row in **Request Logs** includes its total tokens and external bill
 
 A confirmed caller disconnect is recorded as `499/request_cancelled` on the request and its invoked attempt. Classification requires cancellation of the original caller context and a cancellation or identifiable disconnect error. Internal cancellation, coordination lease loss, typed provider or guardrail failures, and timeouts remain actionable errors. A successful completion stays successful if the caller cancels afterward. Cancellation does not trigger provider failover or reasoning-effort retry, and does not penalize or recover the provider circuit breaker. A committed SSE response keeps its existing HTTP status; the recorded 499 does not replace that response or append a success sentinel.
 
-Only the exact `499/request_cancelled` pair is excluded from the Request Logs error view and operational usage, API Key, and usage-report error totals. These requests remain in total traffic, latency, token, and cost calculations and are not counted as successful. Inspect them in **Request Logs > All** by searching `request_cancelled`; search `499` to include other 499 outcomes, which still count as errors. Previously recorded history is unchanged. Only usage already reported by the adapter is retained; tokens consumed before an upstream usage frame are not estimated.
+Only the exact `499/request_cancelled` pair is excluded from the Request Logs error view and operational usage, API Key, and usage-report error totals. In **Request Logs**, the **Client cancelled** count and filter show these requests, and the success rate is calculated as successful / (successful + failed), showing an em dash when that denominator is zero. These requests remain in total traffic, latency, token, and cost calculations and are not counted as successful. Search `499` to include other 499 outcomes, which still count as errors. Previously recorded history is unchanged. Only usage already reported by the adapter is retained; tokens consumed before an upstream usage frame are not estimated.
 
 Count cancellations with `sum(tokenhub_gateway_requests_total{status_code="499",error_code="request_cancelled"})`, or measure their rate with `sum(rate(tokenhub_gateway_requests_total{status_code="499",error_code="request_cancelled"}[5m]))`. Request and attempt metrics retain these outcomes, and a canceled stream with delivered bytes increments `tokenhub_gateway_stream_interruptions_total{error_code="request_cancelled"}`. Root and attempt traces retain the status and code with a non-error observation level and OpenTelemetry status.
 
@@ -461,7 +467,9 @@ Model records and Provider model inventory also accept `pricing_periods`: a JSON
 
 ## Catalog Metadata Recovery
 
-Deleting an external model removes its database record and routes, but it does not edit `data/model-catalog.yaml` or the file configured by `TOKENHUB_MODEL_CATALOG_FILE`. Backend startup synchronizes tracked catalog metadata from that file again; administrators can trigger the same synchronization without a restart from **Settings → Base Settings → Sync Model Reference Catalog**. This synchronization does not import a model for a Provider, create a route, or publish it in `GET /v1/models`; those remain explicit administrative actions in their respective control areas.
+Deleting an external model removes its routes. If its exact name appears in `data/model-catalog.yaml` or the file set by `TOKENHUB_MODEL_CATALOG_FILE`, its original reference template is immediately available in the model picker again. A custom model without a catalog entry is deleted. Other models keep their prices and settings.
+
+To recover previously deleted templates without restarting, send an authenticated admin request to `POST /api/admin/models/restore-defaults/missing`. It inserts only missing catalog entries and returns their count in `restored`. It does not restore routes or publish models to `GET /v1/models`. **Settings → Base Settings → Sync Model Reference Catalog** still performs a full sync and can overwrite existing prices and settings.
 
 ## External Billing Connectors
 

@@ -1,4 +1,6 @@
-export type AuditRequestStatus = "all" | "ok" | "error";
+import type { RequestLogSummary } from "../core/types";
+
+export type AuditRequestStatus = "all" | "ok" | "error" | "cancelled";
 export type AuditRequestTimeRange = "all" | "15m" | "1h" | "24h";
 
 export type AuditRequestPageParameters = {
@@ -22,6 +24,17 @@ export function auditRequestTimeRangeParameters(range: AuditRequestTimeRange, no
 	return {
 		since: new Date(now.getTime() - durations[range]).toISOString(),
 		until: now.toISOString(),
+	};
+}
+
+export function auditRequestSummaryStats(summary: RequestLogSummary) {
+	const completed = summary.ok + summary.error;
+	return {
+		total: summary.all,
+		failures: summary.error,
+		cancelled: summary.all - completed,
+		averageLatency: summary.average_latency_ms,
+		successRate: completed === 0 ? "—" : `${Math.round((summary.ok / completed) * 100)}%`,
 	};
 }
 

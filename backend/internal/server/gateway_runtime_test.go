@@ -220,13 +220,13 @@ func TestProviderResourceCooldownAfterFailures(t *testing.T) {
 	server.adapterRegistry.Register("failing_resource", failingAdapter{}, AdapterCapabilityChat)
 	app := server.Handler()
 
-	for i := 0; i < 2; i++ {
+	for i, token := range []string{secret, secondBreakerSecret(t, store)} {
 		resp := doJSON(t, app, http.MethodPost, "/v1/chat/completions", map[string]any{
 			"model": "gpt-4.1-mini",
 			"messages": []map[string]any{
 				{"role": "user", "content": "cooldown"},
 			},
-		}, secret)
+		}, token)
 		if resp.Code != http.StatusBadGateway {
 			t.Fatalf("request %d expected 502 provider error, got %d: %s", i+1, resp.Code, resp.Body)
 		}

@@ -1,0 +1,36 @@
+schema_version: 2
+id: "tokenhub.provider-catalog.rapid-mlx"
+name: "Rapid-MLX"
+version: 1.0.0
+summary: "Connect TokenHub to Rapid-MLX."
+description: "Connect TokenHub to Rapid-MLX. Connection behavior is provided by the host-managed openai_compatible adapter."
+category: provider_integration
+tokenhub:
+  plugin_api: v2
+  min_core: 0.7.0
+host_adapter: "openai_compatible"
+distribution:
+  license: Apache-2.0
+kinds:
+  - provider
+placement: []
+capabilities:
+  provider_types:
+    - "openai_compatible"
+  provider:
+    default_base_url: "http://127.0.0.1:8000/v1"
+    catalog:
+      id: "rapid-mlx"
+      name: "Rapid-MLX"
+      display_name: "Rapid-MLX"
+      type: "openai_compatible"
+      base_url: "http://127.0.0.1:8000/v1"
+      doc_url: "https://rapidmlx.com/docs"
+      categories: []
+      models_count: 1
+permissions:
+  network:
+    allow: []
+  data:
+    read: []
+    write: []
