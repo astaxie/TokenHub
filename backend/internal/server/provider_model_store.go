@@ -80,6 +80,13 @@ func (s *GormStore) UpdateProviderModel(id string, patch ProviderModel) (Provide
 	if patch.ContextWindow != 0 {
 		model.ContextWindow = patch.ContextWindow
 	}
+	// An omitted or null field preserves the stored modalities; an empty list clears them.
+	if patch.InputModalities != nil {
+		model.InputModalities = patch.InputModalities
+	}
+	if patch.OutputModalities != nil {
+		model.OutputModalities = patch.OutputModalities
+	}
 	if patch.Capabilities != nil {
 		model.Capabilities = patch.Capabilities
 	}

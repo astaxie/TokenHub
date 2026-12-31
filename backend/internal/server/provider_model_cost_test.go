@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -432,5 +433,51 @@ func TestAdminProviderModelPartialPatchPreservesConfiguredCosts(t *testing.T) {
 	if result.Status != StatusDisabled || result.InputPriceUSDPer1M != 1.25 ||
 		result.CacheReadPriceUSDPer1M != 0.25 || result.OutputPriceUSDPer1M != 3.5 {
 		t.Fatalf("partial Provider model patch erased configured costs: %+v", result)
+	}
+}
+
+func TestProviderModelPatchUpdatesModalities(t *testing.T) {
+	store := NewMemoryStore()
+	provider := store.AddProvider(Provider{ID: "prv_modalities", Name: "Modalities", Type: ProviderMock, Status: StatusActive})
+	model := store.AddProviderModel(ProviderModel{
+		ProviderID: provider.ID, UpstreamModel: "multimodal-model", Status: StatusActive,
+		InputModalities: []string{"text"}, OutputModalities: []string{"text"},
+	})
+	app := New(store).Handler()
+
+	steps := []struct {
+		name       string
+		body       map[string]any
+		wantInput  []string
+		wantOutput []string
+	}{
+		{"replace both", map[string]any{"input_modalities": []string{"text", "image"}, "output_modalities": []string{"audio"}}, []string{"text", "image"}, []string{"audio"}},
+		{"omit both", map[string]any{"display_name": "Updated"}, []string{"text", "image"}, []string{"audio"}},
+		{"null both", map[string]any{"input_modalities": nil, "output_modalities": nil}, []string{"text", "image"}, []string{"audio"}},
+		{"clear input only", map[string]any{"input_modalities": []string{}}, []string{}, []string{"audio"}},
+		{"restore input", map[string]any{"input_modalities": []string{"image"}}, []string{"image"}, []string{"audio"}},
+		{"clear output only", map[string]any{"output_modalities": []string{}}, []string{"image"}, []string{}},
+	}
+	for _, step := range steps {
+		t.Run(step.name, func(t *testing.T) {
+			resp := doJSON(t, app, http.MethodPatch, "/api/admin/provider-models/"+model.ID, step.body, "")
+			if resp.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body)
+			}
+			var returned ProviderModel
+			if err := json.Unmarshal([]byte(resp.Body), &returned); err != nil {
+				t.Fatal(err)
+			}
+			var stored ProviderModel
+			if err := store.db.First(&stored, "id = ?", model.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(stored.InputModalities, step.wantInput) || !slices.Equal(stored.OutputModalities, step.wantOutput) {
+				t.Errorf("stored modalities = (%v, %v), want (%v, %v)", stored.InputModalities, stored.OutputModalities, step.wantInput, step.wantOutput)
+			}
+			if !slices.Equal(returned.InputModalities, step.wantInput) || !slices.Equal(returned.OutputModalities, step.wantOutput) {
+				t.Errorf("returned modalities = (%v, %v), want (%v, %v)", returned.InputModalities, returned.OutputModalities, step.wantInput, step.wantOutput)
+			}
+		})
 	}
 }
