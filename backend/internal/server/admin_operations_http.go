@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/csv"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -90,11 +91,23 @@ func (s *Server) handleAdminProjectQuotaIncreasePost(w http.ResponseWriter, r *h
 }
 
 func (s *Server) ensureDefaultMonitors() {
-	existing := s.store.ListResources("monitors")
+	existing, err := s.store.ListResourcesChecked("monitors")
+	if err != nil {
+		log.Printf("[tokenhub] skip default monitor refresh: list monitors: %v", err)
+		return
+	}
+	// Cleanup and creation both use one error-checked snapshot of the targets,
+	// so a failed read never deletes or recreates a monitor of a live target.
+	targets, err := s.store.ListMonitorTargets()
+	if err != nil {
+		log.Printf("[tokenhub] skip default monitor refresh: list monitor targets: %v", err)
+		s.runDueMonitors(nil)
+		return
+	}
+	liveTargets := autoMonitorLiveTargets(targets)
 	existingIDs := map[string]bool{}
 	existingTargets := map[string]bool{}
 	createdIDs := map[string]bool{}
-	liveTargets := s.autoMonitorLiveTargets()
 	for _, item := range existing {
 		if stringField(item.Fields, "managed_by") == "tokenhub_auto" && !liveTargets[stringField(item.Fields, "auto_key")] {
 			if err := s.store.DeleteResource("monitors", item.ID); err == nil {
@@ -106,7 +119,7 @@ func (s *Server) ensureDefaultMonitors() {
 			existingTargets[key] = true
 		}
 	}
-	for _, item := range s.defaultMonitorResources(existingIDs, existingTargets) {
+	for _, item := range defaultMonitorResources(targets, existingIDs, existingTargets) {
 		created := s.store.CreateResource("monitors", item)
 		_, _ = s.store.RunMonitor(created.ID)
 		existingIDs[created.ID] = true
@@ -118,7 +131,7 @@ func (s *Server) ensureDefaultMonitors() {
 	s.runDueMonitors(createdIDs)
 }
 
-func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTargets map[string]bool) []AdminResource {
+func defaultMonitorResources(targets MonitorTargets, existingIDs map[string]bool, existingTargets map[string]bool) []AdminResource {
 	now := time.Now().UTC()
 	items := []AdminResource{}
 	add := func(targetKey string, id string, name string, description string, fields map[string]any) {
@@ -137,7 +150,7 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 			CreatedAt:   now,
 		})
 	}
-	for _, provider := range s.store.ListProviders() {
+	for _, provider := range targets.Providers {
 		add(
 			"provider:"+provider.ID,
 			autoMonitorID("provider", provider.ID),
@@ -149,7 +162,7 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 			},
 		)
 	}
-	for _, resource := range s.store.ListProviderResources() {
+	for _, resource := range targets.Resources {
 		add(
 			"resource:"+resource.ID,
 			autoMonitorID("resource", resource.ID),
@@ -163,7 +176,7 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 		)
 	}
 	seenModels := map[string]bool{}
-	for _, route := range s.store.ListRoutes() {
+	for _, route := range targets.Routes {
 		modelName := strings.TrimSpace(route.ModelName)
 		if modelName == "" || route.Status != StatusActive || seenModels[modelName] {
 			continue
@@ -183,21 +196,21 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 	return items
 }
 
-func (s *Server) autoMonitorLiveTargets() map[string]bool {
-	targets := map[string]bool{}
-	for _, provider := range s.store.ListProviders() {
-		targets["provider:"+provider.ID] = true
+func autoMonitorLiveTargets(targets MonitorTargets) map[string]bool {
+	live := map[string]bool{}
+	for _, provider := range targets.Providers {
+		live["provider:"+provider.ID] = true
 	}
-	for _, resource := range s.store.ListProviderResources() {
-		targets["resource:"+resource.ID] = true
+	for _, resource := range targets.Resources {
+		live["resource:"+resource.ID] = true
 	}
-	for _, model := range s.store.ListModels() {
-		targets["model:"+strings.TrimSpace(model.Name)] = true
+	for _, model := range targets.Models {
+		live["model:"+strings.TrimSpace(model.Name)] = true
 	}
-	for _, route := range s.store.ListRoutes() {
-		targets["model:"+strings.TrimSpace(route.ModelName)] = true
+	for _, route := range targets.Routes {
+		live["model:"+strings.TrimSpace(route.ModelName)] = true
 	}
-	return targets
+	return live
 }
 
 func autoMonitorID(kind string, target string) string {

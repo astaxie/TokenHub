@@ -1,11 +1,14 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"gorm.io/gorm"
 )
 
 func TestMonitorRunUpdatesResourceAndCreatesAlert(t *testing.T) {
@@ -224,6 +227,70 @@ func TestDefaultMonitorsRemovedWhenTargetIsDeleted(t *testing.T) {
 	if _, err := store.RunMonitor(manual.ID); err != nil {
 		t.Fatalf("manual monitor should be kept: %v", err)
 	}
+}
+
+func TestDefaultMonitorsKeptWhenTargetLookupFails(t *testing.T) {
+	store := NewMemoryStore()
+	if err := BootstrapBaseData(store); err != nil {
+		t.Fatal(err)
+	}
+	provider := store.AddProvider(Provider{
+		ID:       "prv_lookup_failure",
+		Name:     "Lookup Failure Provider",
+		Type:     ProviderMock,
+		Status:   StatusActive,
+		Healthy:  true,
+		Priority: 1,
+	})
+	app := New(store).Handler()
+	resp := doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("default monitor list failed: %d %s", resp.Code, resp.Body)
+	}
+	monitorID := autoMonitorID("provider", provider.ID)
+	var monitor AdminResource
+	for _, item := range store.ListResources("monitors") {
+		if item.ID == monitorID {
+			monitor = item
+		}
+	}
+	if monitor.ID == "" {
+		t.Fatalf("auto monitor %s was not created", monitorID)
+	}
+	monitor.Fields["interval_seconds"] = 600
+	if _, err := store.UpdateResource("monitors", monitor.ID, AdminResource{Status: StatusDisabled, Fields: monitor.Fields}); err != nil {
+		t.Fatal(err)
+	}
+
+	failed := false
+	callbackName := "test:monitor-target-lookup-failure"
+	if err := store.db.Callback().Query().Before("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if !failed && tx.Statement.Schema != nil && tx.Statement.Schema.Table == "providers" {
+			failed = true
+			_ = tx.AddError(errors.New("provider lookup failed"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.db.Callback().Query().Remove(callbackName) })
+
+	resp = doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("monitor list with failed lookup: %d %s", resp.Code, resp.Body)
+	}
+	if !failed {
+		t.Fatal("the provider lookup failure was not exercised")
+	}
+	for _, item := range store.ListResources("monitors") {
+		if item.ID != monitorID {
+			continue
+		}
+		if item.Status != StatusDisabled || stringifyValueForTest(item.Fields["interval_seconds"]) != "600" {
+			t.Fatalf("monitor settings changed after a failed lookup: status=%s fields=%+v", item.Status, item.Fields)
+		}
+		return
+	}
+	t.Fatal("monitor of a live provider was deleted after a failed lookup")
 }
 
 func TestDefaultAlertRulesAreAutoDiscovered(t *testing.T) {
