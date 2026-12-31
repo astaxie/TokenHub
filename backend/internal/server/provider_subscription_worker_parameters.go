@@ -47,3 +47,23 @@ func (a *SubscriptionWorkerAdapter) modelParameters(model subscriptionWorkerMode
 	}
 	return parameters
 }
+
+// A private worker protocol can represent tools without representing a
+// mandatory choice. Check the resolved model before dispatching a fallback.
+func (a *SubscriptionWorkerAdapter) validateWorkerToolChoice(model subscriptionWorkerModel, request ChatCompletionRequest) error {
+	if request.ToolChoice == nil || request.ToolChoice == "auto" || request.ToolChoice == "none" {
+		return nil
+	}
+	if !slices.Contains(a.modelParameters(model), "tool_choice") {
+		return modelRouteIncompatible("unsupported_tool_choice", "This subscription model cannot enforce a mandatory tool selection")
+	}
+	// Trae's private translator maps only named functions and string modes.
+	if a.Definition.ID == "trae-cn" || a.Definition.ID == "trae-global" {
+		choice, err := parseChatToolChoice(request.ToolChoice)
+		if err != nil {
+			return err
+		}
+		return validateForcedChatTools(choice, request.Tools, false)
+	}
+	return validateDelegatedChatTools(request)
+}

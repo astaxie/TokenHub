@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -194,5 +195,90 @@ func registerSubscriptionUsageHook(t *testing.T, s *Server) {
 		return rawUsagePatch(t, Usage{PromptTokens: 7, TotalTokens: 7}), nil
 	})); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSubscriptionToolFallbackPreservesDeclaredRestrictions(t *testing.T) {
+	tool := func(kind, name string) any { return map[string]any{"type": kind, kind: map[string]any{"name": name}} }
+	lookup := tool("function", "lookup")
+	custom := tool("custom", "lookup")
+	for _, tc := range []struct {
+		name   string
+		tools  []any
+		choice any
+	}{
+		{"custom", []any{custom}, "required"},
+		{"named", []any{custom}, custom},
+		{"subset", []any{lookup, tool("function", "delete")}, map[string]any{"type": "allowed_tools", "allowed_tools": map[string]any{"mode": "required", "tools": []any{lookup}}}},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
+				var calls, fetches atomic.Int32
+				copilot, first := copilotSubscriptionFixture(t, func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/token":
+						_, _ = fmt.Fprintf(w, `{"token":"session","expires_at":%d}`, time.Now().Add(time.Hour).Unix())
+					case "/models":
+						_, _ = io.WriteString(w, `{"data":[{"id":"first","supported_endpoints":["/responses"],"capabilities":{"type":"chat"}}]}`)
+					default:
+						t.Errorf("unexpected Responses call %s", r.URL.Path)
+						w.WriteHeader(400)
+					}
+				})
+				qoder, second := subscriptionWorkerJSONFixture(t, "chat", "")
+				qoder.Definition = subscriptionWorkerDefinition{"qoder", "Qoder"}
+				qoder.Pool.start = func(_ *http.Client, auth string, _ func(context.Context, string, string) error) (*subscriptionWorkerProcess, error) {
+					return fakeSubscriptionProcess(auth, func(cmd map[string]any) []subscriptionWorkerEvent {
+						if cmd["operation"] == "models" {
+							return []subscriptionWorkerEvent{{Event: "result", Result: json.RawMessage(`{"models":[{"id":"second","protocol":"chat","capabilities":{"toolcall":true}}]}`)}}
+						}
+						fetches.Add(1)
+						return []subscriptionWorkerEvent{{Event: "response", Status: 400}, {Event: "end"}}
+					}), nil
+				}
+				final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls.Add(1)
+					var body map[string]any
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !reflect.DeepEqual(body["tools"], tc.tools) || !reflect.DeepEqual(body["tool_choice"], tc.choice) {
+						t.Errorf("lost tool constraints: %v %v", body, err)
+					}
+					if stream {
+						w.Header().Set("Content-Type", "text/event-stream")
+						_, _ = io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"served"},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+`)
+					} else {
+						w.Header().Set("Content-Type", "application/json")
+						_, _ = io.WriteString(w, `{"choices":[{"index":0,"message":{"role":"assistant","content":"served"},"finish_reason":"stop"}]}`)
+					}
+				}))
+				defer final.Close()
+				store := NewMemoryStore()
+				prj := store.CreateProject(Project{Name: "Fallback"})
+				_, token, err := store.CreateAPIKey(prj.ID, APIKey{Name: "test", Allowed: []string{"alias"}, Status: StatusActive}, "thk_fallback_fixture")
+				if err != nil {
+					t.Fatal(err)
+				}
+				store.AddModel(Model{Name: "alias", Modality: "chat", Status: StatusActive})
+				s := New(store)
+				t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+				for i, p := range []Provider{first, second, {BaseURL: final.URL}} {
+					name := []string{"first", "second", "third"}[i]
+					p.ID, p.Type, p.Name, p.Status, p.Healthy = name, name, name, StatusActive, true
+					store.AddProvider(p)
+					adapter := []ProviderAdapter{copilot, qoder, OpenAICompatibleAdapter{Client: final.Client(), StreamClient: final.Client()}}[i]
+					s.adapterRegistry.Register(name, adapter, AdapterCapabilityChat, AdapterCapabilityChatStream)
+					store.AddRoute(ModelRoute{ModelName: "alias", ProviderID: name, ProviderModel: name, Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
+				}
+				result := doJSON(t, s.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{
+					"model": "alias", "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "stream": stream, "tools": tc.tools, "tool_choice": tc.choice,
+				}, token)
+				if result.Code != 200 || !strings.Contains(result.Body, "served") || calls.Load() != 1 || fetches.Load() != 0 {
+					t.Fatalf("status=%d chat=%d qoder=%d %.200s", result.Code, calls.Load(), fetches.Load(), result.Body)
+				}
+			})
+		}
 	}
 }
