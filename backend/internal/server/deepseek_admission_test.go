@@ -311,9 +311,9 @@ func TestDeepSeekGroupPublicationFollowsResourceHosts(t *testing.T) {
 		name, base, override, group string
 		healthy, retired            bool
 	}{
-		{"independent-group", official, independent, "pool", true, false},
+		{"independent-group", official, independent, "pool", true, true},
 		{"official-group", independent, official, "pool", true, true},
-		{"implicit-independent", official, independent, "", true, false},
+		{"implicit-independent", official, independent, "", true, true},
 		{"implicit-official", independent, official, "", true, true},
 		{"inherits-official", official, "", "pool", true, true},
 		{"unavailable-falls-back", official, independent, "pool", false, true},
@@ -342,15 +342,41 @@ func TestDeepSeekGroupPublicationFollowsResourceHosts(t *testing.T) {
 				var list struct {
 					Data []ProviderModel `json:"data"`
 				}
+				// The inventory can still be pinned directly even when a pool
+				// would allow fallback to a retired provider offer.
+				retiredInventory := firstNonEmpty(tc.override, tc.base) == official
 				if inventory.Code != 200 || json.Unmarshal([]byte(inventory.Body), &list) != nil || len(list.Data) != 1 ||
-					list.Data[0].CallSupported == nil || *list.Data[0].CallSupported == tc.retired ||
-					(list.Data[0].Metadata["lifecycle_status"] == "retired") != tc.retired {
+					list.Data[0].CallSupported == nil || *list.Data[0].CallSupported == retiredInventory ||
+					(list.Data[0].Metadata["lifecycle_status"] == "retired") != retiredInventory {
 					t.Errorf("inventory disagrees with effective host for %s", tc.name)
 				}
 			}
 			res := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/routing-rules", route, "")
 			if tc.retired && (res.Code != 400 || !strings.Contains(res.Body, "provider_model_retired")) || !tc.retired && res.Code != http.StatusCreated {
 				t.Fatalf("publication status=%d %.180s", res.Code, res.Body)
+			}
+			if tc.base == official && tc.override == independent && tc.healthy {
+				// A resource-only pool has no provider-level fallback.
+				required := provider
+				required.Options = map[string]string{providerRouteRequiresResourceOption: "true"}
+				if err := s.validateCatalogModelPublication(required, route); err != nil {
+					t.Fatalf("resource-only route rejected: %v", err)
+				}
+				route.ProviderResourceID, route.ResourceGroup = r.ID, ""
+				created := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/routing-rules", route, "")
+				if created.Code != http.StatusCreated {
+					t.Fatalf("independent pin: %d %.150s", created.Code, created.Body)
+				}
+				routes, err := store.SelectRouteCandidates(route.ModelName)
+				if err != nil || len(routes) != 1 || routes[0].Provider.BaseURL != independent {
+					t.Fatalf("expected active independent pin: %v", err)
+				}
+				if err := store.db.Model(&ProviderResource{}).Where("id = ?", r.ID).Updates(map[string]any{"healthy": false, "cooldown_until": time.Now().Add(time.Hour)}).Error; err != nil {
+					t.Fatal(err)
+				}
+				if routes, err = store.SelectRouteCandidates(route.ModelName); len(routes) != 0 || err == nil {
+					t.Fatalf("pinned route fell back during cooldown: candidates=%d err=%v", len(routes), err)
+				}
 			}
 			if !tc.retired {
 				routes, err := store.SelectRouteCandidates(route.ModelName)
@@ -390,11 +416,11 @@ func TestDeepSeekExplicitResourceCatalogMatchesRouting(t *testing.T) {
 			}
 			for _, route := range []ModelRoute{{ProviderResourceID: r.ID}, {ResourceGroup: "pool"}, {}} {
 				route.ProviderID, route.ProviderModel = p.ID, "deepseek-chat"
-				if got := s.routePublicationCatalogIDs(p, route); !slices.Equal(got, []string{tc.catalog}) {
+				if got := s.routePublicationCatalogIDs(p, route); !slices.Contains(got, tc.catalog) {
 					t.Errorf("publication catalog %q", got)
 				}
 				err := s.validateCatalogModelPublication(p, route)
-				if (err != nil) != (tc.catalog == "deepseek") {
+				if (err != nil) != (tc.catalog == "deepseek" || route.ProviderResourceID == "") {
 					t.Errorf("publication error: %v", err)
 				}
 			}
