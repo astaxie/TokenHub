@@ -94,8 +94,17 @@ func (a *CopilotSubscriptionAdapter) streamChatResponses(ctx context.Context, pr
 	return consumeCodexCompatibilityStream(opened.Body, sink)
 }
 
+// The account chooses its wire protocol at runtime. Apply the native
+// effort contract only for current Claude models served over Messages.
+func copilotMessagesPayload(model string, request ChatCompletionRequest) (map[string]any, error) {
+	if currentAnthropicModelContract(model) != "" {
+		return (AnthropicAdapter{}).buildRequest(model, request)
+	}
+	return buildAnthropicRequest(model, request, request.ReasoningEffort)
+}
+
 func (a *CopilotSubscriptionAdapter) chatAnthropic(ctx context.Context, provider Provider, model string, request ChatCompletionRequest) (any, Usage, error) {
-	body, err := buildAnthropicRequest(model, request, request.ReasoningEffort)
+	body, err := copilotMessagesPayload(model, request)
 	if err != nil {
 		return nil, Usage{}, &unsentChatRequest{err}
 	}
@@ -113,7 +122,7 @@ func (a *CopilotSubscriptionAdapter) chatAnthropic(ctx context.Context, provider
 }
 
 func (a *CopilotSubscriptionAdapter) streamChatAnthropic(ctx context.Context, provider Provider, model string, request ChatCompletionRequest, w io.Writer) (Usage, error) {
-	body, err := buildAnthropicRequest(model, request, request.ReasoningEffort)
+	body, err := copilotMessagesPayload(model, request)
 	if err != nil {
 		return Usage{}, &unsentChatRequest{err}
 	}

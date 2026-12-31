@@ -67,6 +67,11 @@ func (a *SubscriptionWorkerAdapter) validateWorkerToolChoice(model subscriptionW
 	if !slices.Contains(a.modelParameters(model), "tool_choice") {
 		return modelRouteIncompatible("unsupported_tool_choice", "This subscription model cannot enforce a mandatory tool selection")
 	}
+	// The Responses bridge validates references while mapping long names
+	// to the wire limit and restores the caller's spelling in the response.
+	if model.Protocol == "responses" {
+		return nil
+	}
 	// These Chat translators flatten or strip object choices and filter
 	// unsupported tools. Accept only choices their wire format preserves.
 	if model.Protocol == "chat" {

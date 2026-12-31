@@ -165,7 +165,7 @@ func (a *GoogleSubscriptionAdapter) Chat(ctx context.Context, p Provider, model 
 	req.Stream = true // The subscription API uses streamGenerateContent for both callers.
 	payload, err := buildGeminiRequest(model, req)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	creds, err := a.credentials(ctx, p, nil)
 	if err != nil {
@@ -190,7 +190,7 @@ func (a *GoogleSubscriptionAdapter) ChatStream(ctx context.Context, p Provider, 
 	req.Stream = true // The subscription API uses streamGenerateContent for both callers.
 	payload, err := buildGeminiRequest(model, req)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	creds, err := a.credentials(ctx, p, nil)
 	if err != nil {
