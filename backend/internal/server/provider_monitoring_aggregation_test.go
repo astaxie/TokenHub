@@ -88,13 +88,24 @@ func assertMonitoringAggregationParity(t *testing.T, store *GormStore) {
 	// restarts the count even when the scheduler saw two earlier failures.
 	store.RecordProviderObservation(ProviderObservation{ProviderID: provider.ID, Source: "manual_probe", Success: true, ObservedAt: now.Add(time.Second)})
 	for i := 1; i <= 3; i++ {
-		store.RecordProviderObservation(ProviderObservation{ProviderID: provider.ID, Source: "active_probe", ObservedAt: now.Add(time.Duration(i+1) * time.Second)})
-		if err := store.MarkProviderUnhealthyAfterProbeFailures(context.Background(), provider.ID); err != nil {
+		observation := ProviderObservation{ID: NewID("pob"), ProviderID: provider.ID, Source: "active_probe", ObservedAt: now.Add(time.Duration(i+1) * time.Second)}
+		if _, err := store.RecordProviderProbe(context.Background(), observation); err != nil {
 			t.Fatal(err)
 		}
 		if got, ok := store.GetProvider(provider.ID); !ok || got.Healthy != (i < 3) {
 			t.Fatalf("health after %d failures since manual success = %t, found = %t", i, got.Healthy, ok)
 		}
+	}
+	// A delayed success must not undo a more recent manual failure.
+	manual := ProviderObservation{ID: NewID("pob"), ProviderID: provider.ID, Source: "manual_probe", ObservedAt: now.Add(6 * time.Second)}
+	delayed := ProviderObservation{ID: NewID("pob"), ProviderID: provider.ID, Source: "active_probe", Success: true, ObservedAt: now.Add(5 * time.Second)}
+	for _, sample := range []ProviderObservation{manual, delayed, delayed} {
+		if got, err := store.RecordProviderProbe(context.Background(), sample); err != nil || got.Healthy {
+			t.Fatalf("delayed probe overrode manual failure: healthy=%t, err=%v", got.Healthy, err)
+		}
+	}
+	if failures, err := store.ProviderProbeFailures(context.Background()); err != nil || !failures[provider.ID].IsZero() {
+		t.Fatalf("manual failure counted as a scheduled failure: %v, %v", failures[provider.ID], err)
 	}
 }
 

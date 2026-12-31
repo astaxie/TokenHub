@@ -9,7 +9,84 @@ import (
 	"time"
 
 	pluginmeta "tokenhub/backend/internal/plugin"
+
+	"gorm.io/gorm"
 )
+
+type monitoringSequenceProbe struct {
+	calls     atomic.Int32
+	successAt int32
+}
+
+func (p *monitoringSequenceProbe) ProbeProvider(context.Context, Provider) (any, error) {
+	if p.calls.Add(1) == p.successAt {
+		return map[string]any{"ok": true}, nil
+	}
+	return nil, errors.New("temporary failure")
+}
+
+func TestProviderMonitoringRetriesProbePersistence(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		successAt int32
+		checkAt   time.Duration
+	}{
+		{"health update", 4, 8 * time.Minute},      // Fail at 0, 2, 4, then recover at 6.
+		{"observation insert", 3, 5 * time.Minute}, // Recover at 4 before the next failure at 5.
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				store := NewMemoryStore()
+				defer func() { _ = store.Close() }()
+				provider := store.AddProvider(Provider{Name: "Recovering", Type: "recovery_persistence"})
+				store.AddModel(Model{Name: "solo", Modality: "chat", Status: StatusActive})
+				store.AddRoute(ModelRoute{ModelName: "solo", ProviderID: provider.ID, ProviderModel: "solo"})
+				server := New(store)
+				defer func() { _ = server.Shutdown(context.Background()) }()
+				probe := &monitoringSequenceProbe{successAt: tc.successAt}
+				server.adapterRegistry.Register(provider.Type, probe, AdapterCapabilityProbe)
+
+				var rejected atomic.Bool
+				var err error
+				if tc.name == "health update" {
+					err = store.db.Callback().Update().Before("gorm:update").Register("test:reject_health", func(tx *gorm.DB) {
+						values, _ := tx.Statement.Dest.(map[string]any)
+						if tx.Statement.Table == "providers" && values["healthy"] == true && !rejected.Swap(true) {
+							_ = tx.AddError(errors.New("injected health update failure"))
+						}
+					})
+				} else {
+					err = store.db.Callback().Create().Before("gorm:create").Register("test:reject_observation", func(tx *gorm.DB) {
+						sample, ok := tx.Statement.Dest.(*ProviderObservation)
+						if ok && sample.Success && !rejected.Swap(true) {
+							_ = tx.AddError(errors.New("injected observation insert failure"))
+						}
+					})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				server.providerMonitoring.StartScheduler(5 * time.Minute)
+				successAt := time.Duration(tc.successAt-1) * 2 * time.Minute
+				time.Sleep(successAt)
+				synctest.Wait()
+				if !rejected.Load() || len(store.ListProviderObservations(time.Time{})) != int(tc.successAt)-1 {
+					t.Fatal("failed write must leave the successful observation uncommitted")
+				}
+				time.Sleep(tc.checkAt - successAt)
+				synctest.Wait()
+				routes, err := store.SelectRouteCandidates("solo")
+				if err != nil || len(routes) != 1 {
+					t.Fatalf("expected route available at %v, got %d routes, err=%v", tc.checkAt, len(routes), err)
+				}
+				history := store.ListProviderObservations(time.Time{})
+				if probe.calls.Load() != 4 || len(history) != 4 || !history[4-tc.successAt].Success {
+					t.Fatalf("expected four probes and four records including the recovery, got %d probes and %d records", probe.calls.Load(), len(history))
+				}
+			})
+		})
+	}
+}
 
 func TestProviderMonitoringRetriesOnlyFailedProviders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

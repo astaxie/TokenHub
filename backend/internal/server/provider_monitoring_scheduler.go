@@ -157,23 +157,41 @@ func (s *Server) runProviderMonitoring(ctx context.Context, sweep time.Time, tic
 		go func() {
 			completed := result{task: key}
 			defer func() { done <- completed }()
-			select {
-			case semaphore <- struct{}{}:
-			case <-ctx.Done():
-				return
+			var unsaved *ProviderObservation
+			run := func() {
+				select {
+				case semaphore <- struct{}{}:
+				case <-ctx.Done():
+					return
+				}
+				defer func() { <-semaphore }()
+				if unsaved != nil {
+					unsaved = s.persistProviderProbe(ctx, unsaved)
+					return
+				}
+				s.pluginRuntimeMu.RLock()
+				defer s.pluginRuntimeMu.RUnlock()
+				if s.integrations == nil || ctx.Err() != nil {
+					return
+				}
+				if capability == AdapterCapabilityQuota {
+					quotaCtx, cancel := context.WithTimeout(ctx, providerMonitoringProbeTimeout)
+					defer cancel()
+					s.refreshProviderMonitoringQuota(quotaCtx, provider)
+				} else {
+					completed.retry, unsaved = s.checkProviderMonitoring(ctx, provider)
+				}
 			}
-			defer func() { <-semaphore }()
-			s.pluginRuntimeMu.RLock()
-			defer s.pluginRuntimeMu.RUnlock()
-			if s.integrations == nil || ctx.Err() != nil {
-				return
-			}
-			if capability == AdapterCapabilityQuota {
-				quotaCtx, cancel := context.WithTimeout(ctx, providerMonitoringProbeTimeout)
-				defer cancel()
-				s.refreshProviderMonitoringQuota(quotaCtx, provider)
-			} else {
-				completed.retry = s.checkProviderMonitoring(ctx, provider)
+			run()
+			// Keep the probe pending across sweeps, but release the worker
+			// slot and plugin lock while waiting to retry just the write.
+			for delay := time.Second; unsaved != nil; delay = min(2*delay, time.Minute) {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(delay):
+					run()
+				}
 			}
 		}()
 	}
@@ -181,6 +199,12 @@ func (s *Server) runProviderMonitoring(ctx context.Context, sweep time.Time, tic
 		// Re-read on every wake-up: a manual success may have reset a streak.
 		failures, err := s.store.ProviderProbeFailures(ctx)
 		if err != nil {
+			// Do not drain a pending write while the database is unavailable.
+			if len(pending) > 0 && ctx.Err() == nil {
+				log.Printf("[tokenhub] provider probe history read failed: %v", err)
+				next = time.Now().Add(providerMonitoringRetryInterval)
+				return nil
+			}
 			return err
 		}
 		next = time.Time{}
@@ -252,23 +276,24 @@ func (s *Server) runProviderMonitoring(ctx context.Context, sweep time.Time, tic
 	return next, err
 }
 
-func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider) time.Time {
+func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider) (time.Time, *ProviderObservation) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if ctx.Err() != nil {
-		return time.Time{}
+		return time.Time{}, nil
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, providerMonitoringProbeTimeout)
 	defer cancel()
 	startedAt := time.Now()
 	_, probeErr := s.integrations.testProvider(probeCtx, provider.ID, false)
 	if ctx.Err() != nil {
-		return time.Time{}
+		return time.Time{}, nil
 	}
 	finishedAt := time.Now().UTC()
 	_, errorCode := statusAndCode(probeErr)
-	s.store.RecordProviderObservation(ProviderObservation{
+	observation := ProviderObservation{
+		ID:          NewID("pob"),
 		ProviderID:  provider.ID,
 		AdapterType: provider.Type,
 		Source:      "active_probe",
@@ -277,17 +302,24 @@ func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider)
 		LatencyMS:   finishedAt.Sub(startedAt).Milliseconds(),
 		ObservedAt:  finishedAt,
 		ErrorCode:   errorCode,
-	})
+	}
+	var retry time.Time
 	if probeErr != nil {
-		if err := s.store.MarkProviderUnhealthyAfterProbeFailures(ctx, provider.ID); err != nil && ctx.Err() == nil {
-			log.Printf("[tokenhub] provider health update failed for %s: %v", provider.ID, err)
-		}
 		if probeCtx.Err() == nil {
 			log.Printf("[tokenhub] provider monitoring probe failed for %s: %s", provider.ID, errorCode)
 		}
-		return finishedAt.Add(providerMonitoringRetryInterval)
+		retry = finishedAt.Add(providerMonitoringRetryInterval)
 	}
-	return time.Time{}
+	return retry, s.persistProviderProbe(ctx, &observation)
+}
+
+func (s *Server) persistProviderProbe(ctx context.Context, observation *ProviderObservation) *ProviderObservation {
+	_, err := s.store.RecordProviderProbe(ctx, *observation)
+	if err == nil || ctx.Err() != nil || AsHTTPError(err).Code == "provider_not_found" {
+		return nil
+	}
+	log.Printf("[tokenhub] provider probe persistence failed for %s: %v", observation.ProviderID, err)
+	return observation
 }
 
 func (s *Server) refreshProviderMonitoringQuota(probeCtx context.Context, provider Provider) {

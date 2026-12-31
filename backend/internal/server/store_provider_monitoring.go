@@ -6,16 +6,17 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// Resource checks and gateway traffic do not affect provider probe streaks.
-func (s *GormStore) providerProbes(ctx context.Context) *gorm.DB {
-	return s.db.WithContext(ctx).Model(&ProviderObservation{}).
-		Where("source IN ? AND resource_id = ?", []string{"active_probe", "manual_probe"}, "")
+// Only scheduled failures count. A manual success breaks the streak.
+func providerProbes(db *gorm.DB) *gorm.DB {
+	return db.Model(&ProviderObservation{}).
+		Where("resource_id = ? AND (source = ? OR (source = ? AND success = ?))", "", "active_probe", "manual_probe", true)
 }
 
 func (s *GormStore) ProviderProbeFailures(ctx context.Context) (map[string]time.Time, error) {
-	ranked := s.providerProbes(ctx).
+	ranked := providerProbes(s.db.WithContext(ctx)).
 		Select("provider_id, success, observed_at, ROW_NUMBER() OVER (PARTITION BY provider_id ORDER BY observed_at DESC, id DESC) AS probe_rank")
 	var samples []ProviderObservation
 	if err := s.db.WithContext(ctx).Table("(?) AS probes", ranked).
@@ -29,14 +30,43 @@ func (s *GormStore) ProviderProbeFailures(ctx context.Context) (map[string]time.
 	return failures, nil
 }
 
-// Check the streak in the update itself. A manual test may have succeeded
-// while the scheduled probe was in flight.
-func (s *GormStore) MarkProviderUnhealthyAfterProbeFailures(ctx context.Context, providerID string) error {
-	recent := s.providerProbes(ctx).Select("success").Where("provider_id = ?", providerID).
-		Order("observed_at DESC, id DESC").Limit(providerMonitoringFailureThreshold)
-	return s.db.WithContext(ctx).Model(&Provider{}).Where("id = ? AND healthy = ?", providerID, true).
-		Where("(SELECT COUNT(*) FROM (?) AS recent WHERE success = ?) = ?", recent, false, providerMonitoringFailureThreshold).
-		Update("healthy", false).Error
+// Serialize manual and scheduled outcomes for one provider. A retry of an
+// already committed observation must not apply its health transition again.
+func (s *GormStore) RecordProviderProbe(ctx context.Context, observation ProviderObservation) (Provider, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var provider Provider
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&provider, "id = ?", observation.ProviderID).Error; err != nil {
+			return notFound(err, "provider_not_found", "Provider not found")
+		}
+		insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&observation)
+		if insert.Error != nil || insert.RowsAffected == 0 {
+			return insert.Error
+		}
+		// A delayed write may fill in history but must not undo a newer manual test.
+		newer := tx.Model(&ProviderObservation{}).Select("1").
+			Where("provider_id = ? AND source = ? AND observed_at > ?", provider.ID, "manual_probe", observation.ObservedAt)
+		update := tx.Model(&Provider{}).Where("id = ? AND NOT EXISTS (?)", provider.ID, newer)
+		if !observation.Success && observation.Source == "active_probe" {
+			recent := providerProbes(tx).Select("success").Where("provider_id = ?", provider.ID).
+				Order("observed_at DESC, id DESC").Limit(providerMonitoringFailureThreshold)
+			update = update.Where("healthy = ?", true).
+				Where("(SELECT COUNT(*) FROM (?) AS recent WHERE success = ?) = ?", recent, false, providerMonitoringFailureThreshold)
+		}
+		result := update.Update("healthy", observation.Success)
+		if result.RowsAffected > 0 {
+			provider.Healthy = observation.Success
+		}
+		return result.Error
+	})
+	if err != nil {
+		return Provider{}, err
+	}
+	provider.APIKey = ""
+	s.maskProviderHeaderConfig(&provider)
+	return provider, nil
 }
 
 // ProviderObservationSummary contains bounded monitoring output, never raw history.

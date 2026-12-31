@@ -236,7 +236,7 @@ type Store interface {
 	QueryRequestLogs(query RequestLogQuery) (RequestLogPage, error)
 	ListProviderObservations(since time.Time) []ProviderObservation
 	ProviderProbeFailures(ctx context.Context) (map[string]time.Time, error)
-	MarkProviderUnhealthyAfterProbeFailures(ctx context.Context, providerID string) error
+	RecordProviderProbe(ctx context.Context, observation ProviderObservation) (Provider, error)
 	ProviderMonitoringObservations(context.Context, time.Time, []string) (map[string]ProviderObservationSummary, error)
 	RecordProviderObservation(observation ProviderObservation)
 	GetProviderResourceObservation(resourceID string) (ProviderResourceObservation, bool)
