@@ -147,6 +147,26 @@ func (s *Server) routePublicationCatalogID(provider Provider, route ModelRoute) 
 	return ""
 }
 
+// Inventory is selectable before the operator picks a resource. A mixed
+// pool must keep independent offers visible. Publication then validates
+// the exact resource or group the operator actually selected.
+func inventoryOfferProvider(provider Provider, resources []ProviderResource) Provider {
+	if provider.Type != "deepseek" || strings.TrimSpace(provider.Options["catalog_id"]) != "" {
+		return provider
+	}
+	offer := provider
+	for _, resource := range resources {
+		if resource.ProviderID != provider.ID || resource.Status != StatusActive {
+			continue
+		}
+		offer.BaseURL = firstNonEmpty(resource.BaseURL, provider.BaseURL)
+		if providerOfferCatalogID(offer) == "" {
+			break
+		}
+	}
+	return offer
+}
+
 func (index catalogAdvisoryIndex) apply(provider Provider, model ProviderModel) ProviderModel {
 	return index.applyCatalog(providerOfferCatalogID(provider), model)
 }
