@@ -527,18 +527,13 @@ func (s *Server) executeRoutedPlaygroundStream(
 	req ChatCompletionRequest,
 	events *playgroundEventStream,
 ) (playgroundStreamResult, RouteSelection, Usage, []RouteAttempt, error) {
-	allowEffortFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
 	var lastResult playgroundStreamResult
-	result, route, usage, attempts, err := executeRoutedWithStore(
-		r.Context(), s.store, routed, allowEffortFallback,
-		func(ctx context.Context, candidate RouteSelection, omitReasoningEffort bool, _ int) (playgroundStreamResult, Usage, error) {
-			responsesReq, useResponses, conversionErr := playgroundResponsesRequestForRoute(s.adapterRegistry, candidate, req)
+	result, route, usage, attempts, err := executeChatWithPreflight(
+		r.Context(), s, routed, req, true,
+		func(ctx context.Context, prepared RouteSelection, upstreamReq ChatCompletionRequest, omitReasoningEffort bool, _ int) (playgroundStreamResult, Usage, error) {
+			responsesReq, useResponses, conversionErr := playgroundResponsesRequestForRoute(s.adapterRegistry, prepared, req)
 			if conversionErr != nil {
 				return playgroundStreamResult{}, Usage{}, conversionErr
-			}
-			prepared, prepareErr := s.prepareRouteForUpstream(ctx, candidate)
-			if prepareErr != nil {
-				return playgroundStreamResult{}, Usage{}, prepareErr
 			}
 			var attemptResult playgroundStreamResult
 			var attemptUsage Usage
@@ -553,10 +548,6 @@ func (s *Server) executeRoutedPlaygroundStream(
 					s.removeProviderResourceModel(ctx, prepared)
 				}
 			} else {
-				upstreamReq := req
-				if omitReasoningEffort {
-					upstreamReq.ReasoningEffort = nil
-				}
 				attemptResult, attemptUsage, attemptErr = s.streamPlaygroundChat(ctx, prepared, upstreamReq, r.Header, routed.Call, events, routed.Call.RequestID)
 			}
 			lastResult = attemptResult

@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -103,6 +105,18 @@ func TestProviderCallHookRequiresMatchingProtocolMetadata(t *testing.T) {
 }
 
 func TestProviderCallHookServesGatewayChatWithoutBuiltinAdapter(t *testing.T) {
+	checkChatProviderPlugin(t, "third_party_provider_plugin", "upstream-plugin", nil, nil)
+}
+
+func TestClaudeProviderCallCanServeCustomTools(t *testing.T) {
+	tool := map[string]any{"type": "custom", "custom": map[string]any{"name": "lookup"}}
+	for _, choice := range []any{"required", tool} {
+		checkChatProviderPlugin(t, ProviderAnthropic, "claude-opus-5-6", []any{tool}, choice)
+	}
+}
+
+func checkChatProviderPlugin(t *testing.T, providerType, model string, tools, choice any) {
+	t.Helper()
 	store := NewMemoryStore()
 	project := store.CreateProject(Project{Name: "Provider Plugin App"})
 	_, secret, err := store.CreateAPIKey(project.ID, APIKey{
@@ -113,10 +127,11 @@ func TestProviderCallHookServesGatewayChatWithoutBuiltinAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := store.AddProvider(Provider{ID: "prv_provider_plugin", Name: "Provider Plugin", Type: "third_party_provider_plugin", Status: StatusActive, Healthy: true})
+	provider := store.AddProvider(Provider{ID: "prv_provider_plugin", Name: "Provider Plugin", Type: providerType, BaseURL: "https://invalid.invalid", Status: StatusActive, Healthy: true})
 	store.AddModel(Model{Name: "gpt-provider-plugin", Modality: "chat", Status: StatusActive})
-	store.AddRoute(ModelRoute{ID: "route_provider_plugin", ModelName: "gpt-provider-plugin", ProviderID: provider.ID, ProviderModel: "upstream-plugin", Status: StatusActive, Priority: 1, Weight: 100})
+	store.AddRoute(ModelRoute{ID: "route_provider_plugin", ModelName: "gpt-provider-plugin", ProviderID: provider.ID, ProviderModel: model, Status: StatusActive, Priority: 1, Weight: 100})
 	server := New(store)
+	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
 
 	hook := pluginmeta.GatewayHookDescriptor{
 		PluginID:      "tokenhub.test-provider",
@@ -130,7 +145,14 @@ func TestProviderCallHookServesGatewayChatWithoutBuiltinAdapter(t *testing.T) {
 	if err := server.gatewayChain.RegisterHook(hook); err != nil {
 		t.Fatalf("register provider call hook: %v", err)
 	}
-	if err := server.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(context.Context, pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+	if err := server.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(_ context.Context, input pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+		var payload map[string]any
+		if err := json.Unmarshal(input.Data[pluginmeta.DataProviderRequest], &payload); err != nil {
+			t.Error(err)
+		}
+		if !reflect.DeepEqual(payload["tools"], tools) || !reflect.DeepEqual(payload["tool_choice"], choice) {
+			t.Errorf("tool request changed on the way to the plugin: %v", payload)
+		}
 		return rawProviderCallResult(t, map[string]any{
 			"id":      "chat_plugin_provider",
 			"object":  "chat.completion",
@@ -149,12 +171,16 @@ func TestProviderCallHookServesGatewayChatWithoutBuiltinAdapter(t *testing.T) {
 		t.Fatalf("register provider call handler: %v", err)
 	}
 
-	resp := doJSON(t, server.Handler(), http.MethodPost, "/v1/chat/completions", map[string]any{
+	body := map[string]any{
 		"model": "gpt-provider-plugin",
 		"messages": []map[string]any{
 			{"role": "user", "content": "hello"},
 		},
-	}, secret)
+	}
+	if tools != nil {
+		body["tools"], body["tool_choice"] = tools, choice
+	}
+	resp := doJSON(t, server.Handler(), http.MethodPost, "/v1/chat/completions", body, secret)
 	if resp.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body)
 	}

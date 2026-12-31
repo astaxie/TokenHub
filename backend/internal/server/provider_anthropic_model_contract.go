@@ -54,32 +54,17 @@ func prepareAnthropicControls(providerModel string, req *ChatCompletionRequest) 
 			return chatToolChoice{}, modelRouteIncompatible("unsupported_tool_choice", "This model supports auto or none tool choice, but not forced tool use")
 		}
 	}
-	return choice, validateAnthropicForcedTools(choice, req.Tools)
+	return choice, validateForcedChatTools(choice, req.Tools, false)
 }
 
 func (a AnthropicAdapter) chatRouteCompatibility(model string, req ChatCompletionRequest) error {
 	if _, err := a.chatReasoningEffort(model, req); err != nil {
 		return err
 	}
-	_, err := prepareAnthropicControls(model, &req)
+	choice, err := prepareAnthropicControls(model, &req)
+	if err == nil && (choice.Mode == "auto" || choice.Mode == "none") {
+		// Even an optional tool must be representable on the native wire.
+		_, err = parseChatTools(req.Tools)
+	}
 	return err
-}
-
-// A transform may adapt a valid forced choice, but it must not silently
-// turn an impossible request into an ordinary model call.
-func validateAnthropicForcedTools(choice chatToolChoice, raw any) error {
-	if choice.Mode != "required" && choice.Mode != "function" {
-		return nil
-	}
-	tools, err := parseChatTools(raw)
-	if err != nil {
-		return err
-	}
-	if len(tools) == 0 {
-		return modelRouteIncompatible("unsupported_tool_choice", "A forced tool choice requires tool definitions")
-	}
-	if choice.Mode == "function" && !toolNameDeclared(tools, choice.Name) {
-		return modelRouteIncompatible("unsupported_tool_choice", "The forced function must be declared in tools")
-	}
-	return nil
 }

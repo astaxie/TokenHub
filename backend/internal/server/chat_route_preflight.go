@@ -1,0 +1,108 @@
+package server
+
+import "context"
+
+// A plugin may implement custom tools even when the native converter cannot.
+// Check forced references against the original declarations before a transform
+// can remove them. Tool type is part of the identity.
+func validateDelegatedChatTools(req ChatCompletionRequest) error {
+	choice, err := parseChatToolChoiceWithCustom(req.ToolChoice, true)
+	if err != nil {
+		return err
+	}
+	return validateForcedChatTools(choice, req.Tools, true)
+}
+
+// Only a candidate whose native contract depends on a request rewrite needs
+// early preparation. Never run a provider_call hook outside the resource lease.
+type stagedChatRequest struct {
+	provider Provider
+	request  ChatCompletionRequest
+}
+
+func (s *Server) preflightChatCandidate(ctx context.Context, call CallContext, route RouteSelection, req ChatCompletionRequest, playground bool) (*stagedChatRequest, error) {
+	const protocol = providerRouteProtocolChatCompletions
+	rewrite := s.canTransformProviderRequest(call, route, protocol)
+	if !playground && !rewrite {
+		// The public endpoint already filtered the original request before routing.
+		return nil, nil
+	}
+	adapter, err := s.adapterForRoute(route)
+	if err != nil {
+		return nil, nil
+	}
+	switch adapter.(type) {
+	case AnthropicAdapter, *AnthropicAdapter, GeminiAdapter, *GeminiAdapter, *GoogleSubscriptionAdapter:
+	default:
+		return nil, nil
+	}
+	if !playground {
+		_, bridge := s.chatRouteBridge(route)
+		if req.Stream {
+			_, bridge = s.streamChatRouteBridge(route)
+		}
+		if bridge {
+			return nil, nil
+		}
+	} else if err := s.nativeChatRouteCompatibility(call, route, req); err != nil {
+		return nil, err
+	}
+	call.Stream = req.Stream
+	if !rewrite || s.hasGatewayProviderCallHookForRoute(call, route, protocol) {
+		return nil, nil
+	}
+	prepared, err := s.prepareRouteForUpstream(ctx, route)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.runGatewayChatRequestTransformHooks(ctx, call, prepared, &req); err != nil {
+		return nil, err
+	}
+	if err := validateNativeChatRoute(adapter, prepared, req); err != nil {
+		return nil, err
+	}
+	return &stagedChatRequest{provider: prepared.Provider, request: req}, nil
+}
+
+// Prepare candidates lazily, in failover order. A staged request belongs to
+// just this candidate and the first attempt. An effort retry needs a new patch.
+func executeChatWithPreflight[T any](
+	ctx context.Context, s *Server, routed RoutedCall, req ChatCompletionRequest, playground bool,
+	invoke func(context.Context, RouteSelection, ChatCompletionRequest, bool, int) (T, Usage, error),
+) (T, RouteSelection, Usage, []RouteAttempt, error) {
+	allowFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
+	prepare := func(ctx context.Context, candidate RouteSelection) (routedAttempt[T], error) {
+		responses := playground && routeSupportsProviderProtocol(s.adapterRegistry, candidate, providerRouteProtocolCodexResponses)
+		var staged *stagedChatRequest
+		if !responses {
+			var err error
+			staged, err = s.preflightChatCandidate(ctx, routed.Call, candidate, req, playground)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return func(ctx context.Context, route RouteSelection, omit bool, attempt int) (T, Usage, error) {
+			if staged != nil && !omit {
+				// Preserve the metering snapshot added after preflight.
+				route.Provider = staged.provider
+				return invoke(ctx, route, staged.request, omit, attempt)
+			}
+			var zero T
+			prepared, err := s.prepareRouteForUpstream(ctx, route)
+			if err != nil {
+				return zero, Usage{}, err
+			}
+			upstream := req
+			if omit {
+				upstream.ReasoningEffort = nil
+			}
+			if !responses {
+				if err := s.runGatewayChatRequestTransformHooks(ctx, routed.Call, prepared, &upstream); err != nil {
+					return zero, Usage{}, err
+				}
+			}
+			return invoke(ctx, prepared, upstream, omit, attempt)
+		}, nil
+	}
+	return executeRoutedWithPreflight(ctx, s.store, routed, allowFallback, prepare)
+}

@@ -63,19 +63,7 @@ func (s *Server) executeRoutedChat(
 	routed RoutedCall,
 	req ChatCompletionRequest,
 ) (any, RouteSelection, Usage, []RouteAttempt, error) {
-	allowEffortFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
-	return executeRoutedWithStore(r.Context(), s.store, routed, allowEffortFallback, func(ctx context.Context, route RouteSelection, omitReasoningEffort bool, _ int) (any, Usage, error) {
-		route, err := s.prepareRouteForUpstream(ctx, route)
-		if err != nil {
-			return nil, Usage{}, err
-		}
-		upstreamReq := req
-		if omitReasoningEffort {
-			upstreamReq.ReasoningEffort = nil
-		}
-		if transformErr := s.runGatewayChatRequestTransformHooks(ctx, routed.Call, route, &upstreamReq); transformErr != nil {
-			return nil, Usage{}, transformErr
-		}
+	return executeChatWithPreflight(r.Context(), s, routed, req, false, func(ctx context.Context, route RouteSelection, upstreamReq ChatCompletionRequest, _ bool, _ int) (any, Usage, error) {
 		if resp, usage, handled, err := s.runGatewayProviderCallHooks(ctx, routed.Call, route, upstreamReq, providerRouteProtocolChatCompletions); err != nil || handled {
 			return resp, usage, err
 		}
@@ -157,14 +145,14 @@ func (s *Server) nativeChatRouteCompatibility(call CallContext, route RouteSelec
 	if s.canAdaptChatRequest(call, route, req.Stream) {
 		switch adapter.(type) {
 		case AnthropicAdapter, *AnthropicAdapter:
-			choice, err := parseChatToolChoice(req.ToolChoice)
-			if err != nil {
-				return err
-			}
-			return validateAnthropicForcedTools(choice, req.Tools)
+			return validateDelegatedChatTools(req)
 		}
 		return nil
 	}
+	return validateNativeChatRoute(adapter, route, req)
+}
+
+func validateNativeChatRoute(adapter ProviderAdapter, route RouteSelection, req ChatCompletionRequest) error {
 	stream := req.Stream
 	switch a := adapter.(type) {
 	case AnthropicAdapter:

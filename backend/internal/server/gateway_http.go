@@ -154,20 +154,8 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 
 	if req.Stream {
 		tracker := &streamWriteTracker{writer: w}
-		allowEffortFallback := normalizedReasoningEffort(req.ReasoningEffort) != nil
-		_, route, usage, attempts, streamErr := executeRoutedWithStore(r.Context(), s.store, routed, allowEffortFallback,
-			func(ctx context.Context, candidate RouteSelection, omitReasoningEffort bool, attempt int) (struct{}, Usage, error) {
-				prepared, prepareErr := s.prepareRouteForUpstream(ctx, candidate)
-				if prepareErr != nil {
-					return struct{}{}, Usage{}, prepareErr
-				}
-				upstreamReq := req
-				if omitReasoningEffort {
-					upstreamReq.ReasoningEffort = nil
-				}
-				if transformErr := s.runGatewayChatRequestTransformHooks(ctx, routed.Call, prepared, &upstreamReq); transformErr != nil {
-					return struct{}{}, Usage{}, transformErr
-				}
+		_, route, usage, attempts, streamErr := executeChatWithPreflight(r.Context(), s, routed, req, false,
+			func(ctx context.Context, prepared RouteSelection, upstreamReq ChatCompletionRequest, _ bool, attempt int) (struct{}, Usage, error) {
 				// Defer the response headers until the first byte is written, at
 				// which point prepared is the route that actually served it.
 				tracker.onFirstWrite = func() {
@@ -715,16 +703,12 @@ func (s *Server) handleAdminPlaygroundChat(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-func executeRoutedWithStore[T any](
+func executeRoutedWithPreflight[T any](
 	ctx context.Context,
 	store Store,
 	routed RoutedCall,
 	allowReasoningEffortFallback bool,
-	// call receives the 1-based attempt number, counted across every candidate
-	// including ones that never ran because capacity acquisition failed. Callbacks
-	// must not derive it locally: those failures are appended to attempts here
-	// without invoking the callback, so a local counter would undercount them.
-	call func(context.Context, RouteSelection, bool, int) (T, Usage, error),
+	prepare func(context.Context, RouteSelection) (routedAttempt[T], error),
 ) (T, RouteSelection, Usage, []RouteAttempt, error) {
 	callerCtx := ctx
 	ctx = withSubscriptionCaller(ctx, routed.Call.Project.ID, routed.Call.Key.ID)
@@ -746,6 +730,19 @@ func executeRoutedWithStore[T any](
 		resourceID := routeResourceID(route)
 		binding, hasBinding := affinityBindings[route.Provider.ID]
 		routeIsBound := hasBinding && binding.ResourceID == resourceID
+		call, err := prepare(ctx, route)
+		if err != nil {
+			err = classifyCallerCancellation(callerCtx, ctx, err)
+			if !shouldFailoverRoutedError(err, routeIsBound) {
+				return zero, route, Usage{RateLimitTokens: cumulativeTokens}, attempts, err
+			}
+			// Local incompatibilities consume no resource or metering attempt.
+			// Keep a real upstream failure if the remaining routes cannot serve.
+			if len(attempts) == 0 {
+				lastErr = err
+			}
+			continue
+		}
 		leaseID, leaseCtx, err := store.CheckProviderResourceCapacity(ctx, resourceID)
 		if err != nil {
 			err = classifyCallerCancellation(callerCtx, ctx, err)

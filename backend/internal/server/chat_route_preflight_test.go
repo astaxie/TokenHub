@@ -1,0 +1,137 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	pluginmeta "tokenhub/backend/internal/plugin"
+)
+
+func TestChatSharedCapacityAfterPartialTransform(t *testing.T) {
+	for _, endpoint := range []string{"/v1/chat/completions", "/api/admin/playground/chat", "/api/admin/playground/chat/stream"} {
+		for _, stream := range []bool{false, true} {
+			playground := strings.HasPrefix(endpoint, "/api/")
+			if playground && stream != strings.HasSuffix(endpoint, "/stream") {
+				continue
+			}
+			for _, transform := range []bool{false, true} {
+				name := endpoint
+				if stream {
+					name += "-stream"
+				}
+				if transform {
+					name += "-partial"
+				}
+				t.Run(name, func(t *testing.T) {
+					var calls, rewrites atomic.Int32
+					upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						calls.Add(1)
+						var body struct {
+							Model     string `json:"model"`
+							MaxTokens int    `json:"max_tokens"`
+							Choice    struct {
+								Type string `json:"type"`
+							} `json:"tool_choice"`
+						}
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+							t.Error(err)
+						}
+						if body.Model != "claude-haiku-5-5" || body.Choice.Type != "any" || (transform && body.MaxTokens != 256) {
+							t.Errorf("unexpected request %+v", body)
+						}
+						if stream {
+							w.Header().Set("Content-Type", "text/event-stream")
+							_, _ = io.WriteString(w, `data: {"type":"message_start","message":{"usage":{"input_tokens":2}}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"fallback"}}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}
+
+data: {"type":"message_stop"}
+
+`)
+							return
+						}
+						w.Header().Set("Content-Type", "application/json")
+						_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"fallback"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1}}`)
+					}))
+					defer upstream.Close()
+					s, store := newPlaygroundTestServer(t)
+					defer s.Shutdown(context.Background())
+					_, token, err := store.CreateAPIKey("prj_demo", APIKey{Name: "test", Allowed: []string{"shared-chat"}, Status: StatusActive}, "thk_shared_chat")
+					if err != nil {
+						t.Fatal(err)
+					}
+					store.AddModel(Model{Name: "shared-chat", Modality: "chat", Status: StatusActive, InputPriceUSDPer1M: 1, OutputPriceUSDPer1M: 1})
+					provider := store.AddProvider(Provider{ID: "fixture", Name: "Synthetic", Type: ProviderAnthropic, Status: StatusActive, Healthy: true, BaseURL: upstream.URL})
+					resource, err := store.AddProviderResource(ProviderResource{ID: "shared", Name: "shared", ProviderID: provider.ID, ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Healthy: true, Status: StatusActive, RateLimitRPM: 1})
+					if err != nil {
+						t.Fatal(err)
+					}
+					for i, m := range []string{"claude-opus-5-6", "claude-haiku-5-5"} {
+						store.AddRoute(ModelRoute{ModelName: "shared-chat", ProviderID: provider.ID, ProviderResourceID: resource.ID, ProviderModel: m, Status: StatusActive, Priority: i + 1, Weight: 100, Strategy: RouteStrategyPriorityOnly})
+					}
+					if transform {
+						hook := pluginmeta.GatewayHookDescriptor{PluginID: "test.shared", HookID: "budget-only", Stage: pluginmeta.StageRequestTransform, Scope: pluginmeta.GatewayHookScope{ProviderIDs: []string{provider.ID}}, Reads: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}, Writes: []pluginmeta.GatewayDataClass{pluginmeta.DataProviderRequest}}
+						if err := s.gatewayChain.RegisterHook(hook); err != nil {
+							t.Fatal(err)
+						}
+						if err := s.gatewayHooks.RegisterHandler(hook, pluginmeta.GatewayHookHandlerFunc(func(_ context.Context, in pluginmeta.GatewayHookInput) (pluginmeta.GatewayHookResult, error) {
+							rewrites.Add(1)
+							var body map[string]any
+							if err := json.Unmarshal(in.Data[pluginmeta.DataProviderRequest], &body); err != nil {
+								return pluginmeta.GatewayHookResult{}, err
+							}
+							body["max_tokens"] = 256
+							return rawProviderRequestPatch(t, body), nil
+						})); err != nil {
+							t.Fatal(err)
+						}
+					}
+					payload := map[string]any{"model": "shared-chat", "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "stream": stream, "tool_choice": "required", "tools": []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup", "parameters": map[string]any{"type": "object"}}}}}
+					if playground {
+						token = ""
+						payload["project_id"] = "prj_demo"
+					}
+					res := doJSON(t, s.Handler(), http.MethodPost, endpoint, payload, token)
+					if res.Code != 200 || calls.Load() != 1 || !strings.Contains(res.Body, "fallback") || strings.Contains(res.Body, "playground.failed") || (transform && rewrites.Load() != 2) {
+						t.Fatalf("status=%d calls=%d rewrites=%d body=%.280s", res.Code, calls.Load(), rewrites.Load(), res.Body)
+					}
+					var attempts []RouteAttemptLog
+					if err := store.db.Where("provider_id = ?", provider.ID).Find(&attempts).Error; err != nil {
+						t.Fatal(err)
+					}
+					if len(attempts) != 1 || !attempts[0].Invoked || attempts[0].ProviderModel != "claude-haiku-5-5" {
+						t.Fatalf("unexpected attempts: %+v", attempts)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestDelegatedChoiceRequiresMatchingToolTypeAndName(t *testing.T) {
+	custom := map[string]any{"type": "custom", "custom": map[string]any{"name": "lookup"}}
+	function := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	for _, tc := range []struct{ choice, definition any }{
+		{custom, function}, {function, custom},
+		{custom, map[string]any{"type": "custom", "custom": map[string]any{"name": "other"}}},
+		{"required", map[string]any{"type": "custom"}}, {"required", map[string]any{"type": "function"}},
+	} {
+		if err := validateDelegatedChatTools(ChatCompletionRequest{ToolChoice: tc.choice, Tools: []any{tc.definition}}); err == nil {
+			t.Errorf("invalid declaration accepted: %+v", tc)
+		}
+	}
+	for _, choice := range []any{"auto", "required", custom} {
+		req := ChatCompletionRequest{ToolChoice: choice, Tools: []any{custom}}
+		if err := (AnthropicAdapter{}).chatRouteCompatibility("claude-haiku-5-5", req); err == nil {
+			t.Errorf("native adapter accepted custom tool with choice %v", choice)
+		}
+	}
+}
