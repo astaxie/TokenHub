@@ -1041,7 +1041,7 @@ func (s *Server) personalAPIKeyProject(user AdminUser) (Project, error) {
 		return Project{}, NewHTTPError(400, "project_required", "Project ID is required")
 	}
 	for _, project := range s.store.ListProjects() {
-		if project.ID == defaultProjectID || (project.Status != "" && project.Status != StatusActive) {
+		if project.ID == defaultProjectID || !projectStatusAllowsAPIKeyIssuance(project) {
 			continue
 		}
 		if s.canUseProjectForAPIKey(user, project.ID) {
@@ -1049,7 +1049,7 @@ func (s *Server) personalAPIKeyProject(user AdminUser) (Project, error) {
 		}
 	}
 	project, ok := s.store.GetProject(defaultProjectID)
-	if !ok || (project.Status != "" && project.Status != StatusActive) {
+	if !ok || !projectStatusAllowsAPIKeyIssuance(project) {
 		return Project{}, NewHTTPError(409, "default_project_unavailable", "Default project is unavailable")
 	}
 	return project, nil

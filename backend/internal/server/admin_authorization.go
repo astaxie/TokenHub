@@ -681,8 +681,12 @@ func (s *Server) canAccessAPIKey(user AdminUser, key APIKey) bool {
 	return canAccessAPIKeyWithProjects(user, key, projects, s.store.ListResources("project-members"), s.activeTeamIDSet())
 }
 
+func projectStatusAllowsAPIKeyIssuance(project Project) bool {
+	return project.Status == "" || project.Status == StatusActive
+}
+
 func projectCanIssueAPIKeysWithRole(user AdminUser, project Project, effectiveRole string, memberships []AdminResource) bool {
-	if project.Status != "" && project.Status != StatusActive {
+	if !projectStatusAllowsAPIKeyIssuance(project) {
 		return false
 	}
 	if !canAdmin(user.Role, "api_key", http.MethodPost) {

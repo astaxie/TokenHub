@@ -843,7 +843,14 @@ func (s *Server) applyApprovalRequest(request ApprovalRequest, actor AdminUser) 
 	}
 	switch {
 	case request.Trigger == "api_key_create":
-		projectID := stringFromPayload(payload, "project_id")
+		projectID := strings.TrimSpace(stringFromPayload(payload, "project_id"))
+		project, ok := s.store.GetProject(projectID)
+		if !ok {
+			return nil, NewHTTPError(http.StatusNotFound, "project_not_found", "Project not found")
+		}
+		if !projectStatusAllowsAPIKeyIssuance(project) {
+			return nil, NewHTTPError(http.StatusForbidden, "project_forbidden", "Project is not available for this user")
+		}
 		ownerUserID := stringFromPayload(payload, "owner_user_id")
 		if ownerUserID == "" {
 			ownerUserID = request.RequesterID
