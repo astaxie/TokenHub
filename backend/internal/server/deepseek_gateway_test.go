@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -361,5 +363,54 @@ func TestIndependentHostUsingDeepSeekAdapterWithoutCatalog(t *testing.T) {
 	model := scopedJevModel(providerModelFromCatalog("direct", row), direct)
 	if model.Metadata["responses_stateful"] != "false" || model.Metadata["request_parameter_profile"] != jevDeepSeekProfile {
 		t.Fatal("official direct provider lost its request contract")
+	}
+}
+
+func TestDeepSeekMixedOriginsUsePerResourceAdmission(t *testing.T) {
+	const official, independent = "https://api.deepseek.com", "https://example.org/v1"
+	s, base, _, policy := jevFixture(t)
+	s.config.SemanticRoutingEnabled = false
+	store := s.store.(*GormStore)
+	row := providerModelsByID(deepSeekCatalogSources(t)["standard"].Models)["deepseek-flash"]
+	configureJevCandidates(t, store, policy, official, "deepseek", "{}", []ProviderCatalogModel{row})
+	for _, m := range store.ListModels() {
+		if m.Name == "auto-chat" {
+			base.Call.Model = m
+		}
+	}
+	for i, host := range []string{official, independent} {
+		_, err := store.AddProviderResource(ProviderResource{
+			ProviderID: policy.SemanticRouting.Candidates[0].ProviderID, Name: host, BaseURL: host, Priority: i + 1,
+			ResourceType: ProviderResourceAPIKey, APIKey: "synthetic", Healthy: true, Status: StatusActive,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes, err := store.SelectRouteCandidates("auto-chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req ChatCompletionRequest
+	if err := json.Unmarshal([]byte(`{"model":"auto-chat","messages":[{"role":"user","content":"test"}],"tool_choice":"required","tools":[{"type":"deepseek_web_search"}]}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	for _, reverse := range []bool{false, true} {
+		if reverse {
+			slices.Reverse(routes)
+		}
+		for _, bound := range []bool{false, true} {
+			routed := base
+			routed.Routes = slices.Clone(routes)
+			if bound {
+				routed.Affinity = &RequestAffinity{}
+			}
+			if err := s.applySemanticRouting(context.Background(), &routed, req, nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(routed.Routes) != 1 || routed.Routes[0].Provider.BaseURL != independent || routed.Routes[0].responsesStateless {
+				t.Fatalf("reverse=%v bound=%v: expected only independent route, got %d", reverse, bound, len(routed.Routes))
+			}
+		}
 	}
 }

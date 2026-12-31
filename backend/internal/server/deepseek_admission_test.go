@@ -337,6 +337,17 @@ func TestDeepSeekGroupPublicationFollowsResourceHosts(t *testing.T) {
 			store.AddModel(Model{Name: route.ModelName, Modality: "chat", Status: StatusActive})
 			row := ProviderCatalogModel{ID: route.ProviderModel, Type: "chat", InputPriceUSDPer1M: 1, OutputPriceUSDPer1M: 2}
 			store.AddProviderModel(providerModelFromCatalog(provider.ID, row))
+			if tc.healthy && tc.group != "other" {
+				inventory := doJSON(t, s.Handler(), http.MethodGet, "/api/admin/provider-models?provider_id="+provider.ID, nil, "")
+				var list struct {
+					Data []ProviderModel `json:"data"`
+				}
+				if inventory.Code != 200 || json.Unmarshal([]byte(inventory.Body), &list) != nil || len(list.Data) != 1 ||
+					list.Data[0].CallSupported == nil || *list.Data[0].CallSupported == tc.retired ||
+					(list.Data[0].Metadata["lifecycle_status"] == "retired") != tc.retired {
+					t.Errorf("inventory disagrees with effective host for %s", tc.name)
+				}
+			}
 			res := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/routing-rules", route, "")
 			if tc.retired && (res.Code != 400 || !strings.Contains(res.Body, "provider_model_retired")) || !tc.retired && res.Code != http.StatusCreated {
 				t.Fatalf("publication status=%d %.180s", res.Code, res.Body)

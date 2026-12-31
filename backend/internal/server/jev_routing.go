@@ -121,19 +121,10 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 	for _, model := range models {
 		metadata[semanticModelKey{model.ProviderID, model.UpstreamModel}] = model
 	}
-	// Adapter capability is a property of the route's provider, not of the
-	// model declaration, so it is looked up before admission runs.
-	providerTypes := map[semanticModelKey]string{}
-	for i, route := range routed.Routes {
-		key := semanticKey(route)
-		providerTypes[key] = route.Provider.Type
-		// Carry this through both normal selection and the affinity-preserving path.
-		if model, ok := metadata[key]; ok {
-			model = scopedJevModel(model, route.Provider)
-			metadata[key] = model
-			routed.Routes[i].responsesStateless = model.Metadata["responses_stateful"] == "false"
-		}
-	}
+	// A provider/model can be served by resources with different contracts.
+	// Keep the original metadata intact and retain admission by route index
+	// so an affinity decision cannot reintroduce a rejected resource.
+	admitted := make([]bool, len(routed.Routes))
 	groups := map[string][]RouteSelection{}
 	candidates := []semanticCandidate{}
 	rejections := []jevCandidateRejection{}
@@ -144,23 +135,28 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 			rejections = append(rejections, jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("model_metadata_missing", "")})
 			continue
 		}
-		if admission := fits(model, s.forwardsProtocolControls(providerTypes[key])); admission.rejected() {
-			// Keep the established single-reason audit contract (first reason)
-			// and attach every parameter rejection alongside it.
-			rejections = append(rejections, jevCandidateRejection{
-				CandidateID:      candidate.ID,
-				jevCompatibility: admission.first(),
-				Missing:          admission.Missing,
-			})
-			continue
-		}
-		for _, route := range routed.Routes {
-			if semanticKey(route) == key {
-				groups[candidate.ID] = append(groups[candidate.ID], route)
+		rejection := jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("route_unavailable", "")}
+		for i, route := range routed.Routes {
+			if semanticKey(route) != key {
+				continue
 			}
+			scoped := scopedJevModel(model, route.Provider)
+			admission := fits(scoped, s.forwardsProtocolControls(route.Provider.Type))
+			if admission.rejected() {
+				// Keep one rejection per unavailable candidate, even when its
+				// model is served by multiple accounts.
+				if rejection.Reason == "route_unavailable" {
+					rejection.jevCompatibility = admission.first()
+					rejection.Missing = admission.Missing
+				}
+				continue
+			}
+			admitted[i] = true
+			routed.Routes[i].responsesStateless = scoped.Metadata["responses_stateful"] == "false"
+			groups[candidate.ID] = append(groups[candidate.ID], routed.Routes[i])
 		}
 		if len(groups[candidate.ID]) == 0 {
-			rejections = append(rejections, jevCandidateRejection{CandidateID: candidate.ID, jevCompatibility: jevReject("route_unavailable", "")})
+			rejections = append(rejections, rejection)
 			continue
 		}
 		candidates = append(candidates, semanticCandidate{ID: candidate.ID, Model: candidate.ProviderModel, Criteria: candidate.Criteria})
@@ -203,13 +199,9 @@ func (s *Server) applyJevRouting(ctx context.Context, routed *RoutedCall, text s
 		bound = bound || route.Route.StickySession
 	}
 	if bound {
-		allowed := map[semanticModelKey]bool{}
-		for _, group := range groups {
-			allowed[semanticKey(group[0])] = true
-		}
 		routes := []RouteSelection{}
-		for _, route := range routed.Routes {
-			if allowed[semanticKey(route)] {
+		for i, route := range routed.Routes {
+			if admitted[i] {
 				routes = append(routes, route)
 			}
 		}

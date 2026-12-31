@@ -98,11 +98,11 @@ func (s *Server) handleAdminProviderModels(w http.ResponseWriter, r *http.Reques
 		}
 		models = filtered
 	}
+	resources := s.store.ListProviderResources()
 	providers := make(map[string]Provider)
 	for _, provider := range s.store.ListProviders() {
-		providers[provider.ID] = provider
+		providers[provider.ID] = inventoryOfferProvider(provider, resources)
 	}
-	resources := s.store.ListProviderResources()
 	advisories, err := s.catalogAdvisories()
 	if err != nil {
 		writeError(w, r, err)
