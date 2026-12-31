@@ -121,6 +121,14 @@ func checkDeepSeekAdmission(t *testing.T, m ProviderModel) {
 		reject bool
 	}{
 		{`"max_output_tokens":512`, false},
+		{`"tools":[{"type":"web_search"}],"tool_choice":"auto"`, m.UpstreamModel != "deepseek-v4-pro"},
+		{`"tools":[{"type":"tool_search","execution":"client"}]`, m.UpstreamModel == "deepseek-v4-pro"},
+		{`"tools":[{"type":"tool_search","execution":"server"}]`, true},
+		{`"tools":[{"type":"custom","name":"apply_patch"}]`, false},
+		{`"tools":[{"type":"custom","name":"other"}]`, true},
+		{`"tools":[{"type":"file_search"}]`, true},
+		{`"tools":[{"type":"deepseek_read_url"},{"type":"deepseek_web_search"}]`, false},
+		{`"tools":[{"type":"web_search"},{"type":"deepseek_read_url"}]`, true},
 		{`"max_tokens":512`, true},
 		{`"max_completion_tokens":512`, true},
 		{`"previous_response_id":"resp_example"`, true},
@@ -185,6 +193,17 @@ func TestDeepSeekRetirementIsScopedToOfficialCatalog(t *testing.T) {
 			if err := app.validateCatalogModelPublication(other, route); err != nil {
 				t.Errorf("%s: retirement leaked to another provider: %v", source, err)
 			}
+		}
+	}
+}
+
+func TestDeepSeekRetirementWithoutCatalogService(t *testing.T) {
+	app := &Server{store: NewMemoryStore()}
+	route := ModelRoute{ProviderModel: "deepseek-chat"}
+	for _, id := range []string{"deepseek", "independent"} {
+		err := app.validateCatalogModelPublication(Provider{Options: map[string]string{"catalog_id": id}}, route)
+		if id == "deepseek" && (err == nil || AsHTTPError(err).Code != "provider_model_retired") || id != "deepseek" && err != nil {
+			t.Fatalf("catalog %q: %v", id, err)
 		}
 	}
 }

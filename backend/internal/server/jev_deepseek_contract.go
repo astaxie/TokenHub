@@ -9,7 +9,7 @@ import (
 // serving the same model names have their own request contracts.
 const jevDeepSeekProfile = "deepseek-v4-chat-responses-v1"
 
-func jevDeepSeekConditions(endpoint string, raw map[string]json.RawMessage) jevCompatibility {
+func jevDeepSeekConditions(modelID, endpoint string, raw map[string]json.RawMessage) jevCompatibility {
 	if v := raw["top_logprobs"]; len(v) > 0 && string(v) != "null" {
 		var count int
 		if json.Unmarshal(v, &count) != nil || count < 0 || count > 20 {
@@ -23,6 +23,9 @@ func jevDeepSeekConditions(endpoint string, raw map[string]json.RawMessage) jevC
 		// A Jev binding preserves route ownership, not upstream conversation state.
 		if v := raw["previous_response_id"]; len(v) > 0 && string(v) != "null" {
 			return jevReject("stateless_continuation_unsupported", "previous_response_id")
+		}
+		if result := jevDeepSeekResponseTools(modelID, raw["tools"]); result.Reason != "" {
+			return result
 		}
 		return jevDeepSeekResponsesFormat(raw)
 	}
@@ -107,6 +110,55 @@ func jevDeepSeekChatControls(raw map[string]json.RawMessage) jevCompatibility {
 			}
 		}
 		return jevReject("tools_reasoning_conflict", "tool_choice")
+	}
+	return jevCompatibility{}
+}
+
+// Responses silently ignores some unsupported tools. Exclude that candidate
+// rather than executing the task without the requested capability.
+func jevDeepSeekResponseTools(modelID string, raw json.RawMessage) jevCompatibility {
+	if len(raw) == 0 || string(raw) == "null" {
+		return jevCompatibility{}
+	}
+	var tools []struct {
+		Type      string `json:"type"`
+		Name      string `json:"name"`
+		Execution string `json:"execution"`
+	}
+	if json.Unmarshal(raw, &tools) != nil {
+		return jevReject("invalid_parameter_type", "tools")
+	}
+	var web, online bool
+	unsupported := jevReject("tools_endpoint_unsupported", "tools")
+	for _, tool := range tools {
+		switch tool.Type {
+		case "function":
+		case "custom":
+			if tool.Name != "apply_patch" {
+				return unsupported
+			}
+		case "web_search":
+			if modelID != "deepseek-v4-pro" {
+				return unsupported
+			}
+			web = true
+		case "tool_search":
+			switch modelID {
+			case "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp":
+				if tool.Execution != "client" {
+					return unsupported
+				}
+			default:
+				return unsupported
+			}
+		case "deepseek_web_search", "deepseek_read_url":
+			online = true
+		default:
+			return unsupported
+		}
+	}
+	if web && online {
+		return unsupported
 	}
 	return jevCompatibility{}
 }

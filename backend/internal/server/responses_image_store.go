@@ -284,6 +284,9 @@ func routesAllowResponsesImageStore(routes []RouteSelection) bool {
 }
 
 func routeAllowsResponsesImageStore(route RouteSelection) bool {
+	if route.responsesStateless {
+		return false
+	}
 	// Subscription adapters delete previous_response_id and force store false.
 	// Stripping images on those routes would drop the only copy the model has.
 	switch strings.TrimSpace(route.Provider.Type) {

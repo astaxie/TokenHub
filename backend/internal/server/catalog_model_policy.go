@@ -70,6 +70,7 @@ type catalogAdvisoryIndex map[string]map[string]map[string]string
 func (s *Server) catalogAdvisories() (catalogAdvisoryIndex, error) {
 	index := catalogAdvisoryIndex{}
 	if s.providerCatalog == nil {
+		applyBuiltinCatalogRetirements(index)
 		return index, nil
 	}
 	entries, _, _, err := s.providerCatalog.loadStored(true)

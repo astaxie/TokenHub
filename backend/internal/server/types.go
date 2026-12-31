@@ -1248,6 +1248,10 @@ type RouteSelection struct {
 	ProviderModel    string
 	Route            ModelRoute
 	Runtime          RouteRuntimeStats
+
+	// A Jev candidate can rule out image-store rewrites even when the
+	// provider or resource opts in to stored Responses.
+	responsesStateless bool
 }
 
 type RouteRuntimeStats struct {
