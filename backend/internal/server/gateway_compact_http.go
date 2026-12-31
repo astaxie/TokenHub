@@ -27,6 +27,9 @@ func (s *Server) handleResponsesCompact(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, NewHTTPError(http.StatusBadRequest, "missing_model", "model is required"))
 		return
 	}
+	if s.rejectOversizedInput(w, r, request) {
+		return
+	}
 	admittedAt := time.Now().UTC()
 	call, err := s.admitRoutedCall(w, r, project, key, model, false, requestTokenReservation(request))
 	if err != nil {
