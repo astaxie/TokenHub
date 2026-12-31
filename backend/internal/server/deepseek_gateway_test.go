@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -181,23 +180,35 @@ func TestIndependentHostDoesNotInheritDeepSeekProfile(t *testing.T) {
 			store.AddModel(m)
 		}
 	}
-	provider, entry, _, err := s.providerFromCreateRequest(context.Background(), ProviderCreateRequest{CatalogID: "ollama-cloud", BaseURL: "https://example.com", SelectedModels: []string{id}})
-	if err != nil || len(entry.Models) != 1 {
-		t.Fatalf("independent import: %v models=%d", err, len(entry.Models))
+	for i, candidate := range policy.SemanticRouting.Candidates {
+		patchDeepSeekTestCatalog(t, s, candidate.ProviderID, upstream.URL, "ollama-cloud", ProviderOpenAICompatible, id)
+		if err := store.db.Model(&ModelRoute{}).Where("id = ?", policy.Routes[i].RouteID).Update("provider_model", id).Error; err != nil {
+			t.Fatal(err)
+		}
+		policy.SemanticRouting.Candidates[i].ProviderModel = id
 	}
-	fresh := entry.Models[0].Metadata
-	if fresh["provider_catalog_id"] != "deepseek" || fresh["request_parameter_profile"] != "" || fresh["responses_stateful"] != "" {
-		t.Errorf("foreign template contract leaked or provenance lost: %v", fresh)
-	}
-	// Simulate inventory saved before template scoping. The effective route
-	// must ignore the foreign contract without changing the stored template.
-	legacy := s.providerCatalogEntryWithSelectedStandardModels(ProviderCatalogEntry{ID: "deepseek"}, []string{id}, "")
-	options, err := json.Marshal(provider.Options)
-	if err != nil {
+	if _, err := store.UpdateModelRoutePolicy("auto-chat", policy); err != nil {
 		t.Fatal(err)
 	}
-	configureJevCandidates(t, store, policy, upstream.URL, provider.Type, string(options), legacy.Models)
 	checkIndependentContinuation(t, s, &recorded)
+
+	// Move back to the original provider without reimporting the inventory.
+	// Its native controls and stateless image history must apply again.
+	for _, candidate := range policy.SemanticRouting.Candidates {
+		patchDeepSeekTestCatalog(t, s, candidate.ProviderID, upstream.URL, "deepseek", "deepseek")
+	}
+	img := imageDataURL("X", 1100)
+	for _, body := range []string{imageTurn("auto-chat", img), continuedImageTurn("auto-chat", img, "again")} {
+		res := postResponses(t, s.Handler(), body, "thk_semantic_test", "back-to-direct")
+		got := upstreamObject(t, recorded.last())
+		if res.Code != 200 || got["store"] != false || got["previous_response_id"] != nil || !reflect.DeepEqual(got["input"], upstreamObject(t, []byte(body))["input"]) {
+			t.Fatalf("official image history after switch: status=%d store=%v previous=%v", res.Code, got["store"], got["previous_response_id"])
+		}
+	}
+	bad := postResponses(t, s.Handler(), `{"model":"auto-chat","input":"test","thinking":{"type":"disabled"}}`, "thk_semantic_test", "")
+	if bad.Code != http.StatusServiceUnavailable || recorded.calls() != 4 {
+		t.Fatalf("Chat-only control sent to Responses: status=%d calls=%d", bad.Code, recorded.calls())
+	}
 }
 
 func TestIndependentHostRetainsInventoryAfterCatalogSwitch(t *testing.T) {
@@ -258,20 +269,30 @@ func TestIndependentHostRetainsInventoryAfterCatalogSwitch(t *testing.T) {
 			}
 			// Omitting selected_models leaves previously imported inventory in place.
 			for _, candidate := range policy.SemanticRouting.Candidates {
-				patch := map[string]any{
-					"catalog_id": "ollama-cloud", "type": ProviderOpenAICompatible,
-					"base_url": "https://example.com", "options": map[string]string{"responses_store": "on"},
-				}
-				res := doJSON(t, s.Handler(), http.MethodPatch, "/api/admin/providers/"+candidate.ProviderID, patch, "")
-				if res.Code != http.StatusOK {
-					t.Fatal(res.Body)
-				}
-				if err := store.db.Model(&Provider{}).Where("id = ?", candidate.ProviderID).Update("base_url", upstream.URL).Error; err != nil {
-					t.Fatal(err)
-				}
+				patchDeepSeekTestCatalog(t, s, candidate.ProviderID, upstream.URL, "ollama-cloud", ProviderOpenAICompatible)
 			}
 			checkIndependentContinuation(t, s, &recorded)
 		})
+	}
+}
+
+func patchDeepSeekTestCatalog(t *testing.T, s *Server, providerID, upstream, catalogID, providerType string, models ...string) {
+	t.Helper()
+	patch := map[string]any{
+		"catalog_id": catalogID, "type": providerType, "base_url": "https://example.com",
+		"options": map[string]string{"responses_store": "on"},
+	}
+	if len(models) > 0 {
+		patch["selected_models"] = models
+	}
+	res := doJSON(t, s.Handler(), http.MethodPatch, "/api/admin/providers/"+providerID, patch, "")
+	var updated ProviderCreateResult
+	if res.Code != http.StatusOK || json.Unmarshal([]byte(res.Body), &updated) != nil || updated.ImportedModels != len(models) {
+		t.Fatalf("catalog switch to %s: %d %.200s", catalogID, res.Code, res.Body)
+	}
+	// Point the validated provider at the in-process test server.
+	if err := s.store.(*GormStore).db.Model(&Provider{}).Where("id = ?", providerID).Update("base_url", upstream).Error; err != nil {
+		t.Fatal(err)
 	}
 }
 

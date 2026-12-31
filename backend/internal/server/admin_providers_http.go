@@ -414,7 +414,7 @@ func (s *Server) providerCatalogEntryWithSelectedStandardModels(entry ProviderCa
 			OutputModalities:          append([]string(nil), model.OutputModalities...),
 			Capabilities:              append([]string(nil), model.Capabilities...),
 			SupportedParameters:       append([]string(nil), model.SupportedParameters...),
-			Metadata:                  scopedRequestMetadata(cloneStringMap(model.Metadata), entry.ID),
+			Metadata:                  cloneStringMap(model.Metadata),
 		})
 	}
 	catalog := entry
