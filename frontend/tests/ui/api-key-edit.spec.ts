@@ -45,7 +45,8 @@ async function openEditor(page: Page) {
 }
 
 test("api-key-edit updates allowlist and quota in place and reloads saved values", async ({ page, api }, testInfo) => {
-  setup(api);
+  const patch = { ...expectedPatch, limits: { ...expectedPatch.limits, monthly_cost_usd: 2.75 } };
+  setup(api, { patch });
   const { row, modal } = await openEditor(page);
   await expect(modal.getByRole("combobox", { name: /模型访问模式/ })).toHaveValue("restricted");
   const allowed = modal.getByRole("textbox", { name: /模型允许列表/ });
@@ -54,6 +55,7 @@ test("api-key-edit updates allowlist and quota in place and reloads saved values
   await allowed.scrollIntoViewIfNeeded();
   await capture(page, testInfo, modal, "key-edit-model-access", "编辑已有 Key：调整模型允许列表，保留原 Key", "viewport");
   await modal.getByRole("spinbutton", { name: "日 Token", exact: true }).fill("2000");
+  await modal.getByRole("spinbutton", { name: "月成本 USD" }).fill("2.75");
   await modal.getByRole("button", { name: "保存", exact: true }).click();
   await expect(modal).toHaveCount(0);
   await expect(row).toContainText("ui-review-model, replacement-model");
@@ -63,7 +65,7 @@ test("api-key-edit updates allowlist and quota in place and reloads saved values
   await expect(modal.getByRole("spinbutton", { name: "日 Token", exact: true })).toHaveValue("2000");
   await modal.getByRole("button", { name: "取消", exact: true }).click();
   expect(api.calls.filter(call => call.method !== "GET")).toEqual([
-    expect.objectContaining({ method: "PATCH", path: `/api/admin/api-keys/${original.id}`, body: expectedPatch }),
+    expect.objectContaining({ method: "PATCH", path: `/api/admin/api-keys/${original.id}`, body: patch }),
   ]);
 });
 

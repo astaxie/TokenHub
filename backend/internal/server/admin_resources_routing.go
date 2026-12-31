@@ -191,6 +191,21 @@ func (s *Server) serveAdminResourcePatch(w http.ResponseWriter, r *http.Request,
 		writeError(w, r, err)
 		return
 	}
+	if kind == "quota-policies" && req.Fields != nil {
+		existing, err := s.findResource(kind, resourceID)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		// Keep the same scope and limits through authorization, review and persistence.
+		req.Fields = mergeQuotaFields(existing.Fields, req.Fields)
+		if req.Status == "" {
+			req.Status = existing.Status
+		}
+		if req.UpdatedAt.IsZero() {
+			req.UpdatedAt = existing.UpdatedAt
+		}
+	}
 	if req.Fields != nil && len(sensitiveAdminResourceFields[kind]) > 0 {
 		existing, err := s.findResource(kind, resourceID)
 		if err != nil {

@@ -66,13 +66,8 @@ func validateQuotaPolicyLimits(fields map[string]any) error {
 func validQuotaCost(value any) bool {
 	switch v := value.(type) {
 	case string:
-		// String costs are read as plain decimals by float64Field.
-		raw := strings.TrimSpace(v)
-		if strings.IndexFunc(raw, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }) >= 0 {
-			return false
-		}
-		n, err := strconv.ParseFloat(raw, 64)
-		return err == nil && !math.IsInf(n, 0)
+		_, ok := parsePlainDecimal(v)
+		return ok
 	case json.Number:
 		n, err := v.Float64()
 		return err == nil && n >= 0 && !math.IsInf(n, 0)

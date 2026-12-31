@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -64,7 +65,7 @@ func keyQuotaUpdates(before, after AdminResource) map[string]any {
 func (s *GormStore) saveQuotaPolicyLocked(id string, patch AdminResource) (AdminResource, error) {
 	global := globalQuotaTarget(patch) && firstStringField(patch.Fields, "scope", "scope_type") != ""
 	projectID := projectScopedResourceProjectID(patch)
-	if !global && projectID == "" {
+	if (patch.SyncExistingKeys || patch.ProjectQuotaEdit) && !global && projectID == "" {
 		return AdminResource{}, NewHTTPError(400, "invalid_quota_sync", "Missing quota target")
 	}
 	var saved AdminResource
@@ -76,14 +77,20 @@ func (s *GormStore) saveQuotaPolicyLocked(id string, patch AdminResource) (Admin
 			if err != nil {
 				return err
 			}
+			// SQLite can store equal instants with different offsets. Compare
+			// the loaded revision while holding the same lock as synchronized edits.
+			if !patch.UpdatedAt.IsZero() && !before.UpdatedAt.Equal(patch.UpdatedAt) {
+				return quotaPolicyChanged()
+			}
+			if !patch.SyncExistingKeys && !patch.ProjectQuotaEdit {
+				saved = mergedAdminResource(before, patch)
+				return tx.Save(&saved).Error
+			}
 			// Older project defaults can have no scope. Only the linked project
 			// may adopt one through an opt-out edit, checked under its lock below.
 			legacyDefault := patch.ProjectQuotaEdit && !patch.SyncExistingKeys && firstStringField(before.Fields, "scope", "scope_type", "scope_id") == ""
 			if !legacyDefault && (globalQuotaTarget(before) != global || projectScopedResourceProjectID(before) != projectID) {
 				return NewHTTPError(409, "quota_scope_changed", "Quota policy belongs to another scope")
-			}
-			if !patch.UpdatedAt.IsZero() && !before.UpdatedAt.Equal(patch.UpdatedAt) {
-				return quotaPolicyChanged()
 			}
 		}
 		// Admission locks the key before the project. Acquire the same locks in
@@ -125,12 +132,7 @@ func (s *GormStore) saveQuotaPolicyLocked(id string, patch AdminResource) (Admin
 				return err
 			}
 		} else {
-			// Preserve unspecified policy fields in partial updates.
-			fields := cloneAdminResourceFields(before.Fields)
-			for name, value := range patch.Fields {
-				fields[name] = value
-			}
-			patch.Fields = fields
+			patch.Fields = mergeQuotaFields(before.Fields, patch.Fields)
 			saved = mergedAdminResource(before, patch)
 			saved.SyncExistingKeys = patch.SyncExistingKeys
 			saved.UpdatedAt = time.Now().UTC()
@@ -153,4 +155,10 @@ func (s *GormStore) saveQuotaPolicyLocked(id string, patch AdminResource) (Admin
 		return keys.Updates(updates).Error
 	})
 	return saved, err
+}
+
+func mergeQuotaFields(current, patch map[string]any) map[string]any {
+	fields := cloneAdminResourceFields(current)
+	maps.Copy(fields, patch)
+	return fields
 }

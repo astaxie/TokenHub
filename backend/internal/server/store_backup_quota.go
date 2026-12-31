@@ -1200,6 +1200,19 @@ func int64Field(fields map[string]any, key string) int64 {
 	}
 }
 
+// Use the same rounding as JSON numbers while preserving the plain decimal grammar.
+func parsePlainDecimal(value string) (float64, bool) {
+	raw := strings.TrimSpace(value)
+	if strings.IndexFunc(raw, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }) >= 0 {
+		return 0, false
+	}
+	parsed, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0, false
+	}
+	return parsed, true
+}
+
 func float64Field(fields map[string]any, key string) float64 {
 	if fields == nil {
 		return 0
@@ -1219,23 +1232,7 @@ func float64Field(fields map[string]any, key string) float64 {
 		parsed, _ := typed.Float64()
 		return parsed
 	case string:
-		var parsed float64
-		var scale float64
-		for _, ch := range strings.TrimSpace(typed) {
-			if ch == '.' && scale == 0 {
-				scale = 1
-				continue
-			}
-			if ch < '0' || ch > '9' {
-				return 0
-			}
-			if scale > 0 {
-				scale *= 10
-				parsed += float64(ch-'0') / scale
-			} else {
-				parsed = parsed*10 + float64(ch-'0')
-			}
-		}
+		parsed, _ := parsePlainDecimal(typed)
 		return parsed
 	default:
 		return 0

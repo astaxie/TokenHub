@@ -1022,23 +1022,12 @@ func (s *Server) validateScopedResourceMutation(user AdminUser, kind string, res
 			return err
 		}
 		fields := req.Fields
-		if resourceID != "" {
+		if resourceID != "" && fields == nil {
 			existing, err := s.findResource(kind, resourceID)
 			if err != nil {
 				return err
 			}
-			if fields == nil {
-				fields = existing.Fields
-			} else {
-				mergedFields := make(map[string]any, len(existing.Fields)+len(fields))
-				for key, value := range existing.Fields {
-					mergedFields[key] = value
-				}
-				for key, value := range fields {
-					mergedFields[key] = value
-				}
-				fields = mergedFields
-			}
+			fields = existing.Fields
 		}
 		quotaFields = fields
 		scope := strings.ToLower(strings.TrimSpace(firstStringField(fields, "scope", "scope_type")))

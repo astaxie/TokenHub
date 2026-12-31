@@ -18,7 +18,7 @@ for (const [view, enabled] of [["projects", true], ["projects", false], ["quota-
       });
     }
     api.define("PATCH", "/api/admin/resources/quota-policies/" + policy.id, input => {
-      expect(input.body).toMatchObject({ updated_at: policy.updated_at, fields: { scope: "project", scope_id: project.id, daily_requests: 2000 } });
+      expect(input.body).toMatchObject({ updated_at: policy.updated_at, fields: { scope: "project", scope_id: project.id, daily_requests: 2000, daily_cost_usd: 0.12 } });
       if (view === "projects") expect(input.body).toMatchObject({ project_quota_edit: true });
       expect(Boolean((input.body as { sync_existing_keys?: boolean }).sync_existing_keys)).toBe(enabled);
       policy.fields.daily_requests = 2000;
@@ -30,6 +30,7 @@ for (const [view, enabled] of [["projects", true], ["projects", false], ["quota-
     const sync = dialog.getByRole("checkbox", { name: /将本次额度调整同步到项目已有 Key/ });
     await expect(sync).toBeChecked();
     await dialog.getByRole("spinbutton", { name: "日请求", exact: true }).fill("2000");
+    await dialog.getByRole("spinbutton", { name: /日成本/ }).fill("0.12");
     await expect(dialog.getByText(/预计清除 1 个 Key/)).toBeVisible();
     if (view === "projects") {
       await dialog.getByRole("spinbutton", { name: "每分钟请求（RPM）" }).fill("20");

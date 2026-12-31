@@ -40,7 +40,8 @@ func (s *GormStore) ApproveQuotaRequest(request ApprovalRequest, actorID, reason
 
 func checkReviewedQuota(tx *gorm.DB, request ApprovalRequest) error {
 	var review struct {
-		UpdatedAt *time.Time `json:"policy_updated_at"`
+		UpdatedAt *time.Time     `json:"policy_updated_at"`
+		Fields    map[string]any `json:"fields"`
 	}
 	if err := json.Unmarshal([]byte(request.Payload), &review); err != nil {
 		return NewHTTPError(http.StatusBadRequest, "invalid_approval_payload", "Approval payload is invalid")
@@ -48,6 +49,14 @@ func checkReviewedQuota(tx *gorm.DB, request ApprovalRequest) error {
 	current, err := lockAdminResourceForMutation(tx, "quota-policies", request.ResourceID)
 	if err != nil {
 		return err
+	}
+	// Pending requests from older consoles may have lost their target.
+	// Never promote an incomplete scoped edit to a wider policy on approval.
+	if !globalQuotaTarget(current) {
+		scope := firstStringField(review.Fields, "scope", "scope_type")
+		if scope == "" || (stringField(current.Fields, "scope_id") != "" && stringField(review.Fields, "scope_id") == "") {
+			return quotaPolicyChanged()
+		}
 	}
 	// Older pending requests predate explicit revision tracking.
 	stale := current.UpdatedAt.After(request.CreatedAt)

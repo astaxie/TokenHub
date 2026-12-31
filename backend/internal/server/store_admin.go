@@ -86,7 +86,7 @@ func (s *GormStore) UpdateResource(kind string, id string, patch AdminResource) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if kind == "quota-policies" && (patch.SyncExistingKeys || patch.ProjectQuotaEdit) {
+	if kind == "quota-policies" && (patch.SyncExistingKeys || patch.ProjectQuotaEdit || !patch.UpdatedAt.IsZero()) {
 		return s.saveQuotaPolicyLocked(id, patch)
 	}
 	var resource AdminResource
@@ -99,17 +99,6 @@ func (s *GormStore) UpdateResource(kind string, id string, patch AdminResource) 
 		resource.RoutingPolicyBindingKey = routingPolicyBindingKey(resource.Fields)
 	}
 	resource.UpdatedAt = time.Now().UTC()
-	if kind == "quota-policies" && !patch.UpdatedAt.IsZero() {
-		// A conditional update also guards opt-out edits against concurrent saves.
-		result := s.db.Model(&resource).Where("updated_at = ?", patch.UpdatedAt.UTC()).Select("Name", "Description", "Status", "Fields", "UpdatedAt").Updates(&resource)
-		if result.Error != nil {
-			return AdminResource{}, result.Error
-		}
-		if result.RowsAffected != 1 {
-			return AdminResource{}, quotaPolicyChanged()
-		}
-		return resource, nil
-	}
 	err := s.db.Save(&resource).Error
 	if kind == routingPolicyResourceKind {
 		err = writeConflict(err, "routing_policy_binding_conflict", "A routing policy is already bound to this scope")
