@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestDeepSeekJevForwardsDeclaredControls(t *testing.T) {
@@ -201,7 +202,7 @@ func TestIndependentHostDoesNotInheritDeepSeekProfile(t *testing.T) {
 
 func TestIndependentHostRetainsInventoryAfterCatalogSwitch(t *testing.T) {
 	sources := deepSeekCatalogSources(t)
-	for _, source := range []string{"source", "builtin", "package"} {
+	for _, source := range []string{"source", "builtin", "package", "legacy-builtin"} {
 		t.Run(source, func(t *testing.T) {
 			var recorded recordedResponses
 			upstream := httptest.NewServer(recorded.handler("resp_independent"))
@@ -209,9 +210,52 @@ func TestIndependentHostRetainsInventoryAfterCatalogSwitch(t *testing.T) {
 			s, _, _, policy := jevFixture(t)
 			s.config.SemanticRoutingEnabled = false
 			store := s.store.(*GormStore)
-			row := providerModelsByID(sources[source].Models)["deepseek-flash"]
-			row = catalogModelWithProvenance(row, "deepseek")
-			configureJevCandidates(t, store, policy, upstream.URL, "deepseek", `{"catalog_id":"deepseek"}`, []ProviderCatalogModel{row})
+			entries := builtinProviderCatalog(true)
+			for i := range entries {
+				if entries[i].ID != "deepseek" {
+					continue
+				}
+				if source == "legacy-builtin" {
+					for _, m := range entries[i].Models {
+						delete(m.Metadata, "provider_catalog_id")
+						delete(m.Metadata, "provider_model_id")
+					}
+				} else {
+					entries[i] = sources[source]
+				}
+			}
+			if err := store.SaveProviderCatalogSnapshot(entries, "builtin", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			query := doJSON(t, s.Handler(), http.MethodGet, "/api/admin/provider-catalog/deepseek", nil, "")
+			var catalog struct {
+				Data ProviderCatalogEntry `json:"data"`
+			}
+			if query.Code != http.StatusOK || json.Unmarshal([]byte(query.Body), &catalog) != nil {
+				t.Fatalf("catalog query: %d %.200s", query.Code, query.Body)
+			}
+			row := providerModelsByID(catalog.Data.Models)["deepseek-flash"]
+			if source != "legacy-builtin" && (row.Metadata["provider_catalog_id"] != "deepseek" || row.Metadata["provider_model_id"] != row.ID) {
+				t.Fatalf("missing provenance for %s", source)
+			}
+			row.InputPriceUSDPer1M = 1
+			for i, c := range policy.SemanticRouting.Candidates {
+				if err := store.db.Model(&Provider{}).Where("id = ?", c.ProviderID).Updates(map[string]any{"type": "deepseek", "options": `{"catalog_id":"deepseek"}`}).Error; err != nil {
+					t.Fatal(err)
+				}
+				payload := ProviderModelImportRequest{ProviderID: c.ProviderID, Models: []ProviderCatalogModel{row}}
+				res := doJSON(t, s.Handler(), http.MethodPost, "/api/admin/provider-models/import", payload, "")
+				if res.Code != http.StatusCreated {
+					t.Fatal(res.Body)
+				}
+				if err := store.db.Model(&ModelRoute{}).Where("id = ?", policy.Routes[i].RouteID).Update("provider_model", row.ID).Error; err != nil {
+					t.Fatal(err)
+				}
+				policy.SemanticRouting.Candidates[i].ProviderModel = row.ID
+			}
+			if _, err := store.UpdateModelRoutePolicy("auto-chat", policy); err != nil {
+				t.Fatal(err)
+			}
 			// Omitting selected_models leaves previously imported inventory in place.
 			for _, candidate := range policy.SemanticRouting.Candidates {
 				patch := map[string]any{
