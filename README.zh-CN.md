@@ -249,6 +249,12 @@ TokenHub 的演进离不开真实企业场景里的使用反馈、网关集成�
   </tr>
   <tr>
     <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/mvanhorn">
+        <img src="https://avatars.githubusercontent.com/u/455140?v=4" width="80px" alt="mvanhorn" />
+        <br /><sub><b>mvanhorn</b></sub>
+      </a>
+    </td>
+    <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/wozhenbang2004">
         <img src="https://avatars.githubusercontent.com/u/113896798?v=4" width="80px" alt="wozhenbang2004" />
         <br /><sub><b>wozhenbang2004</b></sub>
@@ -290,14 +296,20 @@ TokenHub 的演进离不开真实企业场景里的使用反馈、网关集成�
         <br /><sub><b>ocass-chen</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="12.5%">
+      <a href="https://github.com/raullenchai">
+        <img src="https://avatars.githubusercontent.com/u/989846?v=4" width="80px" alt="raullenchai" />
+        <br /><sub><b>raullenchai</b></sub>
+      </a>
+    </td>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/tangsong404">
         <img src="https://avatars.githubusercontent.com/u/131441711?v=4" width="80px" alt="tangsong404" />
         <br /><sub><b>tangsong404</b></sub>
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/desertsurge">
         <img src="https://avatars.githubusercontent.com/u/1735018?v=4" width="80px" alt="desertsurge" />
@@ -329,11 +341,13 @@ TokenHub 的演进离不开真实企业场景里的使用反馈、网关集成�
       </a>
     </td>
     <td align="center" valign="top" width="12.5%">
-      <a href="https://github.com/mvanhorn">
-        <img src="https://avatars.githubusercontent.com/u/455140?v=4" width="80px" alt="mvanhorn" />
-        <br /><sub><b>mvanhorn</b></sub>
+      <a href="https://github.com/chiliec">
+        <img src="https://avatars.githubusercontent.com/u/982358?v=4" width="80px" alt="chiliec" />
+        <br /><sub><b>chiliec</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/JunieXD">
         <img src="https://avatars.githubusercontent.com/u/107397009?v=4" width="80px" alt="JunieXD" />
@@ -346,8 +360,6 @@ TokenHub 的演进离不开真实企业场景里的使用反馈、网关集成�
         <br /><sub><b>DeanHH</b></sub>
       </a>
     </td>
-  </tr>
-  <tr>
     <td align="center" valign="top" width="12.5%">
       <a href="https://github.com/codex">
         <img src="https://avatars.githubusercontent.com/u/267193182?v=4" width="80px" alt="codex" />
