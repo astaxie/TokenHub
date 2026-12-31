@@ -570,7 +570,7 @@ func (a AnthropicAdapter) chatReasoningEffort(providerModel string, req ChatComp
 func (a AnthropicAdapter) Chat(ctx context.Context, provider Provider, providerModel string, req ChatCompletionRequest) (any, Usage, error) {
 	payload, err := a.buildRequest(providerModel, req)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	var body map[string]any
 	if err := a.doJSON(ctx, provider, "/v1/messages", payload, &body); err != nil {
@@ -587,7 +587,7 @@ func (a AnthropicAdapter) Chat(ctx context.Context, provider Provider, providerM
 func (a AnthropicAdapter) ChatStream(ctx context.Context, provider Provider, providerModel string, req ChatCompletionRequest, w io.Writer) (Usage, error) {
 	payload, err := a.buildRequest(providerModel, req)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	payload["stream"] = true
 	resp, err := a.doRaw(ctx, provider, "/v1/messages", payload, true)
@@ -672,7 +672,7 @@ func (a GeminiAdapter) Chat(ctx context.Context, provider Provider, providerMode
 	req.Stream = false
 	payload, err := buildGeminiRequest(providerModel, req)
 	if err != nil {
-		return nil, Usage{}, err
+		return nil, Usage{}, &unsentChatRequest{err}
 	}
 	var body map[string]any
 	if err := a.doJSON(ctx, provider, providerModel, ":generateContent", payload, &body); err != nil {
@@ -690,7 +690,7 @@ func (a GeminiAdapter) ChatStream(ctx context.Context, provider Provider, provid
 	req.Stream = true
 	payload, err := buildGeminiRequest(providerModel, req)
 	if err != nil {
-		return Usage{}, err
+		return Usage{}, &unsentChatRequest{err}
 	}
 	resp, err := a.doRaw(ctx, provider, providerModel, ":streamGenerateContent?alt=sse", payload, true)
 	if err != nil {

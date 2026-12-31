@@ -20,6 +20,11 @@ func (s *Server) runGatewayProviderCallHooksOutput(ctx context.Context, call Cal
 	if err != nil || handled || protocol != providerRouteProtocolChatCompletions {
 		return resp, usage, handled, err
 	}
+	if reported {
+		if evidence, ok := ctx.Value(chatHookUsageKey{}).(*chatHookUsage); ok {
+			evidence.reported, evidence.usage = true, usage
+		}
+	}
 	// A response-capable hook can decline. Check the actual transformed
 	// request before dispatching it to the native adapter.
 	if req, ok := payload.(ChatCompletionRequest); ok {

@@ -1,6 +1,9 @@
 package server
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // A plugin may implement custom tools even when the native converter cannot.
 // Check forced references against the original declarations before a transform
@@ -68,6 +71,14 @@ type unsentChatRequest struct{ error }
 
 func (e *unsentChatRequest) Unwrap() error { return e.error }
 
+// A delegated hook may have reported billable usage before a subscription
+// resolves its wire protocol and rejects conversion. Retain that evidence.
+type chatHookUsageKey struct{}
+type chatHookUsage struct {
+	reported bool
+	usage    Usage
+}
+
 // Keep preflight side-effect free. Transforms and provider calls run only
 // after the store grants capacity, on a fresh copy for each attempt.
 func executeChatWithPreflight[T any](
@@ -107,6 +118,15 @@ func executeChatWithPreflight[T any](
 					}
 					return zero, Usage{}, err
 				}
+			}
+			if !responses && len(s.gatewayProviderCallHooksForRoute(routed.Call, prepared, providerRouteProtocolChatCompletions, upstream.Stream)) > 0 {
+				var evidence chatHookUsage
+				result, usage, err := invoke(context.WithValue(ctx, chatHookUsageKey{}, &evidence), prepared, upstream, omit, attempt)
+				var local *unsentChatRequest
+				if evidence.reported && errors.As(err, &local) {
+					return result, evidence.usage, local.error
+				}
+				return result, usage, err
 			}
 			return invoke(ctx, prepared, upstream, omit, attempt)
 		}, nil
