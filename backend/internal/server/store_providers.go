@@ -248,7 +248,7 @@ func (s *GormStore) DeleteProvider(id string) error {
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var provider Provider
-		if err := tx.First(&provider, "id = ?", id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&provider, "id = ?", id).Error; err != nil {
 			return notFound(err, "provider_not_found", "Provider not found")
 		}
 		var resourceIDs []string

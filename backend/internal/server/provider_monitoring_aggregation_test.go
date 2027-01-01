@@ -77,6 +77,36 @@ func assertMonitoringAggregationParity(t *testing.T, store *GormStore) {
 	if got["median"].Gateway.LatencyMS != 20 {
 		t.Fatalf("lower median changed: %+v", got["median"].Gateway)
 	}
+	// The previous failure is 48 hours old. A gap alone must not reset it.
+	store.RecordProviderObservation(ProviderObservation{ProviderID: "stale", Source: "active_probe", ObservedAt: now})
+	failures, err := store.ProviderProbeFailures(context.Background())
+	if err != nil || !failures["stale"].Equal(now) {
+		t.Fatalf("spaced failures = %v, err = %v", failures["stale"], err)
+	}
+	provider := store.AddProvider(Provider{ID: "stale", Name: "Delayed probe", Type: "test"})
+	// A manual success between scheduling and recording the third failure
+	// restarts the count even when the scheduler saw two earlier failures.
+	store.RecordProviderObservation(ProviderObservation{ProviderID: provider.ID, Source: "manual_probe", Success: true, ObservedAt: now.Add(time.Second)})
+	for i := 1; i <= 3; i++ {
+		observation := ProviderObservation{ID: NewID("pob"), ProviderID: provider.ID, Source: "active_probe", ObservedAt: now.Add(time.Duration(i+1) * time.Second)}
+		if _, err := store.RecordProviderProbe(context.Background(), observation); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := store.GetProvider(provider.ID); !ok || got.Healthy != (i < 3) {
+			t.Fatalf("health after %d failures since manual success = %t, found = %t", i, got.Healthy, ok)
+		}
+	}
+	// A delayed success must not undo a more recent manual failure.
+	manual := ProviderObservation{ID: NewID("pob"), ProviderID: provider.ID, Source: "manual_probe", ObservedAt: now.Add(6 * time.Second)}
+	delayed := ProviderObservation{ID: NewID("pob"), ProviderID: provider.ID, Source: "active_probe", Success: true, ObservedAt: now.Add(5 * time.Second)}
+	for _, sample := range []ProviderObservation{manual, delayed, delayed} {
+		if got, err := store.RecordProviderProbe(context.Background(), sample); err != nil || got.Healthy {
+			t.Fatalf("delayed probe overrode manual failure: healthy=%t, err=%v", got.Healthy, err)
+		}
+	}
+	if failures, err := store.ProviderProbeFailures(context.Background()); err != nil || !failures[provider.ID].IsZero() {
+		t.Fatalf("manual failure counted as a scheduled failure: %v, %v", failures[provider.ID], err)
+	}
 }
 
 func TestProviderMonitoringAggregationParity(t *testing.T) {

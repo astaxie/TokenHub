@@ -523,11 +523,10 @@ func registerBuiltinPluginActions(server *Server, actions builtinActionRegistrar
 			return pluginmeta.ActionResult{}, NewHTTPError(http.StatusInternalServerError, "provider_adapter_missing", "Dify adapter is unavailable")
 		}
 		probe, err := adapter.Probe(ctx, provider, ProviderResource{}, adapter.DefaultProbeRequest())
-		if err != nil {
-			_, _ = server.store.SetProviderHealth(provider.ID, false)
-			return pluginmeta.ActionResult{}, err
+		if _, writeErr := server.integrations.recordManualProbe(ctx, provider.ID, err == nil); writeErr != nil {
+			return pluginmeta.ActionResult{}, writeErr
 		}
-		if _, err := server.store.SetProviderHealth(provider.ID, true); err != nil {
+		if err != nil {
 			return pluginmeta.ActionResult{}, err
 		}
 		return pluginmeta.ActionResult{Data: probe}, nil
