@@ -48,6 +48,7 @@ describe("providerBrandIconSource", () => {
     expect(providerBrandIconSource(entry("stepfun", "openai_compatible", "Stepfun"))).toBe("/provider-icons/stepfun-color.svg");
     expect(providerBrandIconSource(entry("kimi", "openai_compatible", "Kimi"))).toBe("/provider-icons/kimi-color.svg");
     expect(providerBrandIconSource(entry("moonshot", "openai_compatible", "Moonshot"))).toBe("/provider-icons/moonshot.svg");
+    expect(providerBrandIconSource(entry("aiapi-network", "openai_compatible", "AI API (aiapi.network)"))).toBe("/provider-icons/aiapi-network.svg");
     expect(providerBrandIconSource(entry("openai-compatible", "openai_compatible", "OpenAI-Compatible"))).toBe("");
     expect(providerBrandIconSource(entry("private-gateway", "openai_compatible", "Private Gateway"))).toBe("");
     expect(providerBrandIconSource(entry("bailing", "openai_compatible", "Bailing"))).toBe("");

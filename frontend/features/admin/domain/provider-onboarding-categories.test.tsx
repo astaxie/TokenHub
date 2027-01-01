@@ -3,7 +3,7 @@ import { providerCatalogCategory } from "./provider-onboarding-categories";
 
 describe("providerCatalogCategory", () => {
   it.each([
-    "302ai", "aihubmix", "atlas-cloud", "dmxapi", "fireworks-ai", "firepass", "openrouter",
+    "302ai", "aiapi-network", "aihubmix", "atlas-cloud", "dmxapi", "fireworks-ai", "firepass", "openrouter",
     "siliconflow", "siliconflow-com", "togetherai", "amazon-bedrock", "azure",
     "google-vertex", "cloudflare-ai-gateway", "github-models", "vercel", "zenmux",
   ])("classifies the known hosted model directory %s as an aggregator", (id) => {

@@ -1,0 +1,93 @@
+{
+  "id": "aiapi-network",
+  "type": "openai_compatible",
+  "api": "https://api.aiapi.network/v1",
+  "name": "AI API (aiapi.network)",
+  "display_name": "AI API (aiapi.network)",
+  "doc": "https://docs.aiapi.network",
+  "metadata": {
+    "upstream_source": "https://aiapi.network/models",
+    "catalog_reviewed_at": "2026-12-31",
+    "pricing_status": "unverified",
+    "pricing_note": "Current prices must be configured before publishing; omitted prices do not mean free inference."
+  },
+  "models": [
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "family": "deepseek",
+      "attachment": true,
+      "reasoning": {
+        "supported": true
+      },
+      "tool_call": true,
+      "tool_choice": true,
+      "structured_output": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "display_name": "DeepSeek V4.1 Flash",
+      "type": "chat",
+      "endpoints": "chat/completions",
+      "temperature": true,
+      "top_p": true,
+      "stop": true,
+      "seed": true,
+      "metadata": {
+        "upstream_source": "https://aiapi.network/models/deepseek-v4.1-flash",
+        "catalog_reviewed_at": "2026-12-31",
+        "pricing_status": "unverified",
+        "pricing_note": "Current prices must be configured before publishing; omitted prices do not mean free inference."
+      }
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM 5.3 Flash",
+      "family": "glm",
+      "attachment": true,
+      "reasoning": {
+        "supported": true
+      },
+      "tool_call": true,
+      "tool_choice": true,
+      "structured_output": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "display_name": "GLM 5.3 Flash",
+      "type": "chat",
+      "endpoints": "chat/completions",
+      "temperature": true,
+      "top_p": true,
+      "stop": true,
+      "seed": true,
+      "metadata": {
+        "upstream_source": "https://aiapi.network/models/glm-5.3-flash",
+        "catalog_reviewed_at": "2026-12-31",
+        "pricing_status": "unverified",
+        "pricing_note": "Current prices must be configured before publishing; omitted prices do not mean free inference."
+      }
+    }
+  ]
+}
