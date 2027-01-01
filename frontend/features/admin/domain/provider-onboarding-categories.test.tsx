@@ -5,7 +5,7 @@ describe("providerCatalogCategory", () => {
   it.each([
     "302ai", "aihubmix", "atlas-cloud", "dmxapi", "fireworks-ai", "firepass", "openrouter",
     "siliconflow", "siliconflow-com", "togetherai", "amazon-bedrock", "azure",
-    "google-vertex", "cloudflare-ai-gateway", "github-models", "vercel", "zenmux",
+    "google-vertex", "cloudflare-ai-gateway", "github-models", "martllm", "vercel", "zenmux",
   ])("classifies the known hosted model directory %s as an aggregator", (id) => {
     expect(providerCatalogCategory({ id, type: "openai_compatible" })).toBe("aggregator");
   });
