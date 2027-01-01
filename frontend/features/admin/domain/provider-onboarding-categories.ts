@@ -5,7 +5,7 @@ export type ProviderCatalogCategory = "provider" | "aggregator" | "local";
 // Catalog identities come from data/builtin-plugins/providers/*/plugin.yaml.
 // This is a service directory classification, not a model-family or protocol map.
 const aggregatorIDs = new Set([
-  "302ai", "abacus", "aihubmix", "amazon-bedrock", "anyapi", "azure",
+  "302ai", "abacus", "aihubmix", "amazon-bedrock", "anyapi", "atlas-cloud", "azure",
   "azure-cognitive-services", "azure-openai", "bedrock", "burncloud", "cherryin",
   "cloudflare-ai-gateway", "cloudflare-workers-ai", "databricks", "deepinfra",
   "dmxapi", "fastrouter", "firepass", "fireworks", "fireworks-ai", "github-models",
