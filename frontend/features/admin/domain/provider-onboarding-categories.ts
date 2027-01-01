@@ -10,7 +10,7 @@ const aggregatorIDs = new Set([
   "cloudflare-ai-gateway", "cloudflare-workers-ai", "databricks", "deepinfra",
   "dmxapi", "fastrouter", "firepass", "fireworks", "fireworks-ai", "github-models",
   "google-vertex", "google-vertex-anthropic", "helicone", "huggingface", "jiekou",
-  "kilo", "llmgateway", "merge-gateway", "modelscope", "nano-gpt", "neon",
+  "kilo", "llmgateway", "martllm", "merge-gateway", "modelscope", "nano-gpt", "neon",
   "novita-ai", "openrouter", "orcarouter", "poe", "ppinfra", "qiniu-ai",
   "requesty", "routing-run", "sap-ai-core", "siliconflow", "siliconflow-com",
   "snowflake-cortex", "tencent-tokenhub", "together", "togetherai", "tokenflux",
