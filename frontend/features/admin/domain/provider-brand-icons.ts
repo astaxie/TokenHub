@@ -49,6 +49,7 @@ const providerIconRules: ProviderIconRule[] = [
   { asset: "siliconcloud-color.svg", exact: ["siliconflow", "siliconflow-com"] },
   { asset: "modelscope-color.svg", exact: ["modelscope"] },
   { asset: "openrouter-color.svg", exact: ["openrouter"] },
+  { asset: "aiapi-network.svg", exact: ["aiapi-network"] },
   { asset: "groq.svg", exact: ["groq"] },
   { asset: "together-color.svg", exact: ["togetherai", "together"] },
   { asset: "fireworks-color.svg", exact: ["fireworks-ai", "firepass", "fireworks"] },
