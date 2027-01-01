@@ -48,6 +48,8 @@ export type Project = {
   status: string;
   default_quota_ref?: string;
   created_at?: string;
+  effective_role?: "owner" | "maintainer" | "developer" | "viewer";
+  can_issue_api_keys?: boolean;
 };
 
 export type APIKey = {

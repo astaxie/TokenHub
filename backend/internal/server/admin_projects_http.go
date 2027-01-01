@@ -75,7 +75,7 @@ func (s *Server) handleAdminProjectsPost(w http.ResponseWriter, r *http.Request)
 	if link, found := projectTeamByID(project.Teams, project.TeamID); found {
 		s.recordAdminAudit(r, user, "create", "project_team", projectTeamAuditID(project.ID, link.TeamID), nil, link)
 	}
-	writeJSON(w, http.StatusCreated, project)
+	writeJSON(w, http.StatusCreated, s.annotateProjectForUser(user, project))
 }
 
 func (s *Server) handleAdminProjectNested(w http.ResponseWriter, r *http.Request) {
@@ -212,7 +212,7 @@ func (s *Server) serveAdminProjectPatch(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, project)
+	writeJSON(w, http.StatusOK, s.annotateProjectForUser(user, project))
 }
 
 func (s *Server) serveAdminProjectDelete(w http.ResponseWriter, r *http.Request, user AdminUser, projectID string) {
@@ -240,7 +240,7 @@ func (s *Server) serveAdminProjectDelete(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) serveAdminProjectKeysGet(w http.ResponseWriter, r *http.Request, user AdminUser, projectID string) {
-	if !s.canUseProjectForAPIKey(user, projectID) {
+	if !s.canReadProjectAPIKeys(user, projectID) {
 		writeError(w, r, NewHTTPError(403, "project_forbidden", "Project is not available for this user"))
 		return
 	}
@@ -1041,7 +1041,7 @@ func (s *Server) personalAPIKeyProject(user AdminUser) (Project, error) {
 		return Project{}, NewHTTPError(400, "project_required", "Project ID is required")
 	}
 	for _, project := range s.store.ListProjects() {
-		if project.ID == defaultProjectID || (project.Status != "" && project.Status != StatusActive) {
+		if project.ID == defaultProjectID || !projectStatusAllowsAPIKeyIssuance(project) {
 			continue
 		}
 		if s.canUseProjectForAPIKey(user, project.ID) {
@@ -1049,7 +1049,7 @@ func (s *Server) personalAPIKeyProject(user AdminUser) (Project, error) {
 		}
 	}
 	project, ok := s.store.GetProject(defaultProjectID)
-	if !ok || (project.Status != "" && project.Status != StatusActive) {
+	if !ok || !projectStatusAllowsAPIKeyIssuance(project) {
 		return Project{}, NewHTTPError(409, "default_project_unavailable", "Default project is unavailable")
 	}
 	return project, nil

@@ -280,14 +280,27 @@ export function projectOptionLabel(data: AppData, project: Project) {
     .join(" / ");
 }
 
+function activeTeamIDs(data: AppData) {
+  return new Set(
+    (data.resources.teams ?? [])
+      .filter((team) => team.status === "" || team.status === "active")
+      .map((team) => team.id),
+  );
+}
+
 export function projectCanIssueKey(data: AppData, project: Project, currentUser?: AdminUser | null) {
   if (project.status !== "active") return false;
+  if (currentUser && appRole(currentUser.role) === "security") return false;
+  if (typeof project.can_issue_api_keys === "boolean") return project.can_issue_api_keys;
   if (!currentUser) return true;
   const role = appRole(currentUser.role);
   if (role === "admin") return true;
-  if (role === "security") return false;
   if (project.owner_user_id && project.owner_user_id === currentUser.id) return true;
-  if (projectTeamRoleRank(projectTeamRoleForUser(project, currentUser)) >= projectTeamRoleRank("developer")) return true;
+  if (project.effective_role) {
+    return projectTeamRoleRank(project.effective_role) >= projectTeamRoleRank("developer")
+      || projectIssueMembership(data, project.id, currentUser.id);
+  }
+  if (projectTeamRoleRank(projectTeamRoleForUser(project, currentUser, activeTeamIDs(data))) >= projectTeamRoleRank("developer")) return true;
   return projectIssueMembership(data, project.id, currentUser.id);
 }
 
@@ -295,15 +308,19 @@ export function userTeamIDs(user?: AdminUser | null) {
   return Array.from(new Set([user?.team_id, ...(user?.team_ids ?? [])].filter((teamID): teamID is string => Boolean(teamID))));
 }
 
-export function projectTeamRoleForUser(project: Project, user: AdminUser) {
+export function projectTeamRoleForUser(project: Project, user: AdminUser, activeTeams: Set<string>) {
   const memberships = new Set(userTeamIDs(user));
+  const consoleRole = appRole(user.role);
   let result = "";
   for (const link of project.teams ?? []) {
+    if (!activeTeams.has(link.team_id)) continue;
     if (!memberships.has(link.team_id)) continue;
     let role = link.role;
     if (role === "team_leader") {
-      if (appRole(user.role) !== "team_leader") continue;
+      if (consoleRole !== "team_leader") continue;
       role = "maintainer";
+    } else if (role === "maintainer" && consoleRole !== "team_leader" && consoleRole !== "admin") {
+      role = "developer";
     }
     if (projectTeamRoleRank(role) > projectTeamRoleRank(result)) result = role;
   }

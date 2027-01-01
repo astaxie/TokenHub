@@ -108,19 +108,52 @@ func (s *Server) canViewGlobalOperations(user AdminUser) bool {
 	return isPlatformAdminRole(role) || role == "security_admin"
 }
 
-func (s *Server) filterProjectsForUser(user AdminUser, projects []Project) []Project {
+func (s *Server) effectiveProjectRole(user AdminUser, project Project, memberships []AdminResource, activeTeams map[string]bool) string {
 	if s.canViewGlobalOperations(user) {
-		return projects
+		if isPlatformAdminRole(user.Role) {
+			return "owner"
+		}
+		return "viewer"
 	}
-	memberships := s.store.ListResources("project-members")
-	activeTeams := s.activeTeamIDSet()
+	return projectAccessRole(user, project, memberships, activeTeams)
+}
+
+func (s *Server) filterProjectsForUser(user AdminUser, projects []Project) []Project {
+	if len(projects) == 0 {
+		return []Project{}
+	}
+	var memberships []AdminResource
+	var activeTeams map[string]bool
+	if !s.canViewGlobalOperations(user) {
+		memberships = s.store.ListResources("project-members")
+		activeTeams = s.activeTeamIDSet()
+	}
 	out := make([]Project, 0, len(projects))
 	for _, project := range projects {
-		if projectAccessRole(user, project, memberships, activeTeams) != "" {
-			out = append(out, project)
+		effectiveRole := s.effectiveProjectRole(user, project, memberships, activeTeams)
+		if effectiveRole == "" {
+			continue
 		}
+		canIssue := projectCanIssueAPIKeysWithRole(user, project, effectiveRole, memberships)
+		project.EffectiveRole = effectiveRole
+		project.CanIssueAPIKeys = &canIssue
+		out = append(out, project)
 	}
 	return out
+}
+
+func (s *Server) annotateProjectForUser(user AdminUser, project Project) Project {
+	var memberships []AdminResource
+	var activeTeams map[string]bool
+	if !s.canViewGlobalOperations(user) {
+		memberships = s.store.ListResources("project-members")
+		activeTeams = s.activeTeamIDSet()
+	}
+	effectiveRole := s.effectiveProjectRole(user, project, memberships, activeTeams)
+	canIssue := projectCanIssueAPIKeysWithRole(user, project, effectiveRole, memberships)
+	project.EffectiveRole = effectiveRole
+	project.CanIssueAPIKeys = &canIssue
+	return project
 }
 
 func (s *Server) canAccessProject(user AdminUser, project Project) bool {
@@ -168,6 +201,10 @@ func projectAccessRole(user AdminUser, project Project, memberships []AdminResou
 				continue
 			}
 			candidate = "maintainer"
+		} else if candidate == "maintainer" && normalizeAdminRole(user.Role) != "team_leader" && !isPlatformAdminRole(user.Role) {
+			// Team-level maintainer grants allow team leaders to manage the project,
+			// while ordinary team members stay scoped to developer-level self-service.
+			candidate = "developer"
 		}
 		role = higherProjectAccessRole(role, candidate)
 	}
@@ -644,27 +681,55 @@ func (s *Server) canAccessAPIKey(user AdminUser, key APIKey) bool {
 	return canAccessAPIKeyWithProjects(user, key, projects, s.store.ListResources("project-members"), s.activeTeamIDSet())
 }
 
-func (s *Server) canUseProjectForAPIKey(user AdminUser, projectID string) bool {
-	role := normalizeAdminRole(user.Role)
-	if isPlatformAdminRole(role) {
-		return true
-	}
-	project, ok := s.store.GetProject(projectID)
-	if !ok || project.Status != "" && project.Status != StatusActive {
+func projectStatusAllowsAPIKeyIssuance(project Project) bool {
+	return project.Status == "" || project.Status == StatusActive
+}
+
+func projectCanIssueAPIKeysWithRole(user AdminUser, project Project, effectiveRole string, memberships []AdminResource) bool {
+	if !projectStatusAllowsAPIKeyIssuance(project) {
 		return false
 	}
-	memberships := s.store.ListResources("project-members")
-	if projectAccessRoleRank(projectAccessRole(user, project, memberships, s.activeTeamIDSet())) >= projectAccessRoleRank("developer") {
+	if !canAdmin(user.Role, "api_key", http.MethodPost) {
+		return false
+	}
+	if isPlatformAdminRole(user.Role) {
+		return true
+	}
+	if projectAccessRoleRank(effectiveRole) >= projectAccessRoleRank("developer") {
 		return true
 	}
 	return projectMembersCanIssueKey(memberships, user, project.ID)
 }
 
-func canAccessAPIKeyWithProjects(user AdminUser, key APIKey, projects map[string]Project, memberships []AdminResource, activeTeams map[string]bool) bool {
-	if strings.TrimSpace(key.OwnerUserID) != "" && key.OwnerUserID == user.ID {
+func (s *Server) canUseProjectForAPIKey(user AdminUser, projectID string) bool {
+	project, ok := s.store.GetProject(projectID)
+	if !ok {
+		return false
+	}
+	annotated := s.annotateProjectForUser(user, project)
+	return annotated.CanIssueAPIKeys != nil && *annotated.CanIssueAPIKeys
+}
+
+func (s *Server) canReadProjectAPIKeys(user AdminUser, projectID string) bool {
+	if !canAdmin(user.Role, "api_key", http.MethodGet) {
+		return false
+	}
+	if isPlatformAdminRole(user.Role) {
 		return true
 	}
-	if strings.TrimSpace(key.OwnerUserID) == "" && key.Metadata != nil && key.Metadata["created_by"] == user.ID {
+	project, ok := s.store.GetProject(projectID)
+	if !ok {
+		return false
+	}
+	return s.canAccessProject(user, project)
+}
+
+func canAccessAPIKeyWithProjects(user AdminUser, key APIKey, projects map[string]Project, memberships []AdminResource, activeTeams map[string]bool) bool {
+	ownerUserID := strings.TrimSpace(key.OwnerUserID)
+	if ownerUserID != "" && ownerUserID == user.ID {
+		return true
+	}
+	if ownerUserID == "" && key.Metadata != nil && strings.TrimSpace(key.Metadata["created_by"]) == user.ID {
 		return true
 	}
 	project, ok := projects[key.ProjectID]
@@ -675,7 +740,8 @@ func canAccessAPIKeyWithProjects(user AdminUser, key APIKey, projects map[string
 }
 
 func canManageAPIKeyWithProjects(user AdminUser, key APIKey, projects map[string]Project, memberships []AdminResource, activeTeams map[string]bool) bool {
-	if key.Metadata != nil && strings.TrimSpace(key.Metadata["created_by"]) == user.ID {
+	ownerUserID := strings.TrimSpace(key.OwnerUserID)
+	if (ownerUserID == "" || ownerUserID == user.ID) && key.Metadata != nil && strings.TrimSpace(key.Metadata["created_by"]) == user.ID {
 		return true
 	}
 	project, ok := projects[key.ProjectID]
@@ -683,6 +749,16 @@ func canManageAPIKeyWithProjects(user AdminUser, key APIKey, projects map[string
 		return false
 	}
 	return projectAccessRoleRank(projectAccessRole(user, project, memberships, activeTeams)) >= projectAccessRoleRank("maintainer")
+}
+
+func imageJobAccessible(project Project, key APIKey, job ImageJob) bool {
+	if job.ProjectID != project.ID || job.APIKeyID != key.ID {
+		return false
+	}
+	if attributed := strings.TrimSpace(job.AttributedUserID); attributed != "" && attributed != usageAttributionUserID(key, project) {
+		return false
+	}
+	return job.Model == "" || modelAllowedByScopes(project, key, job.Model)
 }
 
 func projectMembersCanIssueKey(memberships []AdminResource, user AdminUser, projectID string) bool {
