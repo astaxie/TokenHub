@@ -64,5 +64,6 @@ func resetProviderAccountCredentials(resource *ProviderResource) {
 	for _, key := range providerAccountProtectedOptions {
 		delete(resource.Options, key)
 	}
+	delete(resource.Options, chatGPTAccountManualModelsOption)
 	delete(resource.Options, "scopes")
 }

@@ -315,6 +315,11 @@ func (s *GormStore) preserveProviderAccountProtectedOptions(current map[string]s
 	for key, value := range patch.Options {
 		options[key] = value
 	}
+	if resourceType == ProviderResourceChatGPTSubscription {
+		if _, supplied := options[chatGPTAccountManualModelsOption]; !supplied && current[chatGPTAccountManualModelsOption] != "" {
+			options[chatGPTAccountManualModelsOption] = current[chatGPTAccountManualModelsOption]
+		}
+	}
 	for _, key := range protectedOptions {
 		if openAIAccountAuthenticationPatch(patch.Credentials) && (key == "has_refresh_token" || key == providerResourceReauthorizationRequiredOption) {
 			delete(options, key)
