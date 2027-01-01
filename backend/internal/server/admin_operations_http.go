@@ -110,7 +110,7 @@ func (s *Server) ensureDefaultMonitors() {
 	createdIDs := map[string]bool{}
 	for _, item := range existing {
 		if stringField(item.Fields, "managed_by") == "tokenhub_auto" && !liveTargets[stringField(item.Fields, "auto_key")] {
-			if err := s.store.DeleteResource("monitors", item.ID); err == nil {
+			if deleted, err := s.store.DeleteAutoMonitorIfUnchanged(item); err == nil && deleted {
 				continue
 			}
 		}
@@ -204,13 +204,34 @@ func autoMonitorLiveTargets(targets MonitorTargets) map[string]bool {
 	for _, resource := range targets.Resources {
 		live["resource:"+resource.ID] = true
 	}
-	for _, model := range targets.Models {
-		live["model:"+strings.TrimSpace(model.Name)] = true
-	}
+	routed := map[string]bool{}
 	for _, route := range targets.Routes {
-		live["model:"+strings.TrimSpace(route.ModelName)] = true
+		name := strings.TrimSpace(route.ModelName)
+		routed[name] = true
+		live["model:"+name] = true
+	}
+	for _, model := range targets.Models {
+		name := strings.TrimSpace(model.Name)
+		if routed[name] || !referenceOnlyCatalogModel(model) {
+			live["model:"+name] = true
+		}
 	}
 	return live
+}
+
+// referenceOnlyCatalogModel reports whether a model row is only a reference
+// from the standard or provider catalog rather than a published model. Deleting
+// a published catalog model restores such a row under the same name, so it must
+// not keep the deleted publication's monitor alive.
+func referenceOnlyCatalogModel(model Model) bool {
+	if model.Metadata[modelDirectoryRoleKey] == modelDirectoryRoleExternal {
+		return false
+	}
+	switch model.Metadata["source"] {
+	case "tokenhub-standard-catalog", "public-provider-conf":
+		return true
+	}
+	return false
 }
 
 func autoMonitorID(kind string, target string) string {

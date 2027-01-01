@@ -170,6 +170,7 @@ type Store interface {
 	CreateRoute(route ModelRoute) (ModelRoute, error)
 	ListRoutes() []ModelRoute
 	ListMonitorTargets() (MonitorTargets, error)
+	DeleteAutoMonitorIfUnchanged(observed AdminResource) (bool, error)
 	UpdateRoute(id string, patch ModelRoute) (ModelRoute, error)
 	UpdateModelRoutePolicy(modelName string, policy ModelRoutePolicy) ([]ModelRoute, error)
 	DeleteRoute(id string) error
