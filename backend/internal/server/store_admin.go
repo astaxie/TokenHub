@@ -251,10 +251,20 @@ func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
 	fields["model"] = result.ModelName
 	monitor.Fields = fields
 	monitor.UpdatedAt = time.Now().UTC()
-	if err := s.db.Save(&monitor).Error; err != nil {
-		return MonitorRunResult{}, err
-	}
-	if result.Status != "ok" {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		// Update only: another instance may have deleted the monitor since it was
+		// read, and Save would insert it again.
+		update := tx.Model(&AdminResource{}).Where("kind = ? AND id = ?", "monitors", monitor.ID).
+			Select("fields", "updated_at").Updates(&monitor)
+		if update.Error != nil {
+			return update.Error
+		}
+		if update.RowsAffected == 0 {
+			return NewHTTPError(http.StatusNotFound, "monitor_not_found", "Monitor not found")
+		}
+		if result.Status == "ok" {
+			return nil
+		}
 		alert := AlertEvent{
 			ID:         NewID("alt"),
 			ScopeType:  "monitor",
@@ -265,10 +275,11 @@ func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
 			ResourceID: result.TargetID,
 			CreatedAt:  time.Now().UTC(),
 		}
-		if err := s.db.Create(&alert).Error; err != nil {
-			return MonitorRunResult{}, err
-		}
 		result.AlertID = alert.ID
+		return tx.Create(&alert).Error
+	})
+	if err != nil {
+		return MonitorRunResult{}, err
 	}
 	return result, nil
 }

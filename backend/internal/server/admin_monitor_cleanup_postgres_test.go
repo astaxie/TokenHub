@@ -3,6 +3,7 @@
 package server
 
 import (
+	"net/http"
 	"testing"
 
 	"gorm.io/gorm"
@@ -84,5 +85,58 @@ func TestPostgresAutoMonitorCleanupSeesTargetRestoredByAnotherInstance(t *testin
 				t.Fatalf("deleted=%v kept=%v, want deleted=%v", deleted, kept, test.deleted)
 			}
 		})
+	}
+}
+
+// TestPostgresMonitorRunDoesNotRestoreMonitorDeletedByAnotherInstance deletes the monitor
+// from a second instance after RunMonitor read it and before it saves the result.
+func TestPostgresMonitorRunDoesNotRestoreMonitorDeletedByAnotherInstance(t *testing.T) {
+	admin, pgURL := openPostgresAdmin(t)
+	dsn, err := withSearchPath(pgURL, createPostgresSchema(t, admin, "tokenhub_pg_monitor_run_"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	openStore := func() *GormStore {
+		t.Helper()
+		store, err := NewStoreWithDialect(dsn, Config{Environment: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		return store
+	}
+	running, cleaning := openStore(), openStore()
+	monitor := running.CreateResource("monitors", AdminResource{Name: "Gone", Status: StatusActive, Fields: map[string]any{
+		"managed_by": "tokenhub_auto", "auto_key": "model:gone-model", "target_type": "model", "model": "gone-model",
+	}})
+	observed, ok := autoMonitorForTest(cleaning, monitor.ID)
+	if !ok {
+		t.Fatal("monitor was not created")
+	}
+	cleaned := false
+	if err := running.db.Callback().Update().Before("gorm:update").Register("test:clean_monitor", func(*gorm.DB) {
+		if cleaned {
+			return
+		}
+		cleaned = true
+		if deleted, err := cleaning.DeleteAutoMonitorIfUnchanged(observed); err != nil || !deleted {
+			t.Errorf("cleanup: deleted=%v err=%v", deleted, err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := running.RunMonitor(monitor.ID); err == nil || AsHTTPError(err).Status != http.StatusNotFound {
+		t.Fatalf("expected monitor_not_found, got %v", err)
+	}
+	if !cleaned {
+		t.Fatal("the cleanup between read and save was not exercised")
+	}
+	if _, ok := autoMonitorForTest(running, monitor.ID); ok {
+		t.Fatal("the run restored the deleted monitor")
+	}
+	var alerts int64
+	if err := running.db.Model(&AlertEvent{}).Where("scope_id = ?", monitor.ID).Count(&alerts).Error; err != nil || alerts != 0 {
+		t.Fatalf("alerts=%d err=%v, want none for the deleted monitor", alerts, err)
 	}
 }
