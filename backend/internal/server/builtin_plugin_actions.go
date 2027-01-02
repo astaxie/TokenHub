@@ -692,6 +692,44 @@ func registerBuiltinPluginActions(server *Server, actions builtinActionRegistrar
 		}
 		return pluginmeta.ActionResult{Data: map[string]any{"credential_summary": providerAccountCredentialSummary(credentials)}}, nil
 	}))
+	mustRegisterPluginAction(actions, pluginmeta.ActionDescriptor{
+		PluginID:   "tokenhub.provider.openai-compatible",
+		ActionID:   "openai_compatible.quota.read",
+		Kind:       pluginmeta.ActionKindRead,
+		Title:      "Read OpenCode Go quota",
+		Capability: "quota.read",
+		Subject:    ProviderOpenAICompatible,
+		InputSchema: map[string]any{
+			"type":     "object",
+			"required": []string{"resource_id"},
+			"properties": map[string]any{
+				"resource_id": map[string]any{"type": "string"},
+				"refresh":     map[string]any{"type": "boolean"},
+			},
+		},
+		OutputSchema: actionObjectSchema([]string{"fetched_at"}, map[string]string{
+			"used_percent":      "number",
+			"remaining_percent": "number",
+			"limit_reached":     "boolean",
+			"windows":           "array",
+			"fetched_at":        "integer",
+		}),
+	}, pluginmeta.ActionHandlerFunc(func(ctx context.Context, invocation pluginmeta.ActionInvocation) (pluginmeta.ActionResult, error) {
+		var payload struct {
+			ResourceID string `json:"resource_id"`
+			Refresh    bool   `json:"refresh"`
+		}
+		if len(invocation.Payload) > 0 {
+			if err := json.Unmarshal(invocation.Payload, &payload); err != nil {
+				return pluginmeta.ActionResult{}, NewHTTPError(http.StatusBadRequest, "invalid_plugin_action_payload", "Plugin action payload is invalid")
+			}
+		}
+		quota, err := server.queryOpenCodeGoQuotaCached(ctx, payload.ResourceID, payload.Refresh)
+		if err != nil {
+			return pluginmeta.ActionResult{}, err
+		}
+		return pluginmeta.ActionResult{Data: quota}, nil
+	}))
 }
 func openAICodexImageCapabilityActionDescriptor() pluginmeta.ActionDescriptor {
 	return pluginmeta.ActionDescriptor{

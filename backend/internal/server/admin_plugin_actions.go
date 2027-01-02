@@ -260,12 +260,22 @@ func (s *Server) applyQuotaReadActionSideEffects(ctx context.Context, descriptor
 	if resourceID == "" {
 		return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_missing_resource", "Quota read action returned quota without a resource_id target")
 	}
-	resource, ok := s.store.GetProviderResource(resourceID)
-	if !ok {
+	// The built-in OpenCode Go action already persists its result under the
+	// account revision check. A second generic write could restore stale quota.
+	if descriptor.PluginID == "tokenhub.provider.openai-compatible" && descriptor.ActionID == "openai_compatible.quota.read" {
+		normalized, _, _, ok := pluginActionResultQuotaSnapshot(result.Data, time.Now().UTC())
+		if !ok {
+			return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_invalid_result", "Quota read action returned an invalid quota snapshot")
+		}
+		result.Data = normalized
+		return result, nil
+	}
+	resource, hasResource := s.store.GetProviderResource(resourceID)
+	if !hasResource {
 		return result, NewHTTPError(http.StatusNotFound, "provider_resource_not_found", "Provider resource not found")
 	}
-	provider, ok := s.providerByID(resource.ProviderID)
-	if !ok {
+	provider, providerOK := s.providerByID(resource.ProviderID)
+	if !providerOK {
 		return result, NewHTTPError(http.StatusNotFound, "provider_not_found", "Provider not found")
 	}
 	if descriptor.Subject != "" && descriptor.Subject != provider.Type {

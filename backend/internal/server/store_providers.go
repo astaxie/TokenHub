@@ -152,6 +152,7 @@ func (s *GormStore) UpdateProvider(id string, patch Provider) (Provider, error) 
 	if err := s.db.First(&provider, "id = ?", id).Error; err != nil {
 		return Provider{}, notFound(err, "provider_not_found", "Provider not found")
 	}
+	before := provider
 	if patch.Name != "" {
 		provider.Name = patch.Name
 	}
@@ -202,7 +203,7 @@ func (s *GormStore) UpdateProvider(id string, patch Provider) (Provider, error) 
 			return Provider{}, err
 		}
 	}
-	if err := s.db.Save(&provider).Error; err != nil {
+	if err := s.saveProviderWithQuotaInvalidation(before, provider); err != nil {
 		return Provider{}, err
 	}
 	provider.APIKey = ""
@@ -248,8 +249,11 @@ func (s *GormStore) DeleteProvider(id string) error {
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var provider Provider
-		if err := tx.First(&provider, "id = ?", id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&provider, "id = ?", id).Error; err != nil {
 			return notFound(err, "provider_not_found", "Provider not found")
+		}
+		if err := tx.Where("resource_id = ?", id).Delete(&ProviderResourceObservation{}).Error; err != nil {
+			return err
 		}
 		var resourceIDs []string
 		if err := tx.Model(&ProviderResource{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("provider_id = ?", id).Order("id").Pluck("id", &resourceIDs).Error; err != nil {
@@ -643,9 +647,10 @@ func (s *GormStore) updateProviderResourceLocked(ctx context.Context, id string,
 		); err != nil {
 			return err
 		}
-		if patch.Credentials != nil && patch.Credentials.Replace {
-			if err := tx.Model(&ProviderResourceObservation{}).Where("resource_id = ?", resource.ID).
-				Updates(map[string]any{"quota_snapshot": "", "quota_fetched_at": nil}).Error; err != nil {
+		quotaChanged := (beforeProvider.Type == ProviderOpenAICompatible || provider.Type == ProviderOpenAICompatible) &&
+			(before.ProviderID != resource.ProviderID || before.ResourceType != resource.ResourceType || before.BaseURL != resource.BaseURL || before.APIKey != resource.APIKey || before.CredentialBlob != resource.CredentialBlob)
+		if quotaChanged || (patch.Credentials != nil && patch.Credentials.Replace) {
+			if err := clearProviderQuotaSnapshots(tx, []string{resource.ID}); err != nil {
 				return err
 			}
 		}

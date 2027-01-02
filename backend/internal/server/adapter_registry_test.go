@@ -63,8 +63,8 @@ var builtinAdapterCapabilities = map[string][]AdapterCapability{
 	},
 	ProviderOpenAICompatible: {
 		AdapterCapabilityChat, AdapterCapabilityChatStream,
-		AdapterCapabilityEmbeddings, AdapterCapabilityMedia, AdapterCapabilityProbe, AdapterCapabilityRerank,
-		AdapterCapabilityResponses, AdapterCapabilityResponseStream, AdapterCapabilityTranscription,
+		AdapterCapabilityEmbeddings, AdapterCapabilityMedia, AdapterCapabilityProbe,
+		AdapterCapabilityQuota, AdapterCapabilityRerank, AdapterCapabilityResponses, AdapterCapabilityResponseStream, AdapterCapabilityTranscription,
 	},
 	ProviderOpenAICodex: {
 		AdapterCapabilityImageGenerate, AdapterCapabilityModels,

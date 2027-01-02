@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Provider, ProviderMonitoringSnapshot, ProviderQuotaSummary } from "../core/types";
 import { emptyData } from "../domain/catalog";
 import { providerConfig } from "../resources/provider-model-config";
-import { ProviderAccountQuota, ProviderChannelTable } from "./crud-projects";
+import { ProviderAccountQuota, ProviderChannelTable, providerMonitorRowsFromSnapshots } from "./crud-projects";
 
 const provider: Provider = { id: "prv_test", name: "Example Provider", type: "openai_compatible", base_url: "https://provider.example/v1", status: "active", healthy: true, priority: 1 };
 
@@ -23,6 +23,36 @@ function setup(snapshot?: ProviderMonitoringSnapshot, readOnly = false, configur
 }
 
 describe("Provider management view", () => {
+  it("shows a neutral quota state when no accounts can be queried", () => {
+    const quota = { supported: true, limit_reached: false, successful_accounts: 0, failed_accounts: 0, accounts: [] };
+    render(<ProviderAccountQuota quota={quota} refreshing={{}} resources={[]} onRefresh={vi.fn()} />);
+    expect(screen.getByText("-")).toBeVisible();
+    expect(screen.queryByText("查询失败")).not.toBeInTheDocument();
+  });
+
+  it("discards manual quota results when a new monitoring snapshot arrives", () => {
+    const snapshot: ProviderMonitoringSnapshot = {
+      provider, adapter: { type: provider.type, capabilities: ["chat"] },
+      route_count: 0, active_route_count: 0, resource_count: 0, active_resource_count: 0, healthy_resource_count: 0,
+      state: "unknown", status_label: "Unknown", status_detail: "",
+      configuration: { state: "healthy", source: "configuration", samples: 0 },
+      resources: { state: "unknown", source: "resources", samples: 0 },
+      active_probe: { state: "unknown", source: "active_probe", samples: 0 },
+      gateway: { state: "unknown", source: "gateway_request", samples: 0 },
+      quota: { supported: true, limit_reached: false, successful_accounts: 0, failed_accounts: 0, accounts: [] },
+      quality_score: 0, trend: [],
+    };
+    const quota = { ...snapshot.quota, remaining_percent: 30, successful_accounts: 1, accounts: [{
+      resource_id: "old-key", resource_name: "Old account", quota: { remaining_percent: 30 },
+    }] };
+    const data = { ...emptyData(), providerMonitoring: [snapshot] };
+    const overrides = { [provider.id]: { snapshot, quota } };
+    expect(providerMonitorRowsFromSnapshots(data, [provider], overrides)[0].quota).toBe(quota);
+
+    data.providerMonitoring = [{ ...snapshot, quota: { ...snapshot.quota } }];
+    expect(providerMonitorRowsFromSnapshots(data, [provider], overrides)[0].quota).toBe(data.providerMonitoring[0].quota);
+  });
+
   it("shows awaiting observation when the background quota snapshot is not ready", () => {
     const quota: ProviderQuotaSummary = {
       supported: true,
@@ -34,6 +64,34 @@ describe("Provider management view", () => {
     render(<ProviderAccountQuota quota={quota} refreshing={{}} resources={[]} onRefresh={vi.fn()} />);
     expect(screen.getByText("待观测")).toBeVisible();
     expect(screen.queryByText("查询失败")).not.toBeInTheDocument();
+  });
+
+  it("allows refreshing a provider-level quota account", async () => {
+    const quota: ProviderQuotaSummary = {
+      supported: true,
+      remaining_percent: 30,
+      limit_reached: false,
+      successful_accounts: 1,
+      failed_accounts: 0,
+      accounts: [{
+        resource_id: "prv_go",
+        resource_name: "OpenCode Go",
+        quota: { remaining_percent: 30, used_percent: 70, limit_reached: false, fetched_at: 1 },
+      }],
+    };
+    const onRefresh = vi.fn();
+    render(<ProviderAccountQuota quota={quota} providerID="prv_go" refreshing={{}} resources={[]} onRefresh={onRefresh} />);
+    const user = userEvent.setup();
+    await user.tab();
+    const refresh = screen.getByRole("button", { name: "刷新额度 OpenCode Go" });
+    expect(refresh).toBeEnabled();
+    await user.click(refresh);
+    expect(onRefresh).toHaveBeenCalledWith(expect.objectContaining({
+      id: "prv_go",
+      provider_id: "prv_go",
+      name: "OpenCode Go",
+      resource_type: "",
+    }));
   });
 
   it("shows inventory counts separately from health and does not claim unobserved health", () => {
