@@ -140,3 +140,69 @@ func TestPostgresMonitorRunDoesNotRestoreMonitorDeletedByAnotherInstance(t *test
 		t.Fatalf("alerts=%d err=%v, want none for the deleted monitor", alerts, err)
 	}
 }
+
+// TestPostgresMonitorRunDoesNotOverwriteRecreatedMonitor deletes the monitor and
+// recreates it under the same ID from a second instance after RunMonitor read it
+// and before it saves the result.
+func TestPostgresMonitorRunDoesNotOverwriteRecreatedMonitor(t *testing.T) {
+	admin, pgURL := openPostgresAdmin(t)
+	dsn, err := withSearchPath(pgURL, createPostgresSchema(t, admin, "tokenhub_pg_monitor_recreate_"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	openStore := func() *GormStore {
+		t.Helper()
+		store, err := NewStoreWithDialect(dsn, Config{Environment: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		return store
+	}
+	running, other := openStore(), openStore()
+	fields := func(interval int) map[string]any {
+		return map[string]any{
+			"managed_by": "tokenhub_auto", "auto_key": "model:back-model", "target_type": "model", "model": "back-model",
+			"interval_seconds": interval,
+		}
+	}
+	monitorID := autoMonitorID("model", "back-model")
+	running.CreateResource("monitors", AdminResource{ID: monitorID, Name: "Back", Status: StatusActive, Fields: fields(60)})
+	observed, ok := autoMonitorForTest(other, monitorID)
+	if !ok {
+		t.Fatal("monitor was not created")
+	}
+	recreated := false
+	if err := running.db.Callback().Update().Before("gorm:update").Register("test:recreate_monitor", func(*gorm.DB) {
+		if recreated {
+			return
+		}
+		recreated = true
+		if deleted, err := other.DeleteAutoMonitorIfUnchanged(observed); err != nil || !deleted {
+			t.Errorf("cleanup: deleted=%v err=%v", deleted, err)
+		}
+		other.AddProvider(Provider{ID: "prv_back", Name: "Back", Type: ProviderMock, Status: StatusActive, Healthy: true})
+		other.AddRoute(ModelRoute{ModelName: "back-model", ProviderID: "prv_back", ProviderModel: "back-model", Status: StatusActive})
+		other.CreateResource("monitors", AdminResource{ID: monitorID, Name: "Back", Status: StatusActive, Fields: fields(1234)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := running.RunMonitor(monitorID); err == nil || AsHTTPError(err).Status != http.StatusConflict {
+		t.Fatalf("expected monitor_changed, got %v", err)
+	}
+	if !recreated {
+		t.Fatal("the recreation between read and save was not exercised")
+	}
+	current, ok := autoMonitorForTest(running, monitorID)
+	if !ok {
+		t.Fatal("the recreated monitor is gone")
+	}
+	if _, ran := current.Fields["last_status"]; ran || int64Field(current.Fields, "interval_seconds") != 1234 {
+		t.Fatalf("the old run overwrote the recreated monitor: %v", current.Fields)
+	}
+	var alerts int64
+	if err := running.db.Model(&AlertEvent{}).Where("scope_id = ?", monitorID).Count(&alerts).Error; err != nil || alerts != 0 {
+		t.Fatalf("alerts=%d err=%v, want no stale alert", alerts, err)
+	}
+}

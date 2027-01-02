@@ -249,17 +249,26 @@ func (s *GormStore) RunMonitor(id string) (MonitorRunResult, error) {
 	fields["provider_id"] = result.ProviderID
 	fields["provider_resource_id"] = result.ResourceID
 	fields["model"] = result.ModelName
+	observedUpdatedAt := monitor.UpdatedAt
 	monitor.Fields = fields
 	monitor.UpdatedAt = time.Now().UTC()
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		// Update only: another instance may have deleted the monitor since it was
-		// read, and Save would insert it again.
-		update := tx.Model(&AdminResource{}).Where("kind = ? AND id = ?", "monitors", monitor.ID).
+		// Write only to the row version that was read: another instance may have
+		// deleted the monitor since then (Save would insert it again), or deleted
+		// and recreated it under the same deterministic ID.
+		update := tx.Model(&AdminResource{}).Where("kind = ? AND id = ? AND updated_at = ?", "monitors", monitor.ID, observedUpdatedAt).
 			Select("fields", "updated_at").Updates(&monitor)
 		if update.Error != nil {
 			return update.Error
 		}
 		if update.RowsAffected == 0 {
+			var current int64
+			if err := tx.Model(&AdminResource{}).Where("kind = ? AND id = ?", "monitors", monitor.ID).Count(&current).Error; err != nil {
+				return err
+			}
+			if current > 0 {
+				return NewHTTPError(http.StatusConflict, "monitor_changed", "Monitor changed while it was running")
+			}
 			return NewHTTPError(http.StatusNotFound, "monitor_not_found", "Monitor not found")
 		}
 		if result.Status == "ok" {
