@@ -91,17 +91,30 @@ func saveOpenCodeGoQuota(tx *gorm.DB, id string, quota OpenCodeGoQuota) error {
 
 func (s *GormStore) saveProviderWithQuotaInvalidation(before, provider Provider) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		// Other instances can update the provider between reading and saving it.
+		// Compare with the row being replaced, not the caller's earlier read.
+		var current Provider
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "id = ?", provider.ID).Error; err != nil {
+			return notFound(err, "provider_not_found", "Provider not found")
+		}
+		if (before.Type == ProviderOpenAICompatible || current.Type == ProviderOpenAICompatible || provider.Type == ProviderOpenAICompatible) &&
+			openCodeGoProviderConfigChanged(before, current) {
+			return NewHTTPError(http.StatusConflict, "provider_resource_changed", "Provider configuration changed during the update")
+		}
 		if err := tx.Save(&provider).Error; err != nil {
 			return err
 		}
-		if (before.Type == ProviderOpenAICompatible || provider.Type == ProviderOpenAICompatible) &&
-			(before.APIKey != provider.APIKey || before.Type != provider.Type || before.BaseURL != provider.BaseURL || before.Options["catalog_id"] != provider.Options["catalog_id"]) {
+		if (current.Type == ProviderOpenAICompatible || provider.Type == ProviderOpenAICompatible) && openCodeGoProviderConfigChanged(current, provider) {
 			ids := tx.Model(&ProviderResource{}).Select("id").Where("provider_id = ?", provider.ID)
 			return tx.Model(&ProviderResourceObservation{}).Where("resource_id = ? OR resource_id IN (?)", provider.ID, ids).
 				Updates(map[string]any{"quota_snapshot": "", "quota_fetched_at": nil}).Error
 		}
 		return nil
 	})
+}
+
+func openCodeGoProviderConfigChanged(before, after Provider) bool {
+	return before.APIKey != after.APIKey || before.Type != after.Type || before.BaseURL != after.BaseURL || before.Options["catalog_id"] != after.Options["catalog_id"] || !before.CreatedAt.Equal(after.CreatedAt)
 }
 
 func clearProviderQuotaSnapshots(tx *gorm.DB, ids []string) error {
