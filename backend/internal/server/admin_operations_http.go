@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -230,6 +231,9 @@ func autoMonitorLiveTargets(targets MonitorTargets) map[string]bool {
 	return live
 }
 
+// referenceCatalogSources are the metadata sources of catalog reference rows.
+var referenceCatalogSources = []string{"tokenhub-standard-catalog", "public-provider-conf"}
+
 // referenceOnlyCatalogModel reports whether a model row is only a reference
 // from the standard or provider catalog rather than a published model. Deleting
 // a published catalog model restores such a row under the same name, so it must
@@ -238,11 +242,7 @@ func referenceOnlyCatalogModel(model Model) bool {
 	if model.Metadata[modelDirectoryRoleKey] == modelDirectoryRoleExternal {
 		return false
 	}
-	switch model.Metadata["source"] {
-	case "tokenhub-standard-catalog", "public-provider-conf":
-		return true
-	}
-	return false
+	return slices.Contains(referenceCatalogSources, model.Metadata["source"])
 }
 
 func autoMonitorID(kind string, target string) string {
