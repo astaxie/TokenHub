@@ -745,7 +745,7 @@ export const enTranslations: Record<string, string> = {
     "已完成": "Completed",
     "调用模型服务需要使用 API Key 进行身份鉴权。完整 Key 仅在创建时展示，请妥善保存。": "Model requests require API Key authentication. The full Key is shown only when created, so store it securely.",
     "搜索 API Key": "Search API Keys",
-    "输入 API Key 名称搜索": "Search by API Key name",
+    "输入 API Key 名称搜索": "Search by API Key name", "搜索用户名、姓名或邮箱": "Search by username, display name, or email",
     "管理": "Manage",
     "未找到匹配的 API Key": "No matching API Keys",
     "请尝试其他名称或清空搜索条件。": "Try another name or clear the search.",

@@ -124,7 +124,7 @@ func TestProviderTypeDefaultBaseURLsFromRegistry(t *testing.T) {
 }
 
 func TestNormalizeProviderBaseURLDoesNotSupplyBuiltInDefaults(t *testing.T) {
-	for _, providerID := range []string{"openai", "anthropic", "google", "ollama", "lmstudio", ProviderKronk} {
+	for _, providerID := range []string{"openai", "anthropic", "google", "ollama", "lmstudio", "rapid-mlx", ProviderKronk} {
 		if got := normalizeProviderBaseURL(providerID, ""); got != "" {
 			t.Fatalf("normalizeProviderBaseURL(%q, empty) = %q, want empty", providerID, got)
 		}

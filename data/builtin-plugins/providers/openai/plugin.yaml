@@ -26,7 +26,7 @@ capabilities:
       base_url: ""
       doc_url: "https://platform.openai.com/docs/models"
       categories: []
-      models_count: 68
+      models_count: 71
 permissions:
   network:
     allow: []

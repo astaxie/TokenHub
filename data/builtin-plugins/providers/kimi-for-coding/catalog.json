@@ -32,13 +32,17 @@
       "limit": {
         "context": 1048576
       },
-      "cost": {
-        "input": 0,
-        "output": 0,
-        "cache_read": 0,
-        "cache_write": 0
+      "type": "chat",
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "lifecycle_source": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+        "replacement_model": "k3.1-pro",
+        "lifecycle_note": "Kimi Code has announced retirement without a confirmed cutoff. Start a new session on an eligible model.",
+        "billing_mode": "subscription",
+        "pricing_status": "unverified",
+        "catalog_reviewed_at": "2026-12-19"
       },
-      "type": "chat"
+      "last_updated": "2026-12-19"
     },
     {
       "id": "k3-256k",
@@ -66,20 +70,24 @@
       "limit": {
         "context": 262144
       },
-      "cost": {
-        "input": 0,
-        "output": 0,
-        "cache_read": 0,
-        "cache_write": 0
+      "type": "chat",
+      "metadata": {
+        "lifecycle_status": "deprecated",
+        "lifecycle_source": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+        "replacement_model": "k3.1-pro",
+        "lifecycle_note": "Kimi Code has announced retirement without a confirmed cutoff. Start a new session on an eligible model.",
+        "billing_mode": "subscription",
+        "pricing_status": "unverified",
+        "catalog_reviewed_at": "2026-12-19"
       },
-      "type": "chat"
+      "last_updated": "2026-12-19"
     },
     {
       "id": "kimi-for-coding",
-      "name": "Kimi K2.7 Code",
-      "display_name": "Kimi K2.7 Code",
-      "canonical_name": "kimi-k2.7-code",
-      "family": "kimi-k2.7-code",
+      "name": "Kimi K2.8 Preview",
+      "display_name": "Kimi K2.8 Preview",
+      "canonical_name": "kimi-k2.8-preview",
+      "family": "kimi-k2.8",
       "attachment": true,
       "reasoning": {
         "supported": true,
@@ -99,15 +107,20 @@
         ]
       },
       "limit": {
-        "context": 262144
+        "context": 1048576
       },
-      "cost": {
-        "input": 0,
-        "output": 0,
-        "cache_read": 0,
-        "cache_write": 0
+      "type": "chat",
+      "category": "kimi",
+      "supported_parameters": [],
+      "metadata": {
+        "upstream_source": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+        "availability": "preview",
+        "billing_mode": "subscription",
+        "pricing_status": "unverified",
+        "access_requirement": "Plus or legacy Andante and above.",
+        "catalog_reviewed_at": "2026-12-19"
       },
-      "type": "chat"
+      "last_updated": "2026-12-19"
     },
     {
       "id": "kimi-for-coding-highspeed",
@@ -143,6 +156,88 @@
         "cache_write": 0
       },
       "type": "chat"
+    },
+    {
+      "id": "k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "display_name": "Kimi K3.1 Pro",
+      "category": "kimi",
+      "family": "kimi-k3",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "access_requirement": "Plus or legacy Moderato and above. 1M context requires Pro or legacy Allegretto and above.",
+        "context_limit_note": "Up to 1,048,576 tokens depending on membership.",
+        "thinking_can_disable": "false",
+        "upstream_reasoning_effort_options": "low,high,max",
+        "upstream_reasoning_effort_default": "high"
+      },
+      "limit": {
+        "context": 262144
+      },
+      "canonical_name": "kimi-k3.1-pro"
+    },
+    {
+      "id": "k3.1-pro-highspeed",
+      "name": "Kimi K3.1 Pro Highspeed",
+      "display_name": "Kimi K3.1 Pro Highspeed",
+      "category": "kimi",
+      "family": "kimi-k3",
+      "type": "chat",
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "supported_parameters": [],
+      "last_updated": "2026-12-19",
+      "metadata": {
+        "availability": "active",
+        "lifecycle_status": "active",
+        "pricing_status": "unverified",
+        "verified_at": "2026-12-19",
+        "catalog_reviewed_at": "2026-12-19",
+        "upstream_source": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+        "call_support": "unsupported",
+        "call_support_scope": "catalog-only",
+        "support_note": "Verify the account, native request and billing contract before publishing a route.",
+        "billing_mode": "subscription",
+        "access_requirement": "Pro or legacy Allegretto and above. About twice the standard quota usage.",
+        "context_limit_note": "Up to 1,048,576 tokens depending on membership.",
+        "thinking_can_disable": "false",
+        "upstream_reasoning_effort_options": "low,high,max",
+        "upstream_reasoning_effort_default": "high"
+      },
+      "limit": {
+        "context": 1048576
+      },
+      "canonical_name": "kimi-k3.1-pro-highspeed"
     }
   ]
 }

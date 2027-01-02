@@ -224,6 +224,7 @@ func (s *Server) routes() {
 	)
 	modelRestoreMethodNotAllowed := s.adminMethodNotAllowed("model", http.MethodPost)
 	s.mux.HandleFunc(http.MethodPost+" /api/admin/models/restore-defaults", s.handleAdminModelsRestoreDefaults)
+	s.registerSingleMethodRoute(http.MethodPost, "/api/admin/models/restore-defaults/missing", s.handleAdminModelsRestoreMissing, modelRestoreMethodNotAllowed)
 	s.mux.HandleFunc(http.MethodPatch+" /api/admin/models/restore-defaults", modelRestoreMethodNotAllowed)
 	s.mux.HandleFunc(http.MethodDelete+" /api/admin/models/restore-defaults", modelRestoreMethodNotAllowed)
 	s.registerDynamicMethodRoute(http.MethodPatch, "/api/admin/models/{model_name}", s.handleAdminModelPatch)

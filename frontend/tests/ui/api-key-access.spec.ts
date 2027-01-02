@@ -81,6 +81,30 @@ function stubKeyUsagePage(api: MockAPI, key: APIKey) {
   }), () => undefined);
 }
 
+test("api-key-owner-search finds assigned keys beyond page one", async ({ page, api }, testInfo) => {
+  const keys = setup(api);
+  const owner = { ...user, id: "owner_ui", username: "u1042", name: "陈小林", email: "ac@example.org" };
+  api.replaceResponse("GET", "/api/admin/users", { data: [user, owner] });
+  for (let i = 1; i < 20; i++) keys.push({ ...original, id: `key_${i}`, name: `Build ${i}` });
+  keys.push({ ...original, id: "reports", name: "Reports", owner_user_id: owner.id });
+  const originalRow = await openKeys(page);
+  const reports = page.getByRole("row").filter({ hasText: "Reports" });
+  await expect(reports).toHaveCount(0);
+  await page.getByPlaceholder("输入 API Key 名称搜索").fill(" U104 ");
+  await expect(originalRow).toHaveCount(0);
+  await expect(reports).toHaveCount(0);
+  await page.getByRole("combobox", { name: "搜索 API Key" }).selectOption("owner");
+  await expect(reports).toBeVisible();
+  await page.getByPlaceholder("搜索用户名、姓名或邮箱").fill("小林");
+  await expect(reports).toBeVisible();
+  await expect(originalRow).toHaveCount(0);
+  await capture(page, testInfo, reports, "owner-search", "按归属用户搜索 Key", "viewport");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator(".table-toolbar .search-box").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("combobox", { name: "搜索 API Key" }).selectOption("name");
+  await expect(reports).toHaveCount(0);
+});
+
 test("api-key-access existing key shows protocol setup without rotating", async ({ page, api }, testInfo) => {
   setup(api);
   const row = await openKeys(page);

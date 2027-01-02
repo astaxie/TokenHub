@@ -44,6 +44,8 @@ type Config struct {
 	CORSAllowedOrigins                 []string
 	SeedDemo                           bool
 	ResourceFailureThreshold           int
+	ResourceKeyFailureThreshold        int
+	ResourceDistinctKeyThreshold       int
 	ResourceCooldownSeconds            int
 	// ResourceCooldownMaxSeconds caps the exponential backoff applied to repeated
 	// half-open recovery failures, so a permanently broken resource is retried on a
@@ -134,6 +136,7 @@ type Config struct {
 	ResponseResultTTLSeconds     int
 	ResponseMaxQueuedJobs        int
 	MaxJSONRequestBytes          int64
+	MaxRequestInputTokens        int
 	MaxMultimodalRequestBytes    int64
 	// AuditPayloadScanKB and AuditPayloadMaxKB bound audit snapshot rendering
 	// and the inline preview size. Defaults keep the historical 64 KiB scan
@@ -175,6 +178,8 @@ func ConfigFromEnv() Config {
 		CORSAllowedOrigins:                 getenvList("TOKENHUB_CORS_ALLOWED_ORIGINS"),
 		SeedDemo:                           getenvBool("TOKENHUB_SEED_DEMO", false),
 		ResourceFailureThreshold:           getenvInt("TOKENHUB_RESOURCE_FAILURE_THRESHOLD", 3),
+		ResourceKeyFailureThreshold:        getenvInt("TOKENHUB_RESOURCE_KEY_FAILURE_THRESHOLD", 3),
+		ResourceDistinctKeyThreshold:       getenvInt("TOKENHUB_RESOURCE_DISTINCT_KEY_THRESHOLD", 2),
 		ResourceCooldownSeconds:            getenvInt("TOKENHUB_RESOURCE_COOLDOWN_SECONDS", 300),
 		ResourceCooldownMaxSeconds:         getenvInt("TOKENHUB_RESOURCE_COOLDOWN_MAX_SECONDS", 3600),
 		MetricsEnabled:                     getenvBool("TOKENHUB_METRICS_ENABLED", false),
@@ -217,6 +222,7 @@ func ConfigFromEnv() Config {
 		ResponseResultTTLSeconds:     getenvInt("TOKENHUB_RESPONSE_RESULT_TTL_SECONDS", 3600),
 		ResponseMaxQueuedJobs:        getenvInt("TOKENHUB_RESPONSE_MAX_QUEUED_JOBS", 1000),
 		MaxJSONRequestBytes:          getenvBytes("TOKENHUB_MAX_JSON_REQUEST_BYTES", defaultMaxJSONRequestBytes),
+		MaxRequestInputTokens:        getenvNonNegativeInt("TOKENHUB_MAX_REQUEST_INPUT_TOKENS", 0),
 		MaxMultimodalRequestBytes:    getenvBytes("TOKENHUB_MAX_MULTIMODAL_REQUEST_BYTES", defaultMaxMultimodalRequestBytes),
 		AuditPayloadScanKB:           getenvSetInt("TOKENHUB_AUDIT_PAYLOAD_SCAN_KB", defaultAuditPayloadScanKB),
 		AuditPayloadMaxKB:            getenvSetInt("TOKENHUB_AUDIT_PAYLOAD_MAX_KB", defaultAuditPayloadMaxKB),

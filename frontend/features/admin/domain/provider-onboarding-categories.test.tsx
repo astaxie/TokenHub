@@ -3,14 +3,14 @@ import { providerCatalogCategory } from "./provider-onboarding-categories";
 
 describe("providerCatalogCategory", () => {
   it.each([
-    "302ai", "aihubmix", "dmxapi", "fireworks-ai", "firepass", "openrouter",
+    "302ai", "aihubmix", "atlas-cloud", "dmxapi", "fireworks-ai", "firepass", "openrouter",
     "siliconflow", "siliconflow-com", "togetherai", "amazon-bedrock", "azure",
     "google-vertex", "cloudflare-ai-gateway", "github-models", "vercel", "zenmux",
   ])("classifies the known hosted model directory %s as an aggregator", (id) => {
     expect(providerCatalogCategory({ id, type: "openai_compatible" })).toBe("aggregator");
   });
 
-  it.each(["atomic-chat", "kronk", "lmstudio", "lm-studio", "ollama-local", "privatemode-ai", "vllm"])("classifies the known local deployment %s", (id) => {
+  it.each(["atomic-chat", "kronk", "lmstudio", "lm-studio", "ollama-local", "privatemode-ai", "rapid-mlx", "vllm"])("classifies the known local deployment %s", (id) => {
     expect(providerCatalogCategory({ id, type: "openai_compatible" })).toBe("local");
   });
 
