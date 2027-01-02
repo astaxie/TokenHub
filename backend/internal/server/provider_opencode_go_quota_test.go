@@ -167,6 +167,14 @@ func TestBuildOpenCodeGoQuotaWindows(t *testing.T) {
 			wantUsed: 40, wantRemaining: 60, wantLimit: true, wantWindows: 3,
 		},
 		{
+			name: "rate limited window without a percentage",
+			usage: openCodeGoQuotaAPIUsage{
+				Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(10))},
+				Weekly:  &openCodeGoQuotaAPIWindow{Status: "rate-limited"},
+			},
+			wantUsed: 10, wantRemaining: 90, wantLimit: true, wantWindows: 1,
+		},
+		{
 			name: "percent exhausted window",
 			usage: openCodeGoQuotaAPIUsage{
 				Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(100))},

@@ -206,7 +206,11 @@ func buildOpenCodeGoQuota(usage openCodeGoQuotaAPIUsage, now time.Time) (OpenCod
 	}
 	quota := OpenCodeGoQuota{FetchedAt: now.UTC().Unix(), Windows: []OpenCodeGoQuotaWindow{}}
 	for _, entry := range entries {
-		if entry.window == nil || entry.window.Percent == nil || *entry.window.Percent < 0 {
+		if entry.window == nil {
+			continue
+		}
+		quota.LimitReached = quota.LimitReached || entry.window.Status == "rate-limited"
+		if entry.window.Percent == nil || *entry.window.Percent < 0 {
 			continue
 		}
 		window := OpenCodeGoQuotaWindow{Key: entry.key, Label: entry.label, UsedPercent: *entry.window.Percent}
@@ -217,9 +221,7 @@ func buildOpenCodeGoQuota(usage openCodeGoQuotaAPIUsage, now time.Time) (OpenCod
 		if window.UsedPercent > quota.UsedPercent {
 			quota.UsedPercent = window.UsedPercent
 		}
-		if entry.window.Status == "rate-limited" || window.UsedPercent >= 100 {
-			quota.LimitReached = true
-		}
+		quota.LimitReached = quota.LimitReached || window.UsedPercent >= 100
 	}
 	if len(quota.Windows) == 0 {
 		return OpenCodeGoQuota{}, false

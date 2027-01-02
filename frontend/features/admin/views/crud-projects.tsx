@@ -297,39 +297,27 @@ export function ProviderChannelTable({
   onEdit: (provider: Provider) => void;
 }) {
   const [view, setView] = useState<"manage" | "monitoring">("manage");
-  const [quotaOverrides, setQuotaOverrides] = useState<Record<string, ProviderQuotaSummary>>({});
+  const [quotaOverrides, setQuotaOverrides] = useState<Record<string, QuotaOverride>>({});
   const [quotaRefreshing, setQuotaRefreshing] = useState<Record<string, boolean>>({});
 
   async function refreshQuota(resource: ProviderResource) {
-    if (!api) return;
+    const providerID = resource.provider_id;
+    const snapshot = data.providerMonitoring.find((item) => item.provider.id === providerID);
+    if (!api || !snapshot) return;
+    const updateQuota = (update: (quota: ProviderQuotaSummary) => ProviderQuotaSummary) => {
+      setQuotaOverrides((current) => ({
+        ...current,
+        [providerID]: { snapshot, quota: update(quotaForSnapshot(snapshot, current[providerID])) },
+      }));
+    };
     setQuotaRefreshing((current) => ({ ...current, [resource.id]: true }));
     try {
       const action = providerQuotaReadAction(data, resource);
       if (!action) throw new Error(tx("该插件动作尚未注册。"));
       const quota = await runProviderResourcePluginAction<ProviderAccountQuota>(api, resource, action, { refresh: true }, tx("查询账号配额"));
-      const snapshot = data.providerMonitoring.find((item) => item.provider.id === resource.provider_id);
-      if (snapshot) {
-        setQuotaOverrides((current) => ({
-          ...current,
-          [resource.provider_id]: updateProviderQuotaSummary(
-            current[resource.provider_id] ?? snapshot.quota,
-            resource,
-            quota,
-          ),
-        }));
-      }
+      updateQuota((summary) => updateProviderQuotaSummary(summary, resource, quota));
     } catch (error) {
-      const snapshot = data.providerMonitoring.find((item) => item.provider.id === resource.provider_id);
-      if (snapshot) {
-        setQuotaOverrides((current) => ({
-          ...current,
-          [resource.provider_id]: updateProviderQuotaSummaryError(
-            current[resource.provider_id] ?? snapshot.quota,
-            resource,
-            error instanceof Error ? error.message : tx("套餐查询失败"),
-          ),
-        }));
-      }
+      updateQuota((summary) => updateProviderQuotaSummaryError(summary, resource, error instanceof Error ? error.message : tx("套餐查询失败")));
     } finally {
       setQuotaRefreshing((current) => ({ ...current, [resource.id]: false }));
     }
@@ -518,9 +506,9 @@ export function ProviderAccountQuota({
     if (closeTimer.current) clearTimeout(closeTimer.current);
   }, []);
 
-  if (!quota.supported) return <span className="provider-account-quota na">-</span>;
   const accounts = quota.accounts ?? [];
-  if (accounts.length === 0 || quota.successful_accounts === 0) {
+  if (!quota.supported || accounts.length === 0) return <span className="provider-account-quota na">-</span>;
+  if (quota.successful_accounts === 0) {
     const error = accounts.find((account) => account.error_code)?.error_code;
     const awaitingObservation = error === "quota_not_cached";
     return <span className={`provider-account-quota ${awaitingObservation ? "na" : "error"}`} title={awaitingObservation ? tx("待观测") : error}>{tx(awaitingObservation ? "待观测" : "查询失败")}</span>;
@@ -663,10 +651,16 @@ export function ProviderProbeLine({ tone, detail }: { tone: ProviderProbeTone; d
   );
 }
 
+type QuotaOverride = { snapshot: ProviderMonitoringSnapshot; quota: ProviderQuotaSummary };
+
+function quotaForSnapshot(snapshot: ProviderMonitoringSnapshot, override?: QuotaOverride) {
+  return override?.snapshot === snapshot ? override.quota : snapshot.quota;
+}
+
 export function providerMonitorRowsFromSnapshots(
   data: AppData,
   providers: Provider[],
-  quotaOverrides: Record<string, ProviderQuotaSummary> = {},
+  quotaOverrides: Record<string, QuotaOverride> = {},
 ): ProviderMonitorRow[] {
   const snapshots = new Map(data.providerMonitoring.map((snapshot) => [snapshot.provider.id, snapshot]));
   return providers
@@ -674,7 +668,7 @@ export function providerMonitorRowsFromSnapshots(
       const snapshot = snapshots.get(provider.id);
       if (!snapshot) return providerMonitorRow(data, provider);
       return {
-        ...providerMonitorRowFromSnapshot(data, snapshot, quotaOverrides[provider.id]),
+        ...providerMonitorRowFromSnapshot(data, snapshot, quotaForSnapshot(snapshot, quotaOverrides[provider.id])),
         provider,
       };
     })
@@ -694,7 +688,7 @@ function providerAccountResources(resources: ProviderResource[]) {
   return resources.filter(isProviderAccountResource);
 }
 
-function providerMonitorRowFromSnapshot(data: AppData, snapshot: ProviderMonitoringSnapshot, quotaOverride?: ProviderQuotaSummary): ProviderMonitorRow {
+function providerMonitorRowFromSnapshot(data: AppData, snapshot: ProviderMonitoringSnapshot, quota: ProviderQuotaSummary): ProviderMonitorRow {
   const resources = data.providerResources.filter((resource) => resource.provider_id === snapshot.provider.id);
   const observedSignal = snapshot.gateway.samples > 0 ? snapshot.gateway : snapshot.active_probe;
   const observed = observedSignal.samples > 0;
@@ -719,7 +713,7 @@ function providerMonitorRowFromSnapshot(data: AppData, snapshot: ProviderMonitor
     availability24h: observedSignal.success_rate ?? 0,
     observed24h: observed,
     sampleSource: observedSignal.source === "active_probe" ? "resource_test" : "gateway_request",
-    quota: quotaOverride ?? snapshot.quota,
+    quota,
     qualityScore: snapshot.quality_score,
     trend: snapshot.trend,
   };
