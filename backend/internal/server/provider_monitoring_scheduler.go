@@ -179,6 +179,9 @@ func (s *Server) checkProviderMonitoring(ctx context.Context, provider Provider)
 			continue
 		}
 		activeResources++
+		if provider.Type == ProviderOpenAICompatible && !isOpenCodeGoQuotaResource(provider, resource) {
+			continue
+		}
 		if _, err := s.queryProviderMonitoringQuota(probeCtx, provider, resource); err != nil && probeCtx.Err() == nil {
 			_, code := statusAndCode(err)
 			log.Printf("[tokenhub] provider monitoring quota refresh failed for %s: %s", resource.ID, code)

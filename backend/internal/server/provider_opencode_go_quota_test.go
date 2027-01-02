@@ -151,33 +151,33 @@ func TestBuildOpenCodeGoQuotaWindows(t *testing.T) {
 		{
 			name: "active windows",
 			usage: openCodeGoQuotaAPIUsage{
-				Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 25, ResetsAt: validReset},
-				Weekly:  &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 50, ResetsAt: invalidReset},
-				Monthly: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 40},
+				Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(25)), ResetsAt: validReset},
+				Weekly:  &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(50)), ResetsAt: invalidReset},
+				Monthly: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(40))},
 			},
 			wantUsed: 50, wantRemaining: 50, wantLimit: false, wantWindows: 3, wantResetAt: time.Date(2026, 2, 3, 5, 0, 0, 0, time.UTC).Unix(),
 		},
 		{
 			name: "rate limited window",
 			usage: openCodeGoQuotaAPIUsage{
-				Rolling: &openCodeGoQuotaAPIWindow{Status: "rate-limited", Percent: 10},
-				Weekly:  &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 30},
-				Monthly: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 40},
+				Rolling: &openCodeGoQuotaAPIWindow{Status: "rate-limited", Percent: new(float64(10))},
+				Weekly:  &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(30))},
+				Monthly: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(40))},
 			},
 			wantUsed: 40, wantRemaining: 60, wantLimit: true, wantWindows: 3,
 		},
 		{
 			name: "percent exhausted window",
 			usage: openCodeGoQuotaAPIUsage{
-				Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 100},
-				Weekly:  &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 30},
-				Monthly: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 40},
+				Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(100))},
+				Weekly:  &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(30))},
+				Monthly: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(40))},
 			},
 			wantUsed: 100, wantRemaining: 0, wantLimit: true, wantWindows: 3,
 		},
 		{
 			name:          "partial usage",
-			usage:         openCodeGoQuotaAPIUsage{Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: 5}},
+			usage:         openCodeGoQuotaAPIUsage{Rolling: &openCodeGoQuotaAPIWindow{Status: "ok", Percent: new(float64(5))}},
 			wantUsed:      5,
 			wantRemaining: 95,
 			wantLimit:     false,
@@ -214,7 +214,7 @@ func TestOpenCodeGoProviderGate(t *testing.T) {
 		want     bool
 	}{
 		{name: "catalog id", provider: Provider{Type: ProviderOpenAICompatible, Options: map[string]string{"catalog_id": "opencode-go"}}, want: true},
-		{name: "catalog id with proxy base", provider: Provider{Type: ProviderOpenAICompatible, BaseURL: "https://proxy.example.com/v1", Options: map[string]string{"catalog_id": "opencode-go"}}, want: true},
+		{name: "catalog id with proxy base", provider: Provider{Type: ProviderOpenAICompatible, BaseURL: "https://proxy.example.com/v1", Options: map[string]string{"catalog_id": "opencode-go"}}, want: false},
 		{name: "zen go official base", provider: Provider{Type: ProviderOpenAICompatible, BaseURL: "https://opencode.ai/zen/go/v1", Options: map[string]string{"catalog_id": "other"}}, want: true},
 		{name: "zen go official base without version", provider: Provider{Type: ProviderOpenAICompatible, BaseURL: "https://opencode.ai/zen/go"}, want: true},
 		{name: "inference go official base", provider: Provider{Type: ProviderOpenAICompatible, BaseURL: "https://opencode.ai/inference/go/v1/"}, want: true},

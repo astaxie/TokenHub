@@ -260,17 +260,21 @@ func (s *Server) applyQuotaReadActionSideEffects(ctx context.Context, descriptor
 	if resourceID == "" {
 		return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_missing_resource", "Quota read action returned quota without a resource_id target")
 	}
-	resource, hasResource := s.store.GetProviderResource(resourceID)
-	var provider Provider
-	var providerOK bool
-	if hasResource {
-		provider, providerOK = s.providerByID(resource.ProviderID)
-	} else {
-		provider, providerOK = s.providerByID(resourceID)
-		if !providerOK || !isOpenCodeGoProvider(provider) {
-			return result, NewHTTPError(http.StatusNotFound, "provider_resource_not_found", "Provider resource not found")
+	// The built-in OpenCode Go action already persists its result under the
+	// account revision check. A second generic write could restore stale quota.
+	if descriptor.PluginID == "tokenhub.provider.openai-compatible" && descriptor.ActionID == "openai_compatible.quota.read" {
+		normalized, _, _, ok := pluginActionResultQuotaSnapshot(result.Data, time.Now().UTC())
+		if !ok {
+			return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_invalid_result", "Quota read action returned an invalid quota snapshot")
 		}
+		result.Data = normalized
+		return result, nil
 	}
+	resource, hasResource := s.store.GetProviderResource(resourceID)
+	if !hasResource {
+		return result, NewHTTPError(http.StatusNotFound, "provider_resource_not_found", "Provider resource not found")
+	}
+	provider, providerOK := s.providerByID(resource.ProviderID)
 	if !providerOK {
 		return result, NewHTTPError(http.StatusNotFound, "provider_not_found", "Provider not found")
 	}
@@ -278,7 +282,7 @@ func (s *Server) applyQuotaReadActionSideEffects(ctx context.Context, descriptor
 		return result, NewHTTPError(http.StatusForbidden, "plugin_action_subject_mismatch", "Plugin action subject does not match the Provider type")
 	}
 	expectedResourceType := strings.TrimSpace(firstNonEmpty(descriptor.Metadata["provider_resource_type"], descriptor.Metadata["resource_type"]))
-	if expectedResourceType != "" && (!hasResource || resource.ResourceType != expectedResourceType) {
+	if expectedResourceType != "" && resource.ResourceType != expectedResourceType {
 		return result, NewHTTPError(http.StatusForbidden, "plugin_action_resource_type_mismatch", "Plugin action resource type does not match the Provider resource")
 	}
 	normalized, snapshot, fetchedAt, ok := pluginActionResultQuotaSnapshot(result.Data, time.Now().UTC())
@@ -286,14 +290,10 @@ func (s *Server) applyQuotaReadActionSideEffects(ctx context.Context, descriptor
 		return result, NewHTTPError(http.StatusBadGateway, "plugin_quota_read_invalid_result", "Quota read action returned an invalid quota snapshot")
 	}
 	var saveErr error
-	if hasResource {
-		if expected, ok := pluginActionResourceRevision(ctx); ok {
-			saveErr = s.store.SaveProviderResourceQuotaIfCurrent(ctx, resourceID, provider.Type, snapshot, fetchedAt, expected)
-		} else {
-			saveErr = s.store.SaveProviderResourceQuota(resourceID, provider.Type, snapshot, fetchedAt)
-		}
+	if expected, ok := pluginActionResourceRevision(ctx); ok {
+		saveErr = s.store.SaveProviderResourceQuotaIfCurrent(ctx, resourceID, provider.Type, snapshot, fetchedAt, expected)
 	} else {
-		saveErr = s.store.SaveProviderResourceQuota(provider.ID, provider.Type, snapshot, fetchedAt)
+		saveErr = s.store.SaveProviderResourceQuota(resourceID, provider.Type, snapshot, fetchedAt)
 	}
 	if err := saveErr; err != nil {
 		return result, err

@@ -247,8 +247,11 @@ func (s *Server) populateProviderQuotaSummaries(snapshots []ProviderMonitoringSn
 				continue
 			}
 			activeResources++
+			if snapshot.Provider.Type == ProviderOpenAICompatible && !isOpenCodeGoQuotaResource(snapshot.Provider, resource) {
+				continue
+			}
 			account := ProviderQuotaAccountSummary{ResourceID: resource.ID, ResourceName: resource.Name}
-			if quota, ok := s.cachedProviderMonitoringQuota(resource.ID, 0); ok {
+			if quota, ok := s.cachedMonitoringQuotaForProvider(snapshot.Provider, resource.ID); ok {
 				account.Quota = quota
 			} else {
 				account.ErrorCode = "quota_not_cached"
@@ -257,7 +260,7 @@ func (s *Server) populateProviderQuotaSummaries(snapshots []ProviderMonitoringSn
 		}
 		if activeResources == 0 && isOpenCodeGoProvider(snapshot.Provider) {
 			account := ProviderQuotaAccountSummary{ResourceID: snapshot.Provider.ID, ResourceName: snapshot.Provider.Name}
-			if quota, ok := s.cachedProviderMonitoringQuota(snapshot.Provider.ID, 0); ok {
+			if quota, ok := s.cachedMonitoringQuotaForProvider(snapshot.Provider, snapshot.Provider.ID); ok {
 				account.Quota = quota
 			} else {
 				account.ErrorCode = "quota_not_cached"
@@ -282,12 +285,37 @@ func appendProviderQuotaAccount(summary *ProviderQuotaSummary, account ProviderQ
 	mergeProviderQuotaSummary(summary, account.Quota)
 }
 
+func (s *Server) cachedMonitoringQuotaForProvider(provider Provider, id string) (ProviderAccountQuotaSnapshot, bool) {
+	if provider.Type != ProviderOpenAICompatible {
+		return s.cachedProviderMonitoringQuota(id, 0)
+	}
+	target, err := s.store.withOpenCodeGoQuotaTarget(context.Background(), id, nil, nil)
+	if err != nil || target.revision.providerID != provider.ID {
+		return nil, false
+	}
+	if _, ok := cachedOpenCodeGoQuota(target.observation, 0); !ok {
+		return nil, false
+	}
+	return providerMonitoringQuotaSnapshotFromJSON(target.observation.QuotaSnapshot)
+}
+
 type ProviderAccountQuotaSnapshot map[string]any
 
 func (s *Server) queryProviderMonitoringQuota(ctx context.Context, provider Provider, resource ProviderResource) (ProviderAccountQuotaSnapshot, error) {
 	descriptor, supported := s.adapterRegistry.Describe(provider.Type)
 	if !supported || !providerQuotaSupported(provider, descriptor) {
 		return nil, NewHTTPError(http.StatusBadRequest, "provider_resource_quota_unsupported", "Quota is not available for this provider resource")
+	}
+	if provider.Type == ProviderOpenAICompatible {
+		if resource.ID != provider.ID && !isOpenCodeGoQuotaResource(provider, resource) {
+			return nil, openCodeGoQuotaUnsupported()
+		}
+		quota, err := s.queryOpenCodeGoQuotaCached(ctx, resource.ID, false)
+		if err != nil {
+			return nil, err
+		}
+		snapshot, _ := providerMonitoringQuotaSnapshot(quota, time.Now().UTC())
+		return snapshot, nil
 	}
 	if quota, ok := s.cachedProviderMonitoringQuota(resource.ID, providerMonitoringQuotaTTL); ok {
 		return quota, nil

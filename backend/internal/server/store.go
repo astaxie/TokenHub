@@ -236,6 +236,7 @@ type Store interface {
 	ProviderMonitoringObservations(context.Context, time.Time, []string) (map[string]ProviderObservationSummary, error)
 	RecordProviderObservation(observation ProviderObservation)
 	GetProviderResourceObservation(resourceID string) (ProviderResourceObservation, bool)
+	withOpenCodeGoQuotaTarget(ctx context.Context, id string, expected *openCodeGoQuotaRevision, quota *OpenCodeGoQuota) (openCodeGoQuotaTarget, error)
 	SaveProviderResourceQuota(resourceID string, adapterType string, snapshot string, fetchedAt time.Time) error
 	SaveProviderResourceQuotaIfCurrent(ctx context.Context, resourceID string, adapterType string, snapshot string, fetchedAt time.Time, expected ProviderResource) error
 	GetRequestDetail(requestID string) (map[string]any, error)

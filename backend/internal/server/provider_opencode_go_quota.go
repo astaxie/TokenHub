@@ -33,9 +33,9 @@ type OpenCodeGoQuota struct {
 }
 
 type openCodeGoQuotaAPIWindow struct {
-	Status   string  `json:"status"`
-	Percent  float64 `json:"percent"`
-	ResetsAt string  `json:"resetsAt"`
+	Status   string   `json:"status"`
+	Percent  *float64 `json:"percent"`
+	ResetsAt string   `json:"resetsAt"`
 }
 
 type openCodeGoQuotaAPIUsage struct {
@@ -52,15 +52,15 @@ func isOpenCodeGoProvider(provider Provider) bool {
 	if provider.Type != ProviderOpenAICompatible {
 		return false
 	}
-	if strings.EqualFold(strings.TrimSpace(provider.Options["catalog_id"]), "opencode-go") {
-		return true
+	if strings.TrimSpace(provider.BaseURL) != "" {
+		return isOfficialOpenCodeGoBaseURL(provider.BaseURL)
 	}
-	return isOfficialOpenCodeGoBaseURL(provider.BaseURL)
+	return strings.EqualFold(strings.TrimSpace(provider.Options["catalog_id"]), "opencode-go")
 }
 
 func isOfficialOpenCodeGoBaseURL(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || !strings.EqualFold(parsed.Hostname(), "opencode.ai") || parsed.User != nil {
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || !strings.EqualFold(parsed.Hostname(), "opencode.ai") || parsed.User != nil || (parsed.Port() != "" && parsed.Port() != "443") {
 		return false
 	}
 	path := strings.TrimSuffix(parsed.Path, "/")
@@ -78,132 +78,80 @@ func providerQuotaSupported(provider Provider, descriptor AdapterDescriptor) boo
 	return true
 }
 
-func (s *Server) openCodeGoQuotaTarget(targetID string) (Provider, *ProviderResource, error) {
-	if resource, ok := s.providerResourceByID(targetID); ok {
-		provider, ok := s.store.GetProvider(resource.ProviderID)
-		if !ok {
-			return Provider{}, nil, NewHTTPError(http.StatusNotFound, "provider_not_found", "Provider not found")
-		}
-		if !isOpenCodeGoProvider(provider) {
-			return Provider{}, nil, NewHTTPError(http.StatusBadRequest, "provider_resource_quota_unsupported", "Quota is only available for OpenCode Go providers")
-		}
-		return provider, &resource, nil
-	}
-	provider, ok := s.store.GetProvider(targetID)
-	if !ok {
-		return Provider{}, nil, NewHTTPError(http.StatusNotFound, "provider_not_found", "Provider not found")
-	}
-	if !isOpenCodeGoProvider(provider) {
-		return Provider{}, nil, NewHTTPError(http.StatusBadRequest, "provider_resource_quota_unsupported", "Quota is only available for OpenCode Go providers")
-	}
-	return provider, nil, nil
+func isOpenCodeGoQuotaResource(provider Provider, resource ProviderResource) bool {
+	// An explicit resource endpoint must not inherit a catalog assertion
+	// from its parent when the resource points to another service.
+	return resource.ProviderID == provider.ID && resource.Status == StatusActive &&
+		resource.ResourceType == ProviderResourceAPIKey &&
+		isOpenCodeGoProvider(provider) &&
+		(resource.BaseURL == "" || isOfficialOpenCodeGoBaseURL(resource.BaseURL))
+}
+
+func openCodeGoQuotaUnsupported() error {
+	return NewHTTPError(http.StatusBadRequest, "provider_resource_quota_unsupported", "Quota is only available for OpenCode Go targets")
 }
 
 func (s *Server) queryOpenCodeGoQuotaCached(ctx context.Context, targetID string, force bool) (OpenCodeGoQuota, error) {
-	provider, resource, err := s.openCodeGoQuotaTarget(targetID)
-	if err != nil {
-		return OpenCodeGoQuota{}, err
-	}
-	if !force {
-		if quota, ok := s.cachedOpenCodeGoQuota(targetID, openCodeGoQuotaTTL); ok {
-			return quota, nil
-		}
-	}
-
+	targetID = strings.TrimSpace(targetID)
 	var quota OpenCodeGoQuota
-	err = s.store.RunClusterOperation(ctx, "provider-quota:"+targetID, func(leaseCtx context.Context) error {
+	err := s.store.RunClusterOperation(ctx, "provider-quota:"+targetID, func(leaseCtx context.Context) error {
+		target, err := s.store.withOpenCodeGoQuotaTarget(leaseCtx, targetID, nil, nil)
+		if err != nil {
+			return err
+		}
 		if !force {
-			if cached, cachedOK := s.cachedOpenCodeGoQuota(targetID, openCodeGoQuotaTTL); cachedOK {
+			if cached, ok := cachedOpenCodeGoQuota(target.observation, openCodeGoQuotaTTL); ok {
 				quota = cached
 				return nil
 			}
 		}
 		startedAt := time.Now()
-		fetched, fetchErr := s.fetchOpenCodeGoQuota(leaseCtx, provider, resource)
+		fetched, fetchErr := fetchOpenCodeGoQuotaWithClient(leaseCtx, s.upstreamClient, openCodeGoQuotaURL, target.credentials)
+		current, err := s.store.withOpenCodeGoQuotaTarget(leaseCtx, targetID, &target.revision, quotaIfSuccessful(fetched, fetchErr))
+		if err != nil {
+			return err
+		}
+		observation := ProviderObservation{
+			ProviderID: target.revision.providerID, ResourceID: target.resourceID, AdapterType: ProviderOpenAICompatible,
+			Source: "quota", Operation: "quota", Success: fetchErr == nil, LatencyMS: time.Since(startedAt).Milliseconds(),
+		}
 		if fetchErr != nil {
-			resourceID := ""
-			if resource != nil {
-				resourceID = resource.ID
+			observation.ErrorCode = AsHTTPError(fetchErr).Code
+		}
+		s.store.RecordProviderObservation(observation)
+		if fetchErr != nil {
+			switch observation.ErrorCode {
+			case "opencode_go_quota_request_failed", "opencode_go_quota_upstream_error":
+				if stale, ok := cachedOpenCodeGoQuota(current.observation, 0); ok {
+					quota = stale
+					return nil
+				}
 			}
-			s.store.RecordProviderObservation(ProviderObservation{
-				ProviderID:  provider.ID,
-				ResourceID:  resourceID,
-				AdapterType: provider.Type,
-				Source:      "quota",
-				Operation:   "quota",
-				Success:     false,
-				LatencyMS:   time.Since(startedAt).Milliseconds(),
-				ErrorCode:   AsHTTPError(fetchErr).Code,
-			})
 			return fetchErr
 		}
-		encoded, encodeErr := json.Marshal(fetched)
-		if encodeErr != nil {
-			return encodeErr
-		}
-		fetchedAt := time.Unix(fetched.FetchedAt, 0).UTC()
-		if resource != nil {
-			if saveErr := s.store.SaveProviderResourceQuotaIfCurrent(leaseCtx, resource.ID, provider.Type, string(encoded), fetchedAt, *resource); saveErr != nil {
-				return saveErr
-			}
-		} else if saveErr := s.store.SaveProviderResourceQuota(targetID, provider.Type, string(encoded), fetchedAt); saveErr != nil {
-			return saveErr
-		}
-		resourceID := ""
-		if resource != nil {
-			resourceID = resource.ID
-		}
-		s.store.RecordProviderObservation(ProviderObservation{
-			ProviderID:  provider.ID,
-			ResourceID:  resourceID,
-			AdapterType: provider.Type,
-			Source:      "quota",
-			Operation:   "quota",
-			Success:     true,
-			LatencyMS:   time.Since(startedAt).Milliseconds(),
-		})
 		quota = fetched
 		return nil
 	})
-	if err != nil {
-		if AsHTTPError(err).Status >= http.StatusInternalServerError {
-			if stale, staleOK := s.cachedOpenCodeGoQuota(targetID, 0); staleOK {
-				return stale, nil
-			}
-		}
-		return OpenCodeGoQuota{}, err
-	}
-	return quota, nil
+	return quota, err
 }
 
-func (s *Server) cachedOpenCodeGoQuota(resourceID string, ttl time.Duration) (OpenCodeGoQuota, bool) {
-	observation, ok := s.store.GetProviderResourceObservation(resourceID)
-	if !ok || observation.QuotaFetchedAt == nil || strings.TrimSpace(observation.QuotaSnapshot) == "" {
-		return OpenCodeGoQuota{}, false
+func quotaIfSuccessful(quota OpenCodeGoQuota, err error) *OpenCodeGoQuota {
+	if err != nil {
+		return nil
 	}
-	if ttl > 0 && time.Since(observation.QuotaFetchedAt.UTC()) > ttl {
+	return &quota
+}
+
+func cachedOpenCodeGoQuota(observation ProviderResourceObservation, ttl time.Duration) (OpenCodeGoQuota, bool) {
+	if observation.AdapterType != ProviderOpenAICompatible || observation.QuotaFetchedAt == nil ||
+		(ttl > 0 && time.Since(*observation.QuotaFetchedAt) > ttl) {
 		return OpenCodeGoQuota{}, false
 	}
 	var quota OpenCodeGoQuota
-	if json.Unmarshal([]byte(observation.QuotaSnapshot), &quota) != nil {
+	if json.Unmarshal([]byte(observation.QuotaSnapshot), &quota) != nil || len(quota.Windows) == 0 {
 		return OpenCodeGoQuota{}, false
 	}
 	return quota, true
-}
-
-func (s *Server) fetchOpenCodeGoQuota(ctx context.Context, provider Provider, resource *ProviderResource) (OpenCodeGoQuota, error) {
-	creds := ProviderResourceCredentials{AccessToken: provider.APIKey}
-	if resource != nil {
-		var err error
-		creds, err = s.store.RefreshProviderResourceCredentials(ctx, resource.ID, false)
-		if err != nil {
-			return OpenCodeGoQuota{}, err
-		}
-		if strings.TrimSpace(creds.AccessToken) == "" {
-			creds.AccessToken = strings.TrimSpace(provider.APIKey)
-		}
-	}
-	return fetchOpenCodeGoQuotaWithClient(ctx, s.upstreamClient, openCodeGoQuotaURL, creds)
 }
 
 func fetchOpenCodeGoQuotaWithClient(ctx context.Context, client *http.Client, endpoint string, creds ProviderResourceCredentials) (OpenCodeGoQuota, error) {
@@ -222,7 +170,9 @@ func fetchOpenCodeGoQuotaWithClient(ctx context.Context, client *http.Client, en
 	if client == nil {
 		client = &http.Client{Timeout: openCodeGoQuotaTimeout}
 	}
-	resp, err := client.Do(req)
+	singleRequest := *client
+	singleRequest.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := singleRequest.Do(req)
 	if err != nil {
 		if egressErr := providerEgressFailure(err); egressErr != nil {
 			return OpenCodeGoQuota{}, egressErr
@@ -256,25 +206,25 @@ func buildOpenCodeGoQuota(usage openCodeGoQuotaAPIUsage, now time.Time) (OpenCod
 	}
 	quota := OpenCodeGoQuota{FetchedAt: now.UTC().Unix(), Windows: []OpenCodeGoQuotaWindow{}}
 	for _, entry := range entries {
-		if entry.window == nil {
+		if entry.window == nil || entry.window.Percent == nil || *entry.window.Percent < 0 {
 			continue
 		}
-		window := OpenCodeGoQuotaWindow{Key: entry.key, Label: entry.label, UsedPercent: entry.window.Percent}
+		window := OpenCodeGoQuotaWindow{Key: entry.key, Label: entry.label, UsedPercent: *entry.window.Percent}
 		if resetAt, ok := parseOpenCodeGoQuotaResetAt(entry.window.ResetsAt); ok {
 			window.ResetAt = resetAt
 		}
 		quota.Windows = append(quota.Windows, window)
-		if entry.window.Percent > quota.UsedPercent {
-			quota.UsedPercent = entry.window.Percent
+		if window.UsedPercent > quota.UsedPercent {
+			quota.UsedPercent = window.UsedPercent
 		}
-		if entry.window.Status == "rate-limited" || entry.window.Percent >= 100 {
+		if entry.window.Status == "rate-limited" || window.UsedPercent >= 100 {
 			quota.LimitReached = true
 		}
 	}
 	if len(quota.Windows) == 0 {
 		return OpenCodeGoQuota{}, false
 	}
-	quota.RemainingPercent = 100 - quota.UsedPercent
+	quota.RemainingPercent = max(0, 100-quota.UsedPercent)
 	return quota, true
 }
 
