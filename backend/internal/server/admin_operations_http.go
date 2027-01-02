@@ -109,7 +109,7 @@ func (s *Server) ensureDefaultMonitors() {
 	existingTargets := map[string]bool{}
 	createdIDs := map[string]bool{}
 	for _, item := range existing {
-		if stringField(item.Fields, "managed_by") == "tokenhub_auto" && !liveTargets[stringField(item.Fields, "auto_key")] {
+		if staleAutoMonitor(item, liveTargets) {
 			if deleted, err := s.store.DeleteAutoMonitorIfUnchanged(item); err == nil && deleted {
 				continue
 			}
@@ -194,6 +194,17 @@ func defaultMonitorResources(targets MonitorTargets, existingIDs map[string]bool
 		)
 	}
 	return items
+}
+
+// staleAutoMonitor reports whether an auto-managed monitor can be removed
+// because its target is gone. The admin API can retarget a monitor without
+// updating auto_key, so the key must also match the target that RunMonitor uses.
+func staleAutoMonitor(item AdminResource, liveTargets map[string]bool) bool {
+	if stringField(item.Fields, "managed_by") != "tokenhub_auto" {
+		return false
+	}
+	key := stringField(item.Fields, "auto_key")
+	return key != "" && key == monitorTargetKey(item.Fields) && !liveTargets[key]
 }
 
 func autoMonitorLiveTargets(targets MonitorTargets) map[string]bool {

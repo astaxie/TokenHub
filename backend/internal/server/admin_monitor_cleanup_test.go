@@ -125,3 +125,50 @@ func TestAutoMonitorCleanupKeepsMonitorEditedAfterSnapshot(t *testing.T) {
 		t.Fatalf("manual monitor changed: name=%s fields=%+v", monitor.Name, monitor.Fields)
 	}
 }
+
+func TestAutoMonitorCleanupKeepsMonitorRetargetedToLiveProvider(t *testing.T) {
+	store := NewMemoryStore()
+	if err := BootstrapBaseData(store); err != nil {
+		t.Fatal(err)
+	}
+	addProvider := func(id string) Provider {
+		return store.AddProvider(Provider{ID: id, Name: id, Type: ProviderMock, Status: StatusActive, Healthy: true, Priority: 1})
+	}
+	deleted, live := addProvider("prv_retarget_deleted"), addProvider("prv_retarget_live")
+	app := New(store).Handler()
+	listMonitors := func() {
+		t.Helper()
+		if resp := doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, ""); resp.Code != http.StatusOK {
+			t.Fatalf("monitor list failed: %d %s", resp.Code, resp.Body)
+		}
+	}
+	listMonitors()
+	monitorID := autoMonitorID("provider", deleted.ID)
+	monitor, ok := autoMonitorForTest(store, monitorID)
+	if !ok {
+		t.Fatalf("auto monitor %s was not created", monitorID)
+	}
+
+	// An API client moves the monitor to the live provider and keeps the
+	// original managed_by and auto_key.
+	fields := map[string]any{}
+	for key, value := range monitor.Fields {
+		fields[key] = value
+	}
+	fields["provider_id"] = live.ID
+	fields["interval_seconds"] = 1234
+	if resp := doJSON(t, app, http.MethodPatch, "/api/admin/resources/monitors/"+monitorID, map[string]any{"name": monitor.Name, "status": monitor.Status, "fields": fields}, ""); resp.Code != http.StatusOK {
+		t.Fatalf("retarget failed: %d %s", resp.Code, resp.Body)
+	}
+	if err := store.DeleteProvider(deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+	listMonitors()
+	monitor, ok = autoMonitorForTest(store, monitorID)
+	if !ok {
+		t.Fatal("monitor retargeted to a live provider was deleted")
+	}
+	if key := monitorTargetKey(monitor.Fields); key != "provider:"+live.ID || float64Field(monitor.Fields, "interval_seconds") != 1234 {
+		t.Fatalf("retargeted monitor lost its settings: %+v", monitor.Fields)
+	}
+}
