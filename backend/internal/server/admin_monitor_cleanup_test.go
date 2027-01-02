@@ -172,3 +172,68 @@ func TestAutoMonitorCleanupKeepsMonitorRetargetedToLiveProvider(t *testing.T) {
 		t.Fatalf("retargeted monitor lost its settings: %+v", monitor.Fields)
 	}
 }
+
+type targetRestoredDuringRefreshStore struct {
+	Store
+	restore func()
+}
+
+func (store *targetRestoredDuringRefreshStore) ListMonitorTargets() (MonitorTargets, error) {
+	targets, err := store.Store.ListMonitorTargets()
+	if store.restore != nil {
+		store.restore()
+		store.restore = nil
+	}
+	return targets, err
+}
+
+func TestAutoMonitorCleanupKeepsMonitorOfTargetRestoredAfterSnapshot(t *testing.T) {
+	base := NewMemoryStore()
+	if err := BootstrapBaseData(base); err != nil {
+		t.Fatal(err)
+	}
+	provider := Provider{ID: "prv_restored", Name: "Restored Provider", Type: ProviderMock, Status: StatusActive, Healthy: true, Priority: 1}
+	base.AddProvider(provider)
+	model := Model{Name: "restored-model", Modality: "chat", Status: StatusActive}
+	base.AddModel(model)
+	route := ModelRoute{ModelName: model.Name, ProviderID: provider.ID, ProviderModel: model.Name, Weight: 100, Status: StatusActive}
+	base.AddRoute(route)
+	store := &targetRestoredDuringRefreshStore{Store: base}
+	app := New(store).Handler()
+	listMonitors := func() {
+		t.Helper()
+		if resp := doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, ""); resp.Code != http.StatusOK {
+			t.Fatalf("monitor list failed: %d %s", resp.Code, resp.Body)
+		}
+	}
+	listMonitors()
+	monitorID := autoMonitorID("model", model.Name)
+	monitor, ok := autoMonitorForTest(base, monitorID)
+	if !ok {
+		t.Fatalf("auto monitor %s was not created", monitorID)
+	}
+	monitor.Fields["interval_seconds"] = 1234
+	if _, err := base.UpdateResource("monitors", monitorID, AdminResource{Name: monitor.Name, Status: monitor.Status, Fields: monitor.Fields}); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.DeleteModelWithTemplate(model.Name, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// The model is published again right after the refresh read its targets.
+	store.restore = func() {
+		base.AddModel(model)
+		base.AddRoute(route)
+	}
+	listMonitors()
+	if store.restore != nil {
+		t.Fatal("the restore between snapshot and cleanup was not exercised")
+	}
+	monitor, ok = autoMonitorForTest(base, monitorID)
+	if !ok {
+		t.Fatal("monitor of the restored model was deleted")
+	}
+	if interval := float64Field(monitor.Fields, "interval_seconds"); interval != 1234 {
+		t.Fatalf("monitor of the restored model lost its settings: %+v", monitor.Fields)
+	}
+}
