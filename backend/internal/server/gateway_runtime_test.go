@@ -1,11 +1,14 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"gorm.io/gorm"
 )
 
 func TestMonitorRunUpdatesResourceAndCreatesAlert(t *testing.T) {
@@ -153,6 +156,141 @@ func TestDefaultMonitorsAreAutoDiscovered(t *testing.T) {
 	if got := len(store.ListResources("monitors")); got != len(monitors) {
 		t.Fatalf("default monitor discovery should be idempotent, before=%d after=%d", len(monitors), got)
 	}
+}
+
+func TestDefaultMonitorsRemovedWhenTargetIsDeleted(t *testing.T) {
+	store := NewMemoryStore()
+	if err := BootstrapBaseData(store); err != nil {
+		t.Fatal(err)
+	}
+	provider := store.AddProvider(Provider{
+		ID:       "prv_stale_monitor",
+		Name:     "Stale Monitor Provider",
+		Type:     ProviderMock,
+		Status:   StatusActive,
+		Healthy:  true,
+		Priority: 1,
+	})
+	resource, err := store.AddProviderResource(ProviderResource{
+		ID:           "rsrc_stale_monitor",
+		ProviderID:   provider.ID,
+		Name:         "Stale Monitor Resource",
+		ResourceType: "mock",
+		Status:       StatusActive,
+		Healthy:      true,
+		Priority:     1,
+		Weight:       100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.AddRoute(ModelRoute{
+		ID:                 "route_stale_monitor",
+		ModelName:          "stale-monitor-model",
+		ProviderID:         provider.ID,
+		ProviderResourceID: resource.ID,
+		ProviderModel:      "stale-monitor-upstream",
+		Priority:           1,
+		Weight:             100,
+		Status:             StatusActive,
+	})
+	manual := store.CreateResource("monitors", AdminResource{
+		Name:   "Manual provider monitor",
+		Status: StatusActive,
+		Fields: map[string]any{
+			"target_type": "provider",
+			"provider_id": provider.ID,
+		},
+	})
+	app := New(store).Handler()
+
+	resp := doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("default monitor list failed: %d %s", resp.Code, resp.Body)
+	}
+	if got := len(store.ListResources("monitors")); got != 3 {
+		t.Fatalf("expected manual, resource and model monitors, got %d", got)
+	}
+
+	if err := store.DeleteProvider(provider.ID); err != nil {
+		t.Fatal(err)
+	}
+	resp = doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("monitor list after delete failed: %d %s", resp.Code, resp.Body)
+	}
+	for _, monitor := range store.ListResources("monitors") {
+		if stringifyValueForTest(monitor.Fields["managed_by"]) == "tokenhub_auto" {
+			t.Fatalf("auto monitor for deleted target kept: %+v", monitor.Fields)
+		}
+	}
+	if _, err := store.RunMonitor(manual.ID); err != nil {
+		t.Fatalf("manual monitor should be kept: %v", err)
+	}
+}
+
+func TestDefaultMonitorsKeptWhenTargetLookupFails(t *testing.T) {
+	store := NewMemoryStore()
+	if err := BootstrapBaseData(store); err != nil {
+		t.Fatal(err)
+	}
+	provider := store.AddProvider(Provider{
+		ID:       "prv_lookup_failure",
+		Name:     "Lookup Failure Provider",
+		Type:     ProviderMock,
+		Status:   StatusActive,
+		Healthy:  true,
+		Priority: 1,
+	})
+	app := New(store).Handler()
+	resp := doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("default monitor list failed: %d %s", resp.Code, resp.Body)
+	}
+	monitorID := autoMonitorID("provider", provider.ID)
+	var monitor AdminResource
+	for _, item := range store.ListResources("monitors") {
+		if item.ID == monitorID {
+			monitor = item
+		}
+	}
+	if monitor.ID == "" {
+		t.Fatalf("auto monitor %s was not created", monitorID)
+	}
+	monitor.Fields["interval_seconds"] = 600
+	if _, err := store.UpdateResource("monitors", monitor.ID, AdminResource{Status: StatusDisabled, Fields: monitor.Fields}); err != nil {
+		t.Fatal(err)
+	}
+
+	failed := false
+	callbackName := "test:monitor-target-lookup-failure"
+	if err := store.db.Callback().Query().Before("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if !failed && tx.Statement.Schema != nil && tx.Statement.Schema.Table == "providers" {
+			failed = true
+			_ = tx.AddError(errors.New("provider lookup failed"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.db.Callback().Query().Remove(callbackName) })
+
+	resp = doJSON(t, app, http.MethodGet, "/api/admin/resources/monitors", nil, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("monitor list with failed lookup: %d %s", resp.Code, resp.Body)
+	}
+	if !failed {
+		t.Fatal("the provider lookup failure was not exercised")
+	}
+	for _, item := range store.ListResources("monitors") {
+		if item.ID != monitorID {
+			continue
+		}
+		if item.Status != StatusDisabled || stringifyValueForTest(item.Fields["interval_seconds"]) != "600" {
+			t.Fatalf("monitor settings changed after a failed lookup: status=%s fields=%+v", item.Status, item.Fields)
+		}
+		return
+	}
+	t.Fatal("monitor of a live provider was deleted after a failed lookup")
 }
 
 func TestDefaultAlertRulesAreAutoDiscovered(t *testing.T) {

@@ -3,8 +3,10 @@ package server
 import (
 	"encoding/csv"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,17 +92,35 @@ func (s *Server) handleAdminProjectQuotaIncreasePost(w http.ResponseWriter, r *h
 }
 
 func (s *Server) ensureDefaultMonitors() {
-	existing := s.store.ListResources("monitors")
+	existing, err := s.store.ListResourcesChecked("monitors")
+	if err != nil {
+		log.Printf("[tokenhub] skip default monitor refresh: list monitors: %v", err)
+		return
+	}
+	// Cleanup and creation both use one error-checked snapshot of the targets,
+	// so a failed read never deletes or recreates a monitor of a live target.
+	targets, err := s.store.ListMonitorTargets()
+	if err != nil {
+		log.Printf("[tokenhub] skip default monitor refresh: list monitor targets: %v", err)
+		s.runDueMonitors(nil)
+		return
+	}
+	liveTargets := autoMonitorLiveTargets(targets)
 	existingIDs := map[string]bool{}
 	existingTargets := map[string]bool{}
 	createdIDs := map[string]bool{}
 	for _, item := range existing {
+		if staleAutoMonitor(item, liveTargets) {
+			if deleted, err := s.store.DeleteAutoMonitorIfUnchanged(item); err == nil && deleted {
+				continue
+			}
+		}
 		existingIDs[item.ID] = true
 		if key := monitorTargetKey(item.Fields); key != "" {
 			existingTargets[key] = true
 		}
 	}
-	for _, item := range s.defaultMonitorResources(existingIDs, existingTargets) {
+	for _, item := range defaultMonitorResources(targets, existingIDs, existingTargets) {
 		created := s.store.CreateResource("monitors", item)
 		_, _ = s.store.RunMonitor(created.ID)
 		existingIDs[created.ID] = true
@@ -112,7 +132,7 @@ func (s *Server) ensureDefaultMonitors() {
 	s.runDueMonitors(createdIDs)
 }
 
-func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTargets map[string]bool) []AdminResource {
+func defaultMonitorResources(targets MonitorTargets, existingIDs map[string]bool, existingTargets map[string]bool) []AdminResource {
 	now := time.Now().UTC()
 	items := []AdminResource{}
 	add := func(targetKey string, id string, name string, description string, fields map[string]any) {
@@ -131,7 +151,7 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 			CreatedAt:   now,
 		})
 	}
-	for _, provider := range s.store.ListProviders() {
+	for _, provider := range targets.Providers {
 		add(
 			"provider:"+provider.ID,
 			autoMonitorID("provider", provider.ID),
@@ -143,7 +163,7 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 			},
 		)
 	}
-	for _, resource := range s.store.ListProviderResources() {
+	for _, resource := range targets.Resources {
 		add(
 			"resource:"+resource.ID,
 			autoMonitorID("resource", resource.ID),
@@ -157,7 +177,7 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 		)
 	}
 	seenModels := map[string]bool{}
-	for _, route := range s.store.ListRoutes() {
+	for _, route := range targets.Routes {
 		modelName := strings.TrimSpace(route.ModelName)
 		if modelName == "" || route.Status != StatusActive || seenModels[modelName] {
 			continue
@@ -175,6 +195,54 @@ func (s *Server) defaultMonitorResources(existingIDs map[string]bool, existingTa
 		)
 	}
 	return items
+}
+
+// staleAutoMonitor reports whether an auto-managed monitor can be removed
+// because its target is gone. The admin API can retarget a monitor without
+// updating auto_key, so the key must also match the target that RunMonitor uses.
+func staleAutoMonitor(item AdminResource, liveTargets map[string]bool) bool {
+	if stringField(item.Fields, "managed_by") != "tokenhub_auto" {
+		return false
+	}
+	key := stringField(item.Fields, "auto_key")
+	return key != "" && key == monitorTargetKey(item.Fields) && !liveTargets[key]
+}
+
+func autoMonitorLiveTargets(targets MonitorTargets) map[string]bool {
+	live := map[string]bool{}
+	for _, provider := range targets.Providers {
+		live["provider:"+provider.ID] = true
+	}
+	for _, resource := range targets.Resources {
+		live["resource:"+resource.ID] = true
+	}
+	routed := map[string]bool{}
+	for _, route := range targets.Routes {
+		name := strings.TrimSpace(route.ModelName)
+		routed[name] = true
+		live["model:"+name] = true
+	}
+	for _, model := range targets.Models {
+		name := strings.TrimSpace(model.Name)
+		if routed[name] || !referenceOnlyCatalogModel(model) {
+			live["model:"+name] = true
+		}
+	}
+	return live
+}
+
+// referenceCatalogSources are the metadata sources of catalog reference rows.
+var referenceCatalogSources = []string{"tokenhub-standard-catalog", "public-provider-conf"}
+
+// referenceOnlyCatalogModel reports whether a model row is only a reference
+// from the standard or provider catalog rather than a published model. Deleting
+// a published catalog model restores such a row under the same name, so it must
+// not keep the deleted publication's monitor alive.
+func referenceOnlyCatalogModel(model Model) bool {
+	if model.Metadata[modelDirectoryRoleKey] == modelDirectoryRoleExternal {
+		return false
+	}
+	return slices.Contains(referenceCatalogSources, model.Metadata["source"])
 }
 
 func autoMonitorID(kind string, target string) string {
